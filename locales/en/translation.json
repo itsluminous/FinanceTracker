@@ -458,5 +458,6 @@
   "appLock.signingOut": "Signing out...",
   "appLock.signOutFailed": "We could not sign you out. Check your connection and try again.",
   "appLock.turnOffFailed": "The app lock is still on. Try again.",
-  "appLock.credentialName": "Finance Tracker app lock"
+  "appLock.credentialName": "Finance Tracker app lock",
+  "appLock.checkFailed": "We could not check the password. Check your connection and try again."
 }

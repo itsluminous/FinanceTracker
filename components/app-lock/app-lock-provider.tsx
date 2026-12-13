@@ -330,14 +330,22 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
       promptingRef.current = true;
       setBusy(true);
       setNote(null);
-      const ok = (await withTimeout(Promise.resolve().then(() => verifyPassword(password)), PASSWORD_CHECK_TIMEOUT_MS, false)) === true;
+      // A throw or no answer in time could not check: still locked, with a different note.
+      const answer = await withTimeout(
+        Promise.resolve()
+          .then(() => verifyPassword(password))
+          .then((v): boolean | 'failed' => v === true, (): 'failed' => 'failed'),
+        PASSWORD_CHECK_TIMEOUT_MS,
+        'failed' as const,
+      );
+      const ok = answer === true;
       if (gen !== promptGenRef.current) return;
       promptingRef.current = false;
       const hiddenAt = promptHiddenAtRef.current;
       promptHiddenAtRef.current = null;
       setBusy(false);
       if (!ok) {
-        setNote('wrong-password');
+        setNote(answer === 'failed' ? 'check-failed' : 'wrong-password');
         return;
       }
       flushSync(() => {
@@ -403,7 +411,10 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
             onSignOut={onSignOutClick}
             onPassword={(pw) => void onPassword(pw)}
             onTurnOff={() => void onTurnOff()}
-            onKeepOn={() => setOfferOff(false)}
+            onKeepOn={() => {
+              setNote(null);
+              setOfferOff(false);
+            }}
           />
         </LockLayer>
       ) : showCover ? (

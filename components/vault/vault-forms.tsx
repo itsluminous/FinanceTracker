@@ -26,6 +26,11 @@ const ERROR_TEXT: Record<VaultActionError, MessageKey> = {
 };
 
 /** The sentence for a failed vault action. Anything unexpected reads as a save failure. */
+/** A failure the vault page's notice already shows, because the form may have unmounted. */
+export function shownByNotice(e: unknown): boolean {
+  return e instanceof VaultActionFailed && e.reloaded;
+}
+
 export function vaultErrorText(e: unknown): string {
   return t(ERROR_TEXT[e instanceof VaultActionFailed ? e.code : 'save_failed'], { min: String(MIN_PASSPHRASE_CODE_POINTS) });
 }

@@ -250,7 +250,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
             <form id={`${base}-form`} onSubmit={submit} className="space-y-3" aria-label={t('accounts.addTitle')}>
                 <div className="space-y-1.5">
                   <Label htmlFor={`${base}-label`}>{t('accounts.label')}</Label>
-                  <Input id={`${base}-label`} value={label} maxLength={LABEL_MAX} disabled={busy} onChange={(e) => setLabel(e.target.value)} aria-describedby={`${base}-label-hint`} />
+                  <Input id={`${base}-label`} value={label} maxLength={LABEL_MAX} readOnly={busy} onChange={(e) => setLabel(e.target.value)} aria-describedby={`${base}-label-hint`} />
                   <p id={`${base}-label-hint`} className="text-xs text-muted-foreground">
                     {t('accounts.labelHint')}
                   </p>
@@ -337,7 +337,7 @@ function EditDialog({ login, onOpenChange, onSaved, onReturnFocus }: { login: Pr
           <form id={`${base}-form`} onSubmit={submit} className="space-y-4" aria-label={t('accounts.editTitle', { provider: provider.displayName })}>
             <div className="space-y-1.5">
               <Label htmlFor={`${base}-label`}>{t('accounts.label')}</Label>
-              <Input id={`${base}-label`} value={label} maxLength={LABEL_MAX} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
+              <Input id={`${base}-label`} value={label} maxLength={LABEL_MAX} readOnly={busy} onChange={(e) => setLabel(e.target.value)} />
             </div>
             <SecretFields provider={provider} values={values} onChange={(f, val) => setValues((old) => ({ ...old, [f]: val }))} keepHint disabled={busy} idBase={base} />
           </form>

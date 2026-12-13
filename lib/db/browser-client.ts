@@ -54,22 +54,41 @@ export async function probeBackend(timeoutMs = 8000): Promise<boolean> {
   }
 }
 
+/** The password could not be checked (offline, rate limited, server error). Carries no detail. */
+export class PasswordCheckFailed extends Error {
+  constructor() {
+    super('password check failed');
+    this.name = 'PasswordCheckFailed';
+    Object.setPrototypeOf(this, PasswordCheckFailed.prototype);
+  }
+}
+
 /**
- * The app lock's fallback when the phone's screen lock is gone: checks the
- * account password with a throwaway client that keeps no session, so the
- * app's own session is untouched. The password is never stored or logged.
+ * Checks the account password with a throwaway client that keeps no session,
+ * so the app's own session is untouched. Used by the app lock when the screen
+ * lock is gone, and by the vault to check the typed sign-in password. Resolves
+ * false only when Supabase rejects the password. Anything else (no backend,
+ * offline, rate limited, server error) throws PasswordCheckFailed. The password
+ * is never stored or logged.
  */
 export async function verifyAccountPassword(email: string, password: string): Promise<boolean> {
-  if (!supabaseUrl || !supabaseAnonKey) return false;
+  if (!supabaseUrl || !supabaseAnonKey) throw new PasswordCheckFailed();
   try {
     const check = createClient<Database>(supabaseUrl, supabaseAnonKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'pf-app-lock-check' },
     });
     const { data, error } = await check.auth.signInWithPassword({ email, password });
-    const ok = !error && Boolean(data?.user);
+    if (error) {
+      // Only a rejected password is an answer. Offline, rate limited or a server error throws,
+      // so callers can say they could not check rather than "wrong password".
+      if (error.code === 'invalid_credentials' || error.status === 400) return false;
+      throw new PasswordCheckFailed();
+    }
+    const ok = Boolean(data?.user);
     if (ok) await check.auth.signOut({ scope: 'local' }).catch(() => undefined);
     return ok;
-  } catch {
-    return false;
+  } catch (e) {
+    if (e instanceof PasswordCheckFailed) throw e;
+    throw new PasswordCheckFailed();
   }
 }

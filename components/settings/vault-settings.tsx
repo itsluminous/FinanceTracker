@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { KeyRound, Lock, LockOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { FormError, KeepUnlocked, SecretInput, UnlockForm, vaultErrorText } from '@/components/vault/vault-forms';
-import { useVault } from '@/components/vault/vault-provider';
+import { FormError, KeepUnlocked, SecretInput, shownByNotice, UnlockForm, vaultErrorText } from '@/components/vault/vault-forms';
+import { useVault, VaultActionFailed } from '@/components/vault/vault-provider';
 import { t } from '@/lib/i18n';
 import { MIN_PASSPHRASE_CODE_POINTS } from '@/lib/vault';
 
@@ -31,7 +31,7 @@ function SetupForm() {
       await vault.setup(passphrase, confirm, loginPassword, keep);
     } catch (err) {
       setLoginPassword('');
-      setError(vaultErrorText(err));
+      if (!shownByNotice(err)) setError(vaultErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -94,7 +94,7 @@ function ChangeForm() {
     } catch (err) {
       setCurrent('');
       setLoginPassword('');
-      setMessage({ text: vaultErrorText(err), error: true });
+      if (!shownByNotice(err)) setMessage({ text: vaultErrorText(err), error: true });
     } finally {
       setBusy(false);
     }
@@ -149,7 +149,7 @@ function ResetDialog({ open, onOpenChange, onReturnFocus }: { open: boolean; onO
       await vault.reset();
       onOpenChange(false);
     } catch (err) {
-      setError(vaultErrorText(err));
+      if (!shownByNotice(err)) setError(vaultErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -213,6 +213,7 @@ export function VaultSettings() {
         {status === 'unlocked' ? <LockOpen className="h-4 w-4 text-brand" aria-hidden="true" /> : status === 'locked' ? <Lock className="h-4 w-4" aria-hidden="true" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />}
         <span>{t(`vault.status.${status}`)}</span>
       </div>
+      <FormError text={vault.notice ? vaultErrorText(new VaultActionFailed(vault.notice)) : null} />
       {status === 'loading' || status === 'signed_out' ? null : status === 'error' ? (
         <Button variant="outline" onClick={() => void vault.reload()}>
           {t('common.tryAgain')}

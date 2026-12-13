@@ -47,7 +47,11 @@ export type VaultActionError =
   | 'crypto_failed';
 
 export class VaultActionFailed extends Error {
-  constructor(readonly code: VaultActionError) {
+  /** reloaded: the vault was re-read, so the form may be gone. The provider's notice shows it. */
+  constructor(
+    readonly code: VaultActionError,
+    readonly reloaded = false,
+  ) {
     super(`vault action failed: ${code}`);
     this.name = 'VaultActionFailed';
     Object.setPrototypeOf(this, VaultActionFailed.prototype);
@@ -76,6 +80,8 @@ export interface DeviceUnlock {
 }
 
 export interface VaultContextValue {
+  /** Why the last action failed when it re-read the vault (its form may be gone). Cleared on success. */
+  notice: VaultActionError | null;
   status: VaultStatus;
   keepUnlocked: boolean;
   /** The vault if it is unlocked now, else null. */
@@ -129,6 +135,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
   const [status, setStatusState] = useState<VaultStatus>(userId && db ? 'loading' : 'signed_out');
   const [keepUnlocked, setKeepUnlocked] = useState(false);
   const [loginsEpoch, setLoginsEpoch] = useState(0);
+  const [notice, setNotice] = useState<VaultActionError | null>(null);
   const statusRef = useRef(status);
   const recordRef = useRef<VaultKeyRecord | null>(null);
   const vaultRef = useRef<UnlockedVault | null>(null);
@@ -261,6 +268,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
       }
       dropVault();
       vaultRef.current = vault;
+      setNotice(null);
       setKeepUnlocked(keep);
       setStatus('unlocked');
     },
@@ -334,9 +342,11 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
       const saved = await insertVaultKey(client, toVaultKeysRow(created.record));
       if (!saved.ok) {
         created.vault.lock();
-        // Another device may have made a vault meanwhile: show what is stored.
+        const code = saved.error === 'duplicate' ? 'conflict' : 'save_failed';
+        // Another device may have made a vault meanwhile: show what is stored, and say why.
+        setNotice(code);
         await load();
-        throw new VaultActionFailed(saved.error === 'duplicate' ? 'conflict' : 'save_failed');
+        throw new VaultActionFailed(code, true);
       }
       recordRef.current = created.record;
       accept(gen, epoch, created.vault, keep);
@@ -361,8 +371,9 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
       const saved = await replaceVaultKey(client, uid, toVaultKeysRow(record).wrapped_dek, toVaultKeysRow(nextRecord));
       if (!saved.ok) {
         if (saved.error === 'not_found') {
+          setNotice('conflict');
           await load();
-          throw new VaultActionFailed('conflict');
+          throw new VaultActionFailed('conflict', true);
         }
         throw new VaultActionFailed('save_failed');
       }
@@ -375,6 +386,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
   const reset = useCallback(async () => {
     const { db: client, userId: uid } = requireUser();
     lock();
+    setNotice(null);
     const done = await resetVaultRows(client, uid);
     setLoginsEpoch((n) => n + 1);
     if (!done.ok) throw new VaultActionFailed('reset_failed');
@@ -388,8 +400,8 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
   }, []);
 
   const value = useMemo<VaultContextValue>(
-    () => ({ status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload: load, loginsEpoch }),
-    [status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, load, loginsEpoch],
+    () => ({ status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload: load, loginsEpoch, notice }),
+    [status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, load, loginsEpoch, notice],
   );
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
 }

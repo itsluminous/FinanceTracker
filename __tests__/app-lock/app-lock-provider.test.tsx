@@ -139,6 +139,19 @@ describe('AppLockProvider', () => {
     expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/);
   });
 
+  it('says it could not check, and stays locked, when the password check throws', async () => {
+    const auth = fakeAuth(async () => ({ ok: false, reason: 'NO_SCREEN_LOCK' }), false);
+    const verify = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    renderLock({ auth, storage: memStorage({ [APP_LOCK_STORAGE_KEY]: ON }), verify });
+    fireEvent.change(await screen.findByLabelText('Sign-in password'), { target: { value: 'right-password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open the app' }));
+    await screen.findByText('We could not check the password. Check your connection and try again.');
+    expect(lockScreen()).not.toBeNull();
+    expect(screen.queryByText('That password is not right.')).toBeNull();
+  });
+
   it('counts a hide during the account password check', async () => {
     let clock = 2_000_000;
     let hidden = false;

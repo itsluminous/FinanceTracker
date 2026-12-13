@@ -21,7 +21,7 @@ import { AUTO_LOCK_LONG_MS, AUTO_LOCK_SHORT_MS, VaultProvider, useVault } from '
 import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
 import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import type { Db } from '@/lib/db/types';
-import { fromSecretRow, fromVaultKeysRow, unlockVault } from '@/lib/vault';
+import { createVault, fromSecretRow, fromVaultKeysRow, toVaultKeysRow, unlockVault } from '@/lib/vault';
 import { pickableCategories, providersIn } from '@/lib/providers/registry';
 
 const POISON = {
@@ -144,6 +144,39 @@ describe('Settings > Vault', () => {
     await screen.findByText('That sign-in password is not right. Type the password you sign in with.');
     expect(fake.snapshot().vault_keys ?? []).toHaveLength(0);
   });
+
+  it('a sign-in password check that cannot answer reads as a failed save, not a wrong password', async () => {
+    render(
+      <VaultProvider db={session.db as Db} userId={session.user!.id} verifyPassword={() => Promise.reject(new Error('offline'))}>
+        <SettingsShell selected="vault">
+          <VaultSettings />
+        </SettingsShell>
+      </VaultProvider>,
+    );
+    await screen.findByRole('form', { name: 'Set up the vault' });
+    type('New passphrase', POISON.passphrase);
+    type('Type it again', POISON.passphrase);
+    type('Your sign-in password', PREVIEW_PASSWORD);
+    fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+    await screen.findByText('We could not save it. Check your connection and try again.');
+    expect(fake.snapshot().vault_keys ?? []).toHaveLength(0);
+  });
+
+  it('says so when another device made a vault during setup, after the form is gone', async () => {
+    render(<Shell page="vault" />);
+    await screen.findByRole('form', { name: 'Set up the vault' });
+    // Another device creates a vault between this page loading and the save.
+    const other = await createVault(session.user!.id, 'made-up-other-device-passphrase');
+    other.vault.lock();
+    await (session.db as Db).from('vault_keys').insert(toVaultKeysRow(other.record) as never);
+    type('New passphrase', POISON.passphrase);
+    type('Type it again', POISON.passphrase);
+    type('Your sign-in password', PREVIEW_PASSWORD);
+    fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+    expect(await screen.findByRole('alert', {}, { timeout: 10_000 })).toHaveTextContent('The vault changed on another device. Look at it again and retry.');
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    expect(fake.snapshot().vault_keys ?? []).toHaveLength(1);
+  }, 30_000);
 
   it('creates, locks, refuses a wrong passphrase, unlocks and changes it', async () => {
     await createVaultInUi();
