@@ -82,7 +82,23 @@ select
 
 ## Run the migration again
 
-The migration stops if the backups exist or the new tables hold any data. Data can get there if someone uses the new app before the migration runs. Remove such families first, with the query in (b) but without the `legacy_profile_id` filter, after checking with kupraki that nothing in them is needed. Then, after (b):
+The migration stops if the backups exist or the new tables hold any data. Data can get there if someone uses the new app before the migration runs. Look first at what is there:
+
+```sql
+select f.id, f.name, f.created_at,
+  (select count(*) from public.family_members m where m.family_id = f.id) as members
+from public.families f order by f.created_at;
+```
+
+If kupraki agrees that nothing in them is needed, remove every family. Their members and values go with them.
+
+```sql
+begin;
+delete from public.families;
+commit;
+```
+
+Then, after (b):
 
 1. Rename the four backups, for example to `backup_20261213_old_*`, or drop them once you are sure you do not need them.
 2. Run (a) only if the old app must keep writing. The migration takes the write rights away again.

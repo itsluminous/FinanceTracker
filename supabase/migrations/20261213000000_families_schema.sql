@@ -92,6 +92,11 @@ create table public.families (
 --   declined:    the invitee said no. An admin can invite again.
 --   revoked:     an admin removed access. Restore goes back to invited.
 -- legacy_profile_id is the old profiles.id this row took its history from.
+-- accepted_user_id is the account that accepted this membership. Only the
+-- database sets it (trigger 20, on becoming active), and it stays while the
+-- row is revoked or restored, so the history stays with that person. It is
+-- cleared only when the row becomes a placeholder (leave, or the account is
+-- deleted).
 create table public.family_members (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families(id) on delete cascade,
@@ -100,6 +105,7 @@ create table public.family_members (
     and invited_email = lower(btrim(invited_email))
     and invited_email ~ '^[^@[:space:]]+@[^@[:space:]]+$')),
   user_id uuid references auth.users(id) on delete set null,
+  accepted_user_id uuid references auth.users(id) on delete set null,
   display_name text not null check (char_length(btrim(display_name)) between 1 and 200),
   level text not null default 'member' check (level in ('admin', 'member')),
   status text not null default 'invited'
@@ -109,7 +115,8 @@ create table public.family_members (
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
   constraint family_members_placeholder_shape check (
-    status <> 'placeholder' or (user_id is null and invited_email is null and level = 'member')),
+    status <> 'placeholder' or (
+      user_id is null and accepted_user_id is null and invited_email is null and level = 'member')),
   constraint family_members_invited_has_email check (status <> 'invited' or invited_email is not null),
   constraint family_members_active_has_user check (status <> 'active' or user_id is not null)
 );
@@ -442,7 +449,7 @@ begin
   if auth.uid() is null then
     return new;
   end if;
-  if new.deleted_at is not null or new.legacy_profile_id is not null then
+  if new.deleted_at is not null or new.legacy_profile_id is not null or new.accepted_user_id is not null then
     raise exception 'This member cannot be added.' using errcode = '42501';
   end if;
   if new.user_id is not distinct from auth.uid() then
@@ -465,10 +472,12 @@ end
 $$;
 
 -- UPDATE. Admin of the row's family:
---   * A membership someone accepted (active or revoked, not the admin's own)
---     keeps its person and email. The admin may rename it, change its level,
---     revoke it, and restore a revoked row to invited. Nothing else, so an
---     admin cannot hand an accepted member's history to someone else.
+--   * A membership someone accepted (accepted_user_id set, not the admin's
+--     own) keeps its person. The admin may rename it, change its level,
+--     revoke it, and restore a revoked or declined row to invited, which
+--     links it back to the same account. It may add an email when the row has
+--     none, but never change one, turn the row into a placeholder or remove
+--     it. So an admin cannot hand an accepted member's history to someone else.
 --   * Rows nobody accepted (placeholder, invited, declined): names, levels,
 --     emails, invite, cancel back to placeholder and soft delete are allowed.
 --   * Refused everywhere: making someone else's row active, linking a row to
@@ -497,6 +506,7 @@ begin
 
   if new.id <> old.id or new.family_id <> old.family_id
      or new.legacy_profile_id is distinct from old.legacy_profile_id
+     or new.accepted_user_id is distinct from old.accepted_user_id
      or new.created_at <> old.created_at then
     raise exception 'A membership cannot move to another family.' using errcode = '42501';
   end if;
@@ -518,11 +528,13 @@ begin
        and new.user_id is distinct from v_uid then
       raise exception 'Only the person invited can accept this invitation.' using errcode = '42501';
     end if;
-    if not v_own and old.status in ('active', 'revoked') and (
+    if not v_own and old.accepted_user_id is not null and (
          new.user_id is distinct from old.user_id
-         or not v_same_email
-         or new.status not in ('active', 'revoked', 'invited')
-         or (new.status = 'invited' and old.status <> 'revoked')) then
+         or (not v_same_email and old.invited_email is not null)
+         or new.status not in ('active', 'revoked', 'invited', 'declined')
+         or (new.status = 'invited' and old.status not in ('invited', 'revoked', 'declined'))
+         or (new.status = 'declined' and old.status <> 'declined')
+         or new.deleted_at is distinct from old.deleted_at) then
       raise exception 'Revoke this member instead. Their history stays with them.' using errcode = '42501';
     end if;
     return new;
@@ -559,7 +571,9 @@ $$;
 -- confirmed email when it exists. The row stays invited: the person accepts.
 -- A placeholder is always a plain member. An active row whose account was
 -- deleted (user_id set null by the foreign key) becomes a placeholder, so the
--- history stays with the family.
+-- history stays with the family. An active row records who accepted it. A
+-- restored invitation of an accepted row links back to that same account,
+-- never to whoever holds the email now.
 create or replace function public.link_family_member()
 returns trigger
 language plpgsql
@@ -576,8 +590,14 @@ begin
   end if;
   if new.status = 'placeholder' then
     new.level := 'member';
+    new.accepted_user_id := null;
   end if;
-  if new.status = 'invited' and (
+  if new.status = 'active' then
+    new.accepted_user_id := new.user_id;
+  end if;
+  if new.status = 'invited' and new.accepted_user_id is not null then
+    new.user_id := new.accepted_user_id;
+  elsif new.status = 'invited' and (
        tg_op = 'INSERT' or old.status <> 'invited'
        or new.invited_email is distinct from old.invited_email) then
     select u.id into v_user

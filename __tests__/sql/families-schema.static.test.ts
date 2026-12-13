@@ -236,20 +236,31 @@ describe('families schema: only the invitee can make a membership active', () =>
   });
 
   it("an admin cannot hand someone else's accepted membership to another person", () => {
+    // accepted_user_id marks a row someone accepted, whatever its status now.
     expect(updateGuard).toContain(
-      "if not v_own and old.status in('active','revoked') and(new.user_id is distinct from old.user_id or not v_same_email or new.status not in('active','revoked','invited') or(new.status = 'invited' and old.status <> 'revoked')) then raise exception",
+      "if not v_own and old.accepted_user_id is not null and(new.user_id is distinct from old.user_id or(not v_same_email and old.invited_email is not null) or new.status not in('active','revoked','invited','declined') or(new.status = 'invited' and old.status not in('invited','revoked','declined')) or(new.status = 'declined' and old.status <> 'declined') or new.deleted_at is distinct from old.deleted_at) then raise exception",
     );
     expect(updateGuard).toContain('v_own := coalesce(old.user_id = v_uid,false);');
+    // Nobody with a uid may set it. Only trigger 20 does.
+    expect(updateGuard).toContain('or new.accepted_user_id is distinct from old.accepted_user_id');
+    expect(insertGuard).toContain('or new.accepted_user_id is not null then raise exception');
+    const link = body('link_family_member');
+    expect(link).toContain("if new.status = 'active' then new.accepted_user_id := new.user_id; end if;");
+    // A restored invitation goes back to the account that accepted, not to the email's current owner.
+    expect(link).toContain("if new.status = 'invited' and new.accepted_user_id is not null then new.user_id := new.accepted_user_id; elsif");
+    for (const f of functions.filter((x) => !['link_family_member'].includes(fnName(x)))) {
+      expect(bodyOf(f)).not.toMatch(/accepted_user_id\s*(:=|=\s*(?!old\.))/);
+    }
   });
 
   it('a placeholder is always a plain member, and a deleted account leaves a placeholder', () => {
     const table = stmts.find((x) => x.startsWith('create table public.family_members(')) ?? '';
     expect(table).toContain(
-      "constraint family_members_placeholder_shape check(status <> 'placeholder' or(user_id is null and invited_email is null and level = 'member'))",
+      "constraint family_members_placeholder_shape check(status <> 'placeholder' or(user_id is null and accepted_user_id is null and invited_email is null and level = 'member'))",
     );
     const link = body('link_family_member');
     expect(link).toContain("if new.status = 'active' and new.user_id is null then new.status := 'placeholder'; new.invited_email := null; end if;");
-    expect(link).toContain("if new.status = 'placeholder' then new.level := 'member'; end if;");
+    expect(link).toContain("if new.status = 'placeholder' then new.level := 'member'; new.accepted_user_id := null; end if;");
   });
 
   it('policies on families and family_members are exactly these', () => {
@@ -466,7 +477,8 @@ function foreignKeys(list: string[]): Fk[] {
   for (const st of list) {
     const owner = st.match(/^(?:create table|alter table)(?: if not exists| only)? (?:public\.)?(\w+)/)?.[1];
     if (!owner) continue;
-    const re = /references (?:(\w+)\.)?(\w+)(?:\([^)]*\))?(?: on delete (cascade|set null(?:\([^)]*\))?|restrict|no action|set default))?/g;
+    const re =
+      /references (?:(\w+)\.)?(\w+)(?:\([^)]*\))?(?: match \w+)?(?: on update (?:cascade|set null|restrict|no action|set default))?(?: on delete (cascade|set null(?:\([^)]*\))?|restrict|no action|set default))?/g;
     for (const m of st.matchAll(re)) {
       const schema = m[1] && m[1] !== 'public' ? `${m[1]}.` : '';
       out.push({ child: owner, parent: `${schema}${m[2]}`, action: m[3] ?? 'no action' });
@@ -522,6 +534,14 @@ describe('families schema: purge of refresh history', () => {
     const reach = deleteReach(fks, ['refresh_runs']);
     expect([...reach.deleted].sort()).toEqual(['refresh_runs', 'refresh_steps']);
     expect([...reach.updated].sort()).toEqual(['refresh_steps']);
+    // No trigger runs on a delete from either table.
+    const onDelete = stmts.filter((x) => /^create (constraint )?trigger /.test(x) && / on public\.refresh_(runs|steps) /.test(x) && /\bdelete\b/.test(x));
+    expect(onDelete).toEqual([]);
+  });
+
+  it('the foreign-key reader sees an on delete after an on update clause', () => {
+    const fks = foreignKeys(['create table public.x(id uuid,r uuid references public.refresh_runs(id) on update cascade on delete cascade)']);
+    expect(fks).toEqual([{ child: 'x', parent: 'refresh_runs', action: 'cascade' }]);
   });
 
   it('no API role may run it, and the nightly job keeps 10 days', () => {
