@@ -28,7 +28,7 @@ export function recordingDb(replies: Reply[] = [], user: { id: string; email: st
 
   const builder = (query: RecordedQuery) => {
     const chain: Record<string, unknown> = {};
-    for (const method of ['eq', 'neq', 'is', 'in', 'gte', 'lte', 'order', 'limit', 'range']) {
+    for (const method of ['eq', 'neq', 'is', 'in', 'gte', 'lte', 'order', 'limit', 'range', 'lt']) {
       chain[method] = (...args: unknown[]) => {
         query.filters.push([method, ...args]);
         return chain;

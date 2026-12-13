@@ -84,7 +84,7 @@ async function verifyDeviceOwner(): Promise<boolean> {
         rp: { name: t('balance.check.siteName') },
         user: {
           id: crypto.getRandomValues(new Uint8Array(16)),
-          name: 'balance-visibility-check',
+          name: t('balance.check.userName'),
           displayName: t('balance.check.userName'),
         },
         pubKeyCredParams: [

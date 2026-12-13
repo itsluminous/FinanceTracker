@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -22,8 +22,10 @@ vi.mock('@/lib/db/invitations', () => ({
 vi.mock('@/lib/db/families', () => ({
   getMyMembership: (...args: unknown[]) => getMyMembership(...args),
 }));
+// Stable, as in AuthHandler, where db and user are state.
+const session = { db: {}, user: { id: 'u-1', email: 'kabir@example.com' } };
 vi.mock('@/components/auth-handler', () => ({
-  useSession: () => ({ db: {}, user: { id: 'u-1', email: 'kabir@example.com' } }),
+  useSession: () => session,
 }));
 
 describe('sign-in page', () => {
@@ -53,5 +55,21 @@ describe('invitations page', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByText('Start your own family instead')).not.toBeInTheDocument();
     expect(screen.queryByText(/no invitations/i)).not.toBeInTheDocument();
+    // Skip would loop back here, so it is not offered either.
+    expect(screen.queryByText('Skip for now')).not.toBeInTheDocument();
+  });
+
+  it('keeps focus on the page after Try again', async () => {
+    fetchPendingInvitations
+      .mockResolvedValueOnce({ ok: false, error: 'network' })
+      .mockResolvedValueOnce({ ok: true, value: [{ id: 'i-1', familyId: 'f-1', displayName: 'Kabir', familyName: 'The Sharma family' }] });
+    getMyMembership.mockResolvedValue({ ok: true, value: null });
+    const { default: InvitationsPage } = await import('@/app/invitations/page');
+    render(<InvitationsPage />);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await screen.findByText('The Sharma family')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 });

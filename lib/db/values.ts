@@ -2,6 +2,10 @@ import type { CategoryKey, ValueSource } from '@/lib/database.types';
 import { isCategory } from '@/lib/categories';
 import { getMyMembership } from '@/lib/db/families';
 import { fail, ok, toErrorCode, type Db, type DbResult } from '@/lib/db/types';
+import { isDate, localToday } from '@/lib/db/dates';
+import { readDayValues } from '@/lib/db/day-values';
+
+export { isDate, localToday };
 
 /** One amount in whole paise for one member, day and category. */
 export interface CategoryValue {
@@ -17,14 +21,6 @@ export interface StoredCategoryValue extends CategoryValue {
 
 /** Amounts for one day, by category, in whole paise. 0 removes that category for the day. */
 export type DayValues = Partial<Record<CategoryKey, number>>;
-
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-export function isDate(value: string): boolean {
-  if (!DATE_PATTERN.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
 
 /** True for an amount the RPC accepts: a safe whole number of paise. */
 export function isPaise(value: unknown): value is number {
@@ -43,18 +39,37 @@ export async function saveMyCategoryValues(
   date: string,
   values: DayValues,
 ): Promise<DbResult<number>> {
-  if (!isDate(date)) return fail('invalid');
-  const entries = Object.entries(values);
-  if (entries.length === 0 || entries.length > 20) return fail('invalid');
-  if (!entries.every(([key, value]) => isCategory(key) && isPaise(value))) return fail('invalid');
+  if (!isDate(date) || !isValidDayValues(values)) return fail('invalid');
   const mine = await getMyMembership(db, userId);
   if (!mine.ok) return mine;
   if (!mine.value) return fail('not_found');
+  const memberId = mine.value.memberId;
+  return saveForOwnMember(db, memberId, date, values);
+}
+
+/** True for 1 to 20 known categories, each a whole number of paise. */
+export function isValidDayValues(values: DayValues): boolean {
+  const entries = Object.entries(values);
+  if (entries.length === 0 || entries.length > 20) return false;
+  return entries.every(([key, value]) => isCategory(key) && isPaise(value));
+}
+
+/**
+ * The RPC call itself. Not exported: memberId is always the caller's own
+ * membership, read from their user id by the two save functions here. The
+ * RPC refuses any other member too.
+ */
+async function saveForOwnMember(
+  db: Db,
+  memberId: string,
+  date: string,
+  values: DayValues,
+): Promise<DbResult<number>> {
   try {
     const { data, error } = await db.rpc('save_category_values', {
-      p_member: mine.value.memberId,
+      p_member: memberId,
       p_date: date,
-      p_values: Object.fromEntries(entries),
+      p_values: Object.fromEntries(Object.entries(values)),
       p_source: 'manual',
     });
     if (error) return fail(toErrorCode(error));
@@ -183,4 +198,30 @@ export function sumByDay(values: CategoryValue[], memberIds: ReadonlySet<string>
   return [...totals.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, totalPaise]) => ({ date, totalPaise }));
+}
+
+/**
+ * Save the caller's own values for a day up to today, past days included,
+ * through the same RPC and checks as saveMyCategoryValues. A category set by
+ * holdings that day is refused, because the saved value would not show. 0
+ * removes the category value for that day.
+ */
+export async function saveMyDayValues(
+  db: Db,
+  userId: string,
+  date: string,
+  values: DayValues,
+  today: string = localToday(),
+): Promise<DbResult<number>> {
+  if (!isDate(date) || date > today || !isValidDayValues(values)) return fail('invalid');
+  const mine = await getMyMembership(db, userId);
+  if (!mine.ok) return mine;
+  if (!mine.value) return fail('not_found');
+  const memberId = mine.value.memberId;
+  const day = await readDayValues(db, [memberId], date);
+  if (!day.ok) return day;
+  const locked = day.value[0]?.categories ?? {};
+  const blocked = Object.keys(values).some((key) => isCategory(key) && locked[key]?.editable === false);
+  if (blocked) return fail('not_allowed');
+  return saveForOwnMember(db, memberId, date, values);
 }

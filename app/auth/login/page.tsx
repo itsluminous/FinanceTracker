@@ -151,7 +151,7 @@ export default function LoginPage() {
                 aria-required="true"
                 aria-invalid={errors.password ? true : undefined}
                 aria-describedby={
-                  [isSignUp ? 'password-hint' : null, errors.password ? 'password-error' : null]
+                  [isSignUp && !errors.password ? 'password-hint' : null, errors.password ? 'password-error' : null]
                     .filter(Boolean)
                     .join(' ') || undefined
                 }

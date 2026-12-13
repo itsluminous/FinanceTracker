@@ -82,7 +82,12 @@ describe('no person picker', () => {
     expect(values).toMatch(/export async function saveMyCategoryValues\(\s*db: Db,\s*userId: string,\s*date: string,\s*values: DayValues,?\s*\)/);
     // The only call of the save RPC passes the member from the caller's own membership.
     expect(values.match(/rpc\('save_category_values'/g)).toHaveLength(1);
-    expect(values).toMatch(/p_member: mine\.value\.memberId/);
+    // The RPC sits in one private helper. Both save functions hand it the
+    // member read from the caller's own membership, never an argument.
+    expect(values).not.toMatch(/export\s+async\s+function\s+saveForOwnMember/);
+    expect(values).toMatch(/p_member: memberId/);
+    expect(values.match(/saveForOwnMember\(db, memberId,/g)).toHaveLength(2);
+    expect(values).toMatch(/export async function saveMyDayValues\(\s*db: Db,\s*userId: string,\s*date: string,\s*values: DayValues,\s*today: string = localToday\(\),?\s*\)/);
     for (const { file, text } of sourceFiles) {
       if (['lib/db/values.ts', 'lib/database.types.ts', 'lib/categories.ts'].includes(file) || file.startsWith('lib/dev-preview/')) continue;
       expect(text, file).not.toMatch(/save_category_values|save_holding_values/);

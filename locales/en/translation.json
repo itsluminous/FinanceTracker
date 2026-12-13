@@ -31,6 +31,7 @@
   "auth.checkEmailBody": "We sent you a link. Open it to confirm your email, then sign in.",
   "auth.signedOutTitle": "Signed out",
   "auth.signedOutBody": "See you soon.",
+  "auth.signOutFailed": "We could not sign you out. Close this browser window to be safe, then try again.",
   "invitations.title": "Your invitations",
   "invitations.description": "Someone invited you to join their family. Accept to see the family's balances.",
   "invitations.unnamedFamily": "A family",

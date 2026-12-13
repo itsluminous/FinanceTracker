@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { SESSION_STORAGE_KEY } from '@/lib/db/session-key';
 import type { Database } from '@/lib/database.types';
 import type { Db } from '@/lib/db/types';
 
@@ -25,6 +26,7 @@ export function createBrowserDb(): Db | null {
       autoRefreshToken: true,
       detectSessionInUrl: true,
       flowType: 'pkce',
+      storageKey: SESSION_STORAGE_KEY,
     },
     global: { headers: { 'X-Client-Info': 'personal-finance-tracker' } },
   });

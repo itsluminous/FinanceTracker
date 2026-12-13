@@ -12,56 +12,79 @@
 import type { CategoryKey } from '@/lib/database.types';
 import { isCategory } from '@/lib/categories';
 import { fail, ok, toErrorCode, type Db, type DbResult } from '@/lib/db/types';
-import { isDate, saveMyCategoryValues, type DayValues } from '@/lib/db/values';
-import { getMyMembership } from '@/lib/db/families';
+import { isDate } from '@/lib/db/dates';
 
-/** PostgREST returns at most this many rows per request, so reads page by it. */
+/**
+ * Rows asked for per request. The project's API row cap may be lower, so a
+ * read stops only on an empty page, never on a short one.
+ */
 const PAGE_SIZE = 1000;
-/** A stop for a runaway read. 200 pages is 200,000 rows. */
+/** A stop for a runaway read. */
 const MAX_PAGES = 200;
 
-type DateRow = { value_date: string };
-
-async function readAllDates(
-  db: Db,
-  table: 'category_values' | 'holding_values',
-  memberIds: string[],
-): Promise<DbResult<string[]>> {
-  const dates: string[] = [];
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const { data, error } = await db
-      .from(table)
-      .select('value_date')
-      .in('member_id', memberIds)
-      .order('value_date', { ascending: false })
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+/** Read every row a query gives, page by page. Fails closed rather than return part of it. */
+async function readAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>,
+  enough?: (rows: T[]) => boolean,
+): Promise<DbResult<T[]>> {
+  const rows: T[] = [];
+  for (let i = 0; i < MAX_PAGES; i += 1) {
+    const { data, error } = await page(rows.length, rows.length + PAGE_SIZE - 1);
     if (error) return fail(toErrorCode(error));
-    const rows = (data ?? []) as DateRow[];
-    rows.forEach((row) => dates.push(row.value_date));
-    if (rows.length < PAGE_SIZE) return ok(dates);
+    const batch = (data ?? []) as T[];
+    if (batch.length === 0) return ok(rows);
+    rows.push(...batch);
+    if (enough?.(rows)) return ok(rows);
   }
-  // Too much history to list here. Fail closed rather than show a partial list.
   return fail('unknown');
 }
 
+type DateRow = { value_date: string };
+
+export interface ValueDates {
+  /** Distinct dates, newest first. */
+  dates: string[];
+  /** True when older dates exist. Ask again with before set to the last date. */
+  more: boolean;
+}
+
+function distinctDates(rows: DateRow[]): string[] {
+  return Array.from(new Set(rows.map((row) => row.value_date)));
+}
+
 /**
- * Every date that has a value for any of these members, newest first and
- * without repeats. Pass one member id for one member's dates, or all the
- * family's member ids for the family. RLS returns rows only for members of
- * the caller's own family.
+ * Dates that have a value for any of these members, newest first and without
+ * repeats, one page at a time. Pass one member id for one member's dates, or
+ * all the family's member ids for the family. RLS returns rows only for
+ * members of the caller's own family. before gives the next, older page.
  */
-export async function listValueDates(db: Db, memberIds: string[]): Promise<DbResult<string[]>> {
-  if (memberIds.length === 0) return ok([]);
+export async function listValueDates(
+  db: Db,
+  memberIds: string[],
+  options: { before?: string; maxDates?: number } = {},
+): Promise<DbResult<ValueDates>> {
+  const maxDates = options.maxDates ?? 60;
+  if (options.before !== undefined && !isDate(options.before)) return fail('invalid');
+  if (!Number.isInteger(maxDates) || maxDates < 1) return fail('invalid');
+  if (memberIds.length === 0) return ok({ dates: [], more: false });
+  // One extra date tells whether more exist.
+  const want = maxDates + 1;
+  const read = (table: 'category_values' | 'holding_values') =>
+    readAll<DateRow>(
+      (from, to) => {
+        let query = db.from(table).select('value_date').in('member_id', memberIds);
+        if (options.before) query = query.lt('value_date', options.before);
+        return query.order('value_date', { ascending: false }).range(from, to);
+      },
+      (rows) => distinctDates(rows).length >= want,
+    );
   try {
-    const [stored, held] = await Promise.all([
-      readAllDates(db, 'category_values', memberIds),
-      readAllDates(db, 'holding_values', memberIds),
-    ]);
+    const [stored, held] = await Promise.all([read('category_values'), read('holding_values')]);
     if (!stored.ok) return stored;
     if (!held.ok) return held;
-    const unique = Array.from(new Set([...stored.value, ...held.value]));
-    unique.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
-    return ok(unique);
+    const merged = Array.from(new Set([...distinctDates(stored.value), ...distinctDates(held.value)]));
+    merged.sort((x, y) => (x < y ? 1 : x > y ? -1 : 0));
+    return ok({ dates: merged.slice(0, maxDates), more: merged.length > maxDates });
   } catch (error) {
     return fail(toErrorCode(error));
   }
@@ -110,19 +133,27 @@ export async function readDayValues(
   if (memberIds.length === 0) return ok([]);
   try {
     const [stored, held] = await Promise.all([
-      db
-        .from('category_values')
-        .select('member_id, category, value_paise')
-        .in('member_id', memberIds)
-        .eq('value_date', date),
-      db
-        .from('holding_values')
-        .select('member_id, value_paise, holdings(category)')
-        .in('member_id', memberIds)
-        .eq('value_date', date),
+      readAll<CategoryRow>((from, to) =>
+        db
+          .from('category_values')
+          .select('member_id, category, value_paise')
+          .in('member_id', memberIds)
+          .eq('value_date', date)
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
+      readAll<HoldingRow>((from, to) =>
+        db
+          .from('holding_values')
+          .select('member_id, value_paise, holdings(category)')
+          .in('member_id', memberIds)
+          .eq('value_date', date)
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
     ]);
-    if (stored.error) return fail(toErrorCode(stored.error));
-    if (held.error) return fail(toErrorCode(held.error));
+    if (!stored.ok) return stored;
+    if (!held.ok) return held;
 
     const byMember = new Map<string, Partial<Record<CategoryKey, DayCategory>>>();
     const slot = (memberId: string, category: CategoryKey): DayCategory => {
@@ -136,11 +167,11 @@ export async function readDayValues(
     };
 
     const allowed = new Set(memberIds);
-    for (const row of (stored.data ?? []) as CategoryRow[]) {
+    for (const row of stored.value) {
       if (!allowed.has(row.member_id) || !isCategory(row.category)) continue;
       slot(row.member_id, row.category).categoryPaise = row.value_paise;
     }
-    for (const row of (held.data ?? []) as unknown as HoldingRow[]) {
+    for (const row of held.value) {
       const holding = Array.isArray(row.holdings) ? row.holdings[0] : row.holdings;
       const category = holding?.category;
       if (!allowed.has(row.member_id) || !category || !isCategory(category)) continue;
@@ -158,37 +189,4 @@ export async function readDayValues(
   } catch (error) {
     return fail(toErrorCode(error));
   }
-}
-
-/** Today's date where the person is, as YYYY-MM-DD. */
-export function localToday(now: Date = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-/**
- * Save the caller's own values for a day up to today, past days included,
- * through the same RPC and checks as saveMyCategoryValues. A category set by
- * holdings that day is refused, because the saved value would not show. 0
- * removes the category value for that day.
- */
-export async function saveMyDayValues(
-  db: Db,
-  userId: string,
-  date: string,
-  values: DayValues,
-  today: string = localToday(),
-): Promise<DbResult<number>> {
-  if (!isDate(date) || date > today) return fail('invalid');
-  const mine = await getMyMembership(db, userId);
-  if (!mine.ok) return mine;
-  if (!mine.value) return fail('not_found');
-  const day = await readDayValues(db, [mine.value.memberId], date);
-  if (!day.ok) return day;
-  const locked = day.value[0]?.categories ?? {};
-  const blocked = Object.keys(values).some((key) => isCategory(key) && locked[key]?.editable === false);
-  if (blocked) return fail('not_allowed');
-  return saveMyCategoryValues(db, userId, date, values);
 }

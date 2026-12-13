@@ -28,6 +28,7 @@ export default function InvitationsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ key: MessageKey; family: string; error: boolean } | null>(null);
   const messageRef = useRef<HTMLDivElement>(null);
+  const [retrying, setRetrying] = useState(false);
   useDocumentTitle(t('invitations.title'));
 
   const load = useCallback(async () => {
@@ -111,12 +112,17 @@ export default function InvitationsPage() {
                 {t('invitations.loadFailed')}
               </p>
               <Button
-                onClick={() => {
-                  setInvitations(null);
-                  void load();
+                aria-disabled={retrying || undefined}
+                onClick={async () => {
+                  if (retrying) return;
+                  // Keep this card on screen while retrying, so focus stays put.
+                  setRetrying(true);
+                  await load();
+                  setRetrying(false);
+                  messageRef.current?.focus();
                 }}
               >
-                {t('common.tryAgain')}
+                {retrying ? t('common.retrying') : t('common.tryAgain')}
               </Button>
             </div>
           ) : invitations.length === 0 ? (
@@ -158,11 +164,11 @@ export default function InvitationsPage() {
               <Button variant="ghost" onClick={() => router.push(ROUTES.createFamily)}>
                 {t('invitations.orCreate')}
               </Button>
-            ) : (
+            ) : hasFamily === true || invitations !== 'failed' ? (
               <Button variant="ghost" onClick={() => router.push(nextRoute)}>
                 {t('common.skip')}
               </Button>
-            )}
+            ) : null}
           </div>
         </CardContent>
       </Card>

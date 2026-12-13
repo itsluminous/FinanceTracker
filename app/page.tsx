@@ -13,6 +13,7 @@ import { listFamilyMembers, type FamilyMember } from '@/lib/db/members';
 import { t, type MessageKey } from '@/lib/i18n';
 import { resolveLanding, ROUTES } from '@/lib/landing';
 import { useDocumentTitle } from '@/lib/use-document-title';
+import { signOutEverywhere } from '@/lib/sign-out';
 
 type HomeState =
   | { kind: 'loading' }
@@ -63,11 +64,15 @@ export default function Home() {
 
   const signOut = async () => {
     if (!db) return;
-    const { error } = await db.auth.signOut();
-    if (error) {
-      // The server could not be told. Still forget the session on this device,
-      // so a shared device is never left signed in.
-      await db.auth.signOut({ scope: 'local' });
+    const result = await signOutEverywhere(db);
+    if (result === 'failed') {
+      toast({ title: t('auth.signOutFailed'), variant: 'destructive' });
+      return;
+    }
+    if (result === 'local') {
+      // The session is gone from storage but not from memory. A full load drops it.
+      window.location.replace(ROUTES.signIn);
+      return;
     }
     toast({ title: t('auth.signedOutTitle'), description: t('auth.signedOutBody') });
     router.replace(ROUTES.signIn);
