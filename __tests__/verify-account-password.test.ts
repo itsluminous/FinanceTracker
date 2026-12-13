@@ -37,10 +37,17 @@ describe('verifyAccountPassword', () => {
     await expect(verifyAccountPassword('asha@example.com', 'made-up')).resolves.toBe(false);
   });
 
+  it('is false for a 400 with no code (an older Auth server rejecting the password)', async () => {
+    signInWithPassword.mockResolvedValue({ data: { user: null }, error: { status: 400 } });
+    const { verifyAccountPassword } = await load();
+    await expect(verifyAccountPassword('asha@example.com', 'made-up')).resolves.toBe(false);
+  });
+
   it.each([
     ['offline', { name: 'AuthRetryableFetchError', status: 0 }],
     ['rate limited', { code: 'over_request_rate_limit', status: 429 }],
     ['a server error', { status: 500 }],
+    ['a 400 with another code', { code: 'captcha_failed', status: 400 }],
   ])('throws when %s', async (_name, error) => {
     signInWithPassword.mockResolvedValue({ data: { user: null }, error });
     const { verifyAccountPassword, PasswordCheckFailed } = await load();

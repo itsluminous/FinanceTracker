@@ -80,7 +80,7 @@ export interface DeviceUnlock {
 }
 
 export interface VaultContextValue {
-  /** Why the last action failed when it re-read the vault (its form may be gone). Cleared on success. */
+  /** Why the last action failed when it re-read the vault (its form may be gone). Cleared when the next action starts, on success, on Try again, on reset and when the user changes. */
   notice: VaultActionError | null;
   status: VaultStatus;
   keepUnlocked: boolean;
@@ -200,6 +200,8 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     return () => {
       gen.current++;
       dropVault();
+      // A new user, or the same one signing in again, starts with no old notice.
+      setNoticeFor(null);
     };
   }, [load, dropVault]);
 

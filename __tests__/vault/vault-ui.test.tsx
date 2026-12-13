@@ -210,6 +210,41 @@ describe('Settings > Vault', () => {
     expect(screen.queryByText(CONFLICT)).toBeNull();
   }, 30_000);
 
+  it('drops that notice on Try again, and when the same account signs in again', async () => {
+    const view = await causeConflict();
+    view.rerender(vaultUi(null));
+    view.rerender(vaultUi(session.user!.id));
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+    // Try again (reload) starts fresh too.
+    function NoticeProbe() {
+      const v = useVault();
+      return (
+        <div>
+          <p data-testid="notice">{v.notice ?? 'none'}</p>
+          <button onClick={() => void v.reload()}>try again</button>
+          <button onClick={() => void v.setup(POISON.passphrase, POISON.passphrase, PREVIEW_PASSWORD, false).catch(() => undefined)}>setup</button>
+        </div>
+      );
+    }
+    view.rerender(
+      <VaultProvider db={session.db as Db} userId={session.user!.id} verifyPassword={verify}>
+        <NoticeProbe />
+      </VaultProvider>,
+    );
+    await (session.db as Db).from('vault_keys').delete().eq('user_id', session.user!.id);
+    fireEvent.click(screen.getByRole('button', { name: 'try again' }));
+    await act(async () => {});
+    const again = await createVault(session.user!.id, 'made-up-other-device-passphrase');
+    again.vault.lock();
+    // The page still thinks there is no vault: setup loses again and raises the notice.
+    await (session.db as Db).from('vault_keys').insert(toVaultKeysRow(again.record) as never);
+    fireEvent.click(screen.getByRole('button', { name: 'setup' }));
+    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent(/^conflict$/), { timeout: 10_000 });
+    fireEvent.click(screen.getByRole('button', { name: 'try again' }));
+    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent(/^none$/));
+  }, 30_000);
+
   it('never shows that notice after sign-out or to another account', async () => {
     const view = await causeConflict();
     view.rerender(vaultUi(null));
