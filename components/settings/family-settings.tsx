@@ -317,7 +317,8 @@ function AdminActions({
   const actions: { key: MessageKey; onClick: () => void; danger?: boolean }[] = [];
   if (member.status === 'placeholder') actions.push({ key: 'family.actions.addEmail', onClick: onAddEmail });
   if (member.status === 'revoked' || member.status === 'declined') actions.push({ key: 'family.actions.inviteAgain', onClick: onRestore });
-  if (member.status !== 'placeholder') {
+  // Level changes are offered on active members only (kupraki's call); an invite carries the level chosen when it was sent.
+  if (member.status === 'active') {
     actions.push(
       member.level === 'admin'
         ? { key: 'family.actions.makeMember', onClick: () => onLevel('member') }

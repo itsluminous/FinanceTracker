@@ -450,6 +450,16 @@ describe('settings > family as an admin', () => {
     expect(within(rowFor('Zoya')).getByText('Declined')).toBeInTheDocument();
   });
 
+  it('offers a level change on active members only', async () => {
+    await fakeSignedInAs('asha@example.com', () => previewSeed({ history: true }));
+    renderFamily();
+    await screen.findByRole('list', { name: 'People in the family' });
+    expect(within(rowFor('Ravi')).getByRole('button', { name: 'Make admin: Ravi' })).toBeInTheDocument();
+    for (const name of ['Neha', 'Kabir', 'Arjun', 'Zoya', 'Meera']) {
+      expect(within(rowFor(name)).queryByRole('button', { name: /^Make (admin|member):/ })).toBeNull();
+    }
+  });
+
   it('invites by email with a name and a level', async () => {
     await fakeSignedInAs('asha@example.com');
     renderFamily();
