@@ -1,0 +1,303 @@
+/**
+ * The vault provider and Settings > Vault and Accounts against the fake
+ * Supabase with made-up families: create, unlock, wrong passphrase, auto-lock
+ * on the wall clock, change passphrase, and add, edit and delete a login.
+ * Every secret typed here is a poison string: the console, the fake's stored
+ * rows (other than as ciphertext) and the page must never carry it.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+const router = { push: vi.fn(), replace: vi.fn() };
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/settings/accounts', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'system', setTheme: vi.fn() }) }));
+const session: { db: unknown; user: { id: string; email: string } | null } = { db: null, user: null };
+vi.mock('@/components/auth-handler', () => ({ useSession: () => session }));
+import { SettingsShell } from '@/components/settings/settings-shell';
+import { AccountsSettings } from '@/components/settings/accounts-settings';
+import { VaultSettings } from '@/components/settings/vault-settings';
+import { AUTO_LOCK_LONG_MS, AUTO_LOCK_SHORT_MS, VaultProvider, useVault } from '@/components/vault/vault-provider';
+import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
+import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
+import type { Db } from '@/lib/db/types';
+import { fromSecretRow, fromVaultKeysRow, unlockVault } from '@/lib/vault';
+
+const POISON = {
+  passphrase: 'POISON-passphrase-7Q2!',
+  next: 'POISON-next-passphrase-9Z!',
+  user: 'POISON-user-4471',
+  password: 'POISON-pass-8812',
+  newPassword: 'POISON-newpass-3390',
+};
+const ALL_POISON = Object.values(POISON).concat(PREVIEW_PASSWORD);
+
+let fake: FakeSupabase;
+let logs: string[];
+
+async function signIn(email = 'asha@example.com') {
+  fake = new FakeSupabase(memoryStorage(), previewSeed);
+  const { data } = await fake.auth.signInWithPassword({ email, password: PREVIEW_PASSWORD });
+  session.db = fake as unknown as Db;
+  session.user = { id: (data as { user: { id: string } }).user.id, email };
+}
+
+beforeEach(async () => {
+  // Radix's checkbox measures itself. jsdom has no ResizeObserver.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  logs = [];
+  for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+      logs.push(args.map((a) => (a instanceof Error ? `${a.message} ${a.stack}` : typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+    });
+  }
+  localStorage.clear();
+  sessionStorage.clear();
+  await signIn();
+});
+
+/** Every place a typed secret could leak to: the console, the app's own storage, the fake's rows in plain or hex. */
+function findLeaks(): string[] {
+  const found: string[] = [];
+  for (const line of logs) for (const p of ALL_POISON) if (line.includes(p)) found.push(`console: ${p}`);
+  const stores = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
+  for (const p of ALL_POISON) if (stores.includes(p)) found.push(`storage: ${p}`);
+  const state = JSON.stringify(fake.snapshot());
+  for (const p of Object.values(POISON)) {
+    if (state.includes(p) || state.includes(Buffer.from(p).toString('hex'))) found.push(`rows: ${p}`);
+  }
+  return found;
+}
+
+afterEach(() => {
+  expect(findLeaks()).toEqual([]);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the leak check', () => {
+  it('catches a secret written to the console or to storage', () => {
+    console.error('login failed for', POISON.password);
+    sessionStorage.setItem('draft', POISON.user);
+    expect(findLeaks()).toEqual([`console: ${POISON.password}`, `storage: ${POISON.user}`]);
+    logs = [];
+    sessionStorage.clear();
+  });
+});
+
+function Shell({ page }: { page: 'vault' | 'accounts' }) {
+  return (
+    <VaultProvider db={session.db as Db} userId={session.user?.id ?? null}>
+      <SettingsShell selected={page}>{page === 'vault' ? <VaultSettings /> : <AccountsSettings />}</SettingsShell>
+    </VaultProvider>
+  );
+}
+
+const type = (label: string | RegExp, value: string, root: HTMLElement = document.body) =>
+  fireEvent.change(within(root).getByLabelText(label), { target: { value } });
+
+async function createVaultInUi() {
+  render(<Shell page="vault" />);
+  await screen.findByRole('form', { name: 'Set up the vault' });
+  type('New passphrase', POISON.passphrase);
+  type('Type it again', POISON.passphrase);
+  type('Your sign-in password', 'not-the-passphrase');
+  fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+  await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+}
+
+describe('Settings > Vault', () => {
+  it('refuses a passphrase that is the sign-in password, then creates the vault', async () => {
+    render(<Shell page="vault" />);
+    await screen.findByRole('form', { name: 'Set up the vault' });
+    type('New passphrase', PREVIEW_PASSWORD + '-long-enough');
+    type('Type it again', PREVIEW_PASSWORD + '-long-enough');
+    type('Your sign-in password', PREVIEW_PASSWORD + '-long-enough');
+    fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+    await screen.findByText('Use a passphrase that is not your sign-in password.');
+    expect(fake.snapshot().vault_keys ?? []).toHaveLength(0);
+    type('New passphrase', 'short');
+    type('Type it again', 'short');
+    type('Your sign-in password', 'x');
+    fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+    await screen.findByText('Use at least 14 characters.');
+  });
+
+  it('creates, locks, refuses a wrong passphrase, unlocks and changes it', async () => {
+    await createVaultInUi();
+    const rows = fake.snapshot().vault_keys ?? [];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].user_id).toBe(session.user?.id);
+    fireEvent.click(screen.getByRole('button', { name: 'Lock now' }));
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    type('Passphrase', 'POISON-wrong-but-long-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByText('That passphrase is not right. Try again.', {}, { timeout: 10_000 });
+    type('Passphrase', POISON.passphrase);
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+    type('Current passphrase', POISON.passphrase);
+    type('New passphrase', POISON.next);
+    type('Type it again', POISON.next);
+    type('Your sign-in password', 'not-the-passphrase');
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
+    const record = fromVaultKeysRow((fake.snapshot().vault_keys ?? [])[0] as never);
+    await expect(unlockVault(session.user!.id, record, POISON.next)).resolves.toBeDefined();
+    await expect(unlockVault(session.user!.id, record, POISON.passphrase)).rejects.toThrow();
+  }, 60_000);
+});
+
+describe('vault auto-lock (wall clock)', () => {
+  function Probe() {
+    const v = useVault();
+    return (
+      <div>
+        <p data-testid="status">{v.status}</p>
+        <button onClick={() => void v.setup(POISON.passphrase, POISON.passphrase, 'other-password', false)}>setup short</button>
+        <button onClick={() => void v.unlock(POISON.passphrase, true)}>unlock long</button>
+      </div>
+    );
+  }
+
+  it('locks after 2 minutes idle, and at once on hide, without Keep unlocked; after 15 minutes with it', async () => {
+    let clock = 5_000_000;
+    let hidden = false;
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
+    render(
+      <VaultProvider db={session.db as Db} userId={session.user!.id} now={() => clock}>
+        <Probe />
+      </VaultProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('absent'));
+    fireEvent.click(screen.getByRole('button', { name: 'setup short' }));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unlocked'), { timeout: 10_000 });
+    const show = () => act(() => {
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    // The timer is frozen in the background: only the clock moved.
+    clock += AUTO_LOCK_SHORT_MS;
+    await act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(screen.getByTestId('status')).toHaveTextContent('locked');
+
+    fireEvent.click(screen.getByRole('button', { name: 'unlock long' }));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unlocked'), { timeout: 10_000 });
+    await act(() => {
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    clock += AUTO_LOCK_LONG_MS - 1000;
+    await show();
+    expect(screen.getByTestId('status')).toHaveTextContent('unlocked');
+    await act(() => {
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    clock += 1000;
+    await show();
+    expect(screen.getByTestId('status')).toHaveTextContent('locked');
+  }, 60_000);
+
+  it('locks at once when hidden without Keep unlocked', async () => {
+    let hidden = false;
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
+    render(
+      <VaultProvider db={session.db as Db} userId={session.user!.id}>
+        <Probe />
+      </VaultProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('absent'));
+    fireEvent.click(screen.getByRole('button', { name: 'setup short' }));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unlocked'), { timeout: 10_000 });
+    await act(() => {
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByTestId('status')).toHaveTextContent('locked');
+  }, 30_000);
+});
+
+describe('Settings > Accounts', () => {
+  it('picks a category from the registry, then a provider, encrypts before the write, edits and deletes', async () => {
+    await createVaultInUi();
+    const { unmount } = render(<Shell page="accounts" />);
+    // Two VaultProviders now: work in the Accounts one, which is locked.
+    unmount();
+    document.body.innerHTML = '';
+    render(<Shell page="accounts" />);
+    await screen.findByText('No logins yet. Add one to let the Android app read your balances.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    // The registry drives the pickers: only Banks has providers, and it has HDFC and PNB.
+    const categories = within(dialog).getByRole('group', { name: 'Kind of account' });
+    expect(within(categories).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['banks']);
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    const providers = within(dialog).getByRole('group', { name: 'Provider' });
+    expect(within(providers).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['hdfc', 'pnb']);
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Punjab National Bank' }));
+    // Locked: unlock inside the dialog.
+    type('Passphrase', POISON.passphrase, dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+    await within(dialog).findByLabelText('User ID', {}, { timeout: 10_000 });
+    type('Name', 'Joint account', dialog);
+    type('User ID', POISON.user, dialog);
+    type('Password', POISON.password, dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    await screen.findByText('All details saved.');
+    const state = fake.snapshot();
+    const login = (state.provider_logins ?? [])[0];
+    expect(login).toMatchObject({ provider: 'pnb', label: 'Joint account', user_id: session.user!.id });
+    const secrets = (state.provider_login_secrets ?? []).filter((s) => s.login_id === login.id);
+    expect(secrets.map((s) => s.field).sort()).toEqual(['password', 'username']);
+    // The stored ciphertext opens with the vault for this login and field only.
+    const record = fromVaultKeysRow((state.vault_keys ?? [])[0] as never);
+    const vault = await unlockVault(session.user!.id, record, POISON.passphrase);
+    const pw = secrets.find((s) => s.field === 'password')!;
+    expect(await vault.decryptField(login.id as string, 'password', fromSecretRow(pw as never))).toBe(POISON.password);
+    await expect(vault.decryptField(login.id as string, 'username', fromSecretRow(pw as never))).rejects.toThrow();
+    const ctBefore = pw.ct;
+    const userCtBefore = secrets.find((s) => s.field === 'username')!.ct;
+
+    // Edit: a new password, the user ID left blank keeps it.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Punjab National Bank, Joint account' }));
+    const edit = await screen.findByRole('dialog');
+    type('Name', 'Joint', edit);
+    type('Password', POISON.newPassword, edit);
+    fireEvent.click(within(edit).getByRole('button', { name: 'Save' }));
+    await screen.findByText('Joint');
+    const after = (fake.snapshot().provider_login_secrets ?? []).filter((s) => s.login_id === login.id);
+    expect(after).toHaveLength(2);
+    expect(after.find((s) => s.field === 'username')!.ct).toBe(userCtBefore);
+    const newPw = after.find((s) => s.field === 'password')!;
+    expect(newPw.ct).not.toBe(ctBefore);
+    expect(await vault.decryptField(login.id as string, 'password', fromSecretRow(newPw as never))).toBe(POISON.newPassword);
+
+    // Delete, with confirmation. The secrets go with it.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Punjab National Bank, Joint' }));
+    const confirm = await screen.findByRole('dialog');
+    expect(within(confirm).getByText('Delete Punjab National Bank, Joint?')).toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete login' }));
+    await screen.findByText('No logins yet. Add one to let the Android app read your balances.');
+    expect(fake.snapshot().provider_logins ?? []).toHaveLength(0);
+    expect(fake.snapshot().provider_login_secrets ?? []).toHaveLength(0);
+  }, 90_000);
+
+  it('another user cannot read the logins, even as an admin of the same family', async () => {
+    await createVaultInUi();
+    const owner = session.user!.id;
+    const vault = (fake.snapshot().vault_keys ?? [])[0];
+    expect(vault.user_id).toBe(owner);
+    // Ravi is in Asha's family. The fake applies the owner-only policy, as the schema does.
+    await fake.auth.signInWithPassword({ email: 'ravi@example.com', password: PREVIEW_PASSWORD });
+    const { data } = await (fake as unknown as Db).from('vault_keys').select('user_id');
+    expect(data).toEqual([]);
+  }, 30_000);
+});
