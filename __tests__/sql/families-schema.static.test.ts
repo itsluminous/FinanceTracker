@@ -6,6 +6,7 @@
  * them, owner-only tables, grants, setup parity, purge rules and the category
  * list. Running the SQL against a real server is not covered here.
  */
+import { HISTORY_MIGRATION } from './sql-test-helpers';
 import {
   SCHEMA_MIGRATION,
   SETUP_FILE,
@@ -191,10 +192,17 @@ describe('families schema: only the invitee can make a membership active', () =>
     expect(stmts).toContain(
       'create trigger family_members_20_link before insert or update on public.family_members for each row execute function public.link_family_member()',
     );
-    // Triggers of one kind fire in name order.
-    expect(['family_members_10_guard_insert', 'family_members_10_guard_update', 'family_members_20_link'].sort()[2]).toBe(
-      'family_members_20_link',
-    );
+    // Triggers of one kind fire in name order: guard, then link, then the rest.
+    const beforeUpdate = stmts
+      .filter((x) => / before (insert or )?update on public\.family_members /.test(x))
+      .map((x) => (/^create trigger (\w+) /.exec(x) ?? ['', ''])[1])
+      .sort();
+    expect(beforeUpdate).toEqual(['family_members_10_guard_update', 'family_members_20_link', 'family_members_30_updated_at']);
+    const beforeInsert = stmts
+      .filter((x) => / before insert( or update)? on public\.family_members /.test(x))
+      .map((x) => (/^create trigger (\w+) /.exec(x) ?? ['', ''])[1])
+      .sort();
+    expect(beforeInsert).toEqual(['family_members_10_guard_insert', 'family_members_20_link']);
   });
 
   it('an insert by a signed-in caller is an invitation, a placeholder, or the creator row', () => {
@@ -202,6 +210,9 @@ describe('families schema: only the invitee can make a membership active', () =>
       "if new.user_id is not distinct from auth.uid() then if new.status = 'active' and new.level = 'admin' and public.is_new_family_creator(new.family_id) then return new; end if; raise exception",
     );
     expect(insertGuard).toContain('if new.user_id is not null then raise exception');
+    const admin = insertGuard.indexOf('if not public.is_family_admin(new.family_id) then raise exception');
+    expect(admin).toBeGreaterThan(insertGuard.indexOf('if new.user_id is not distinct from auth.uid() then'));
+    expect(admin).toBeLessThan(insertGuard.indexOf('if new.user_id is not null then raise exception'));
     expect(insertGuard).toContain("if new.status not in('invited','placeholder') then raise exception");
     expect(insertGuard.indexOf('if new.user_id is not null then')).toBeGreaterThan(
       insertGuard.indexOf('if new.user_id is not distinct from auth.uid() then'),
@@ -224,9 +235,39 @@ describe('families schema: only the invitee can make a membership active', () =>
     expect(updateGuard).toContain('if new.id <> old.id or new.family_id <> old.family_id');
   });
 
+  it("an admin cannot hand someone else's accepted membership to another person", () => {
+    expect(updateGuard).toContain(
+      "if not v_own and old.status in('active','revoked') and(new.user_id is distinct from old.user_id or not v_same_email or new.status not in('active','revoked','invited') or(new.status = 'invited' and old.status <> 'revoked')) then raise exception",
+    );
+    expect(updateGuard).toContain('v_own := coalesce(old.user_id = v_uid,false);');
+  });
+
+  it('a placeholder is always a plain member, and a deleted account leaves a placeholder', () => {
+    const table = stmts.find((x) => x.startsWith('create table public.family_members(')) ?? '';
+    expect(table).toContain(
+      "constraint family_members_placeholder_shape check(status <> 'placeholder' or(user_id is null and invited_email is null and level = 'member'))",
+    );
+    const link = body('link_family_member');
+    expect(link).toContain("if new.status = 'active' and new.user_id is null then new.status := 'placeholder'; new.invited_email := null; end if;");
+    expect(link).toContain("if new.status = 'placeholder' then new.level := 'member'; end if;");
+  });
+
+  it('policies on families and family_members are exactly these', () => {
+    expect(policiesOn('families')).toEqual([
+      'create policy "members and invitees read their family." on public.families for select to authenticated using(public.is_family_member(id) or public.is_family_invitee(id))',
+      'create policy "users create a family for themselves." on public.families for insert to authenticated with check(created_by =(select auth.uid()))',
+      'create policy "admins rename their family." on public.families for update to authenticated using(public.is_family_admin(id)) with check(public.is_family_admin(id))',
+    ]);
+    expect(policiesOn('family_members')).toEqual([
+      'create policy "members read their family and their own row." on public.family_members for select to authenticated using(public.is_family_member(family_id) or user_id =(select auth.uid()))',
+      'create policy "admins add members,creators add themselves." on public.family_members for insert to authenticated with check(public.is_family_admin(family_id) or(user_id =(select auth.uid()) and public.is_new_family_creator(family_id)))',
+      "create policy \"admins manage members,people answer for themselves.\" on public.family_members for update to authenticated using(public.is_family_admin(family_id) or user_id =(select auth.uid())) with check(public.is_family_admin(family_id) or user_id =(select auth.uid()) or(user_id is null and status = 'placeholder'))",
+    ]);
+  });
+
   it('anyone else changes only their own row: accept, decline or leave', () => {
-    const nonAdmin = updateGuard.slice(updateGuard.indexOf('if old.user_id is distinct from v_uid'));
-    expect(nonAdmin).toMatch(/^if old\.user_id is distinct from v_uid or old\.deleted_at is not null then raise exception/);
+    const nonAdmin = updateGuard.slice(updateGuard.indexOf('if not v_own or old.deleted_at is not null'));
+    expect(nonAdmin).toMatch(/^if not v_own or old\.deleted_at is not null then raise exception/);
     expect(nonAdmin).toContain(
       "if old.status = 'invited' and new.status in('active','declined') and new.user_id = v_uid and v_same_details then return new;",
     );
@@ -235,14 +276,14 @@ describe('families schema: only the invitee can make a membership active', () =>
     );
     expect(nonAdmin.trim()).toMatch(/raise exception '[^']+' using errcode = '42501'; end$/);
     expect(updateGuard).toContain(
-      'v_same_details := new.display_name = old.display_name and new.level = old.level and new.invited_email is not distinct from old.invited_email and new.deleted_at is null;',
+      'v_same_details := new.display_name = old.display_name and new.level = old.level and v_same_email and new.deleted_at is null;',
     );
   });
 
   it('no function writes an active row for anyone but the caller', () => {
     for (const f of functions) {
       const b = bodyOf(f);
-      for (const m of b.matchAll(/update public\.family_members m set ([^;]*);/g)) {
+      for (const m of b.matchAll(/update public\.family_members(?: \w+)? set ([^;]*);/g)) {
         if (/status = 'active'/.test(m[1])) expect(m[1]).toMatch(/user_id = v_uid/);
       }
       for (const m of b.matchAll(/insert into public\.family_members\(([^)]*)\) values\(([^;]*);/g)) {
@@ -282,7 +323,8 @@ describe('families schema: sign-up only links', () => {
     const b = body('link_family_member');
     expect(b).toContain('and u.email_confirmed_at is not null');
     expect(b).toContain("if new.status = 'invited' and(");
-    expect(b).not.toMatch(/new\.status :=/);
+    // The only status it ever sets is placeholder, for a deleted account.
+    expect([...b.matchAll(/new\.status := '(\w+)'/g)].map((m) => m[1])).toEqual(['placeholder']);
   });
 });
 
@@ -303,10 +345,13 @@ describe('families schema: family values', () => {
   it.each(VALUE_TABLES)('%s: only the member\'s own user writes', (t) => {
     const writes = policiesOn(t).filter((p) => !/ for select /.test(p));
     expect(writes.map((p) => (/ for (\w+) /.exec(p) ?? ['', ''])[1]).sort()).toEqual(['delete', 'insert', 'update']);
+    const reserved = t === 'holdings' ? '' : " and source <> 'migrated'";
     for (const p of writes) {
-      const exprs = [...p.matchAll(/(using|with check)\((.*?)\)(?= with check|$)/g)].map((m) => m[2]);
-      expect(exprs.length).toBeGreaterThan(0);
-      for (const e of exprs) expect(e).toBe('public.is_own_member(member_id)');
+      const using = (/ using\((.*?)\)(?= with check|$)/.exec(p) ?? [])[1];
+      const check = (/ with check\((.*)\)$/.exec(p) ?? [])[1];
+      expect(using ?? check).toBeDefined();
+      if (using !== undefined) expect(using).toBe('public.is_own_member(member_id)');
+      if (check !== undefined) expect(check).toBe(`public.is_own_member(member_id)${reserved}`);
     }
   });
 
@@ -354,16 +399,10 @@ describe('families schema: owner-only tables', () => {
     for (const t of OWNER_ONLY) {
       for (const p of policiesOn(t)) expect(p).not.toMatch(/is_family_(admin|member)|is_member_visible/);
     }
-    // Definer functions bypass RLS. Only the update guard looks at a login,
-    // to refuse removing a member that still has one, and it returns nothing.
+    // Definer functions bypass RLS, so none of them may name these tables.
     for (const f of functions.filter((x) => / security definer /.test(x))) {
       const b = bodyOf(f);
-      for (const t of OWNER_ONLY) {
-        if (b.includes(`public.${t} `)) {
-          expect(fnName(f)).toBe('guard_family_member_update');
-          expect(t).toBe('provider_logins');
-        }
-      }
+      for (const t of OWNER_ONLY) expect(b).not.toMatch(new RegExp(`public\\.${t}\\b`));
     }
   });
 
@@ -410,5 +449,87 @@ describe('families schema: setup parity', () => {
     expect(setup[0]).toBe('begin');
     expect(setup[setup.length - 1]).toBe('commit');
     expect(setup.slice(1, -1)).toEqual(body);
+  });
+});
+
+// ---- purge -----------------------------------------------------------------
+
+interface Fk {
+  child: string;
+  parent: string;
+  action: string;
+}
+
+/** Every foreign key in the given normalized statements (child table, parent table, ON DELETE action). */
+function foreignKeys(list: string[]): Fk[] {
+  const out: Fk[] = [];
+  for (const st of list) {
+    const owner = st.match(/^(?:create table|alter table)(?: if not exists| only)? (?:public\.)?(\w+)/)?.[1];
+    if (!owner) continue;
+    const re = /references (?:(\w+)\.)?(\w+)(?:\([^)]*\))?(?: on delete (cascade|set null(?:\([^)]*\))?|restrict|no action|set default))?/g;
+    for (const m of st.matchAll(re)) {
+      const schema = m[1] && m[1] !== 'public' ? `${m[1]}.` : '';
+      out.push({ child: owner, parent: `${schema}${m[2]}`, action: m[3] ?? 'no action' });
+    }
+  }
+  return out;
+}
+
+/** Tables whose rows a delete on `start` can delete (cascade) or rewrite (set null). */
+function deleteReach(fks: Fk[], start: string[]): { deleted: Set<string>; updated: Set<string> } {
+  const deleted = new Set(start);
+  const updated = new Set<string>();
+  const queue = [...start];
+  while (queue.length) {
+    const t = queue.shift() as string;
+    for (const fk of fks.filter((f) => f.parent === t)) {
+      if (fk.action === 'cascade' && !deleted.has(fk.child)) {
+        deleted.add(fk.child);
+        queue.push(fk.child);
+      } else if (fk.action.startsWith('set ')) {
+        updated.add(fk.child);
+      }
+    }
+  }
+  return { deleted, updated };
+}
+
+describe('families schema: purge of refresh history', () => {
+  const purge = fn('purge_refresh_history');
+  const purgeBody = bodyOf(purge);
+
+  it('runs as the caller and keeps at least 10 days', () => {
+    expect(purge).toMatch(/^create or replace function public\.purge_refresh_history\(p_keep_days integer default 10\) returns jsonb language plpgsql security invoker set search_path = ''/);
+    expect(purgeBody).toContain('if p_keep_days is null or p_keep_days < 10 or p_keep_days > 3650 then raise exception');
+  });
+
+  it('deletes only refresh_runs, and keeps every parent of a run it keeps', () => {
+    const targets = [...withoutStrings(purgeBody).matchAll(/(?<!on )\bdelete from ([^\s(;,]+)/g)].map((m) => m[1]);
+    expect(targets).toEqual(['public.refresh_runs']);
+    expect(purgeBody).toContain('with recursive keep as(');
+    expect(purgeBody).toContain('join keep k on p.id = k.parent_run_id');
+    expect(purgeBody).toContain('where r.started_at < v_cutoff and r.record_date < v_cutoff_date and not exists(select 1 from keep k where k.id = r.id)');
+  });
+
+  it('never names a value, holding, login, vault or member table', () => {
+    for (const t of ['category_values', 'holding_values', 'holdings', 'provider_logins', 'provider_login_secrets', 'vault_keys', 'family_members', 'families']) {
+      expect(purgeBody).not.toMatch(new RegExp(`public\\.${t}\\b`));
+    }
+  });
+
+  it('a refresh_runs delete reaches only refresh history through foreign keys', () => {
+    const fks = foreignKeys([...stmts, ...statementsOf(HISTORY_MIGRATION)]);
+    const reach = deleteReach(fks, ['refresh_runs']);
+    expect([...reach.deleted].sort()).toEqual(['refresh_runs', 'refresh_steps']);
+    expect([...reach.updated].sort()).toEqual(['refresh_steps']);
+  });
+
+  it('no API role may run it, and the nightly job keeps 10 days', () => {
+    expect(stmts).toContain('revoke all on function public.purge_refresh_history(integer) from public,anon,authenticated,service_role');
+    expect(code).not.toMatch(/grant [^;]*purge_refresh_history/);
+    expect(stmts).toContain(
+      "select cron.schedule('purge-refresh-history','30 21 * * *',$$select public.purge_refresh_history(10)$$)",
+    );
+    expect(firstIndex(stmts, /^create extension if not exists pg_cron with schema pg_catalog$/)).toBeGreaterThan(0);
   });
 });

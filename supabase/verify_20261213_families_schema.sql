@@ -1,7 +1,8 @@
 -- Check for supabase/migrations/20261213000000_families_schema.sql.
 --
 -- Read-only. It only reads the system catalogs and changes nothing. Run it in
--- the Supabase SQL editor after the schema migration. It returns one row per
+-- the Supabase SQL editor after the schema migration. It needs the cron
+-- schema, which the migration enables. It returns one row per
 -- check, failures first. Every row should say ok = true. The last row,
 -- "all checks", sums it up.
 
@@ -77,7 +78,19 @@ checks(check_name, ok) as (
          exists (select 1 from fns f where f.proname = r.name)
          and not exists (select 1 from fns f where f.proname = r.name
                          and has_function_privilege('anon', f.oid, 'EXECUTE'))
-  from rpcs r
+  from (select name from rpcs union all select name from helpers) r
+  union all
+  select 'family table ' || t.name || ' has its ' || t.policies || ' policies',
+         (select count(*) from pg_catalog.pg_policies p
+          where p.schemaname = 'public' and p.tablename = t.name) = t.policies
+  from (values ('families', 3), ('family_members', 3), ('holdings', 4),
+               ('holding_values', 4), ('category_values', 4)) as t(name, policies)
+  union all
+  select 'no family table policy is open to everyone',
+         not exists (select 1 from pg_catalog.pg_policies p
+                     where p.schemaname = 'public'
+                       and p.tablename in ('families', 'family_members', 'holdings', 'holding_values', 'category_values')
+                       and (p.roles <> '{authenticated}' or p.qual = 'true' or p.with_check = 'true'))
   union all
   select 'no API role can run purge_refresh_history',
          exists (select 1 from fns f where f.proname = 'purge_refresh_history')
@@ -92,18 +105,20 @@ checks(check_name, ok) as (
   union all
   select 'membership guard triggers are in place',
          (select count(*) from pg_catalog.pg_trigger tg
-          where tg.tgrelid = 'public.family_members'::regclass and not tg.tgisinternal
+          where tg.tgrelid = to_regclass('public.family_members') and not tg.tgisinternal
             and tg.tgname in ('family_members_10_guard_insert', 'family_members_10_guard_update',
                               'family_members_20_link', 'family_members_counts')) = 4
+         and exists (select 1 from pg_catalog.pg_trigger tg
+                     where tg.tgrelid = to_regclass('public.families') and tg.tgname = 'families_10_guard')
   union all
   select 'member counts are checked at commit (deferred)',
          exists (select 1 from pg_catalog.pg_trigger tg
-                 where tg.tgrelid = 'public.family_members'::regclass
+                 where tg.tgrelid = to_regclass('public.family_members')
                    and tg.tgname = 'family_members_counts' and tg.tgdeferrable and tg.tginitdeferred)
   union all
   select 'sign-up links invitations (trigger on auth.users)',
          exists (select 1 from pg_catalog.pg_trigger tg
-                 where tg.tgrelid = 'auth.users'::regclass
+                 where tg.tgrelid = to_regclass('auth.users')
                    and tg.tgname = 'on_auth_user_link_family_invitations')
   union all
   select 'the old tables are still there',

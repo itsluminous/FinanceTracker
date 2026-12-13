@@ -9,6 +9,10 @@
 -- A fresh install has no old data, so it needs neither the old tables
 -- (sql/database-setup.sql) nor the history migration.
 --
+-- Keep two Supabase Auth settings on, because an invitation is matched to an
+-- account by its confirmed email: "Confirm email" and "Secure email change".
+-- With either off, a person could claim an invited address they do not own.
+--
 -- Run it once, in the Supabase SQL editor or with
 -- `psql -v ON_ERROR_STOP=1 -f supabase/DB_Setup.sql`. It runs in one
 -- transaction, so a failure changes nothing.
@@ -58,7 +62,7 @@ create table public.family_members (
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
   constraint family_members_placeholder_shape check (
-    status <> 'placeholder' or (user_id is null and invited_email is null)),
+    status <> 'placeholder' or (user_id is null and invited_email is null and level = 'member')),
   constraint family_members_invited_has_email check (status <> 'invited' or invited_email is not null),
   constraint family_members_active_has_user check (status <> 'active' or user_id is not null)
 );
@@ -379,8 +383,8 @@ end
 $$;
 
 -- INSERT: an admin adds a pending invitation or a placeholder. The only
--- active row a caller may insert is their own first admin row in a family
--- they just created.
+-- other row a caller may insert is their own first admin row in a family
+-- they just created. So a family always starts with its creator as admin.
 create or replace function public.guard_family_member_insert()
 returns trigger
 language plpgsql
@@ -400,6 +404,9 @@ begin
     end if;
     raise exception 'You can only add yourself to a family you just created.' using errcode = '42501';
   end if;
+  if not public.is_family_admin(new.family_id) then
+    raise exception 'Only a family admin can add members.' using errcode = '42501';
+  end if;
   if new.user_id is not null then
     raise exception 'Invite people by email. They accept the invitation themselves.' using errcode = '42501';
   end if;
@@ -410,13 +417,19 @@ begin
 end
 $$;
 
--- UPDATE. Admin of the row's family: names, levels, emails, revoke, restore
--- to invited, turn into a placeholder and soft delete stay allowed. Refused:
--- making someone else's row active, linking a row to another account, moving
--- it to another family. An admin may take over a placeholder for themselves
--- (claim_placeholder). Anyone else: only their own row, and only accept
--- (invited to active), decline (invited to declined) or leave (active to
--- placeholder), with nothing else changed.
+-- UPDATE. Admin of the row's family:
+--   * A membership someone accepted (active or revoked, not the admin's own)
+--     keeps its person and email. The admin may rename it, change its level,
+--     revoke it, and restore a revoked row to invited. Nothing else, so an
+--     admin cannot hand an accepted member's history to someone else.
+--   * Rows nobody accepted (placeholder, invited, declined): names, levels,
+--     emails, invite, cancel back to placeholder and soft delete are allowed.
+--   * Refused everywhere: making someone else's row active, linking a row to
+--     another account, moving it to another family. An admin may take over a
+--     placeholder for themselves (claim_placeholder).
+-- Anyone else: only their own row, and only accept (invited to active),
+-- decline (invited to declined) or leave (active to placeholder), with
+-- nothing else changed. A placeholder is always a plain member (trigger 20).
 create or replace function public.guard_family_member_update()
 returns trigger
 language plpgsql
@@ -425,11 +438,15 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_own boolean;
+  v_same_email boolean;
   v_same_details boolean;
 begin
   if v_uid is null then
     return new;
   end if;
+  v_own := coalesce(old.user_id = v_uid, false);
+  v_same_email := lower(btrim(new.invited_email)) is not distinct from lower(btrim(old.invited_email));
 
   if new.id <> old.id or new.family_id <> old.family_id
      or new.legacy_profile_id is distinct from old.legacy_profile_id
@@ -437,11 +454,10 @@ begin
     raise exception 'A membership cannot move to another family.' using errcode = '42501';
   end if;
 
-  -- Removing a member with saved values or logins would hide their history.
+  -- Removing a member with saved values would hide their history.
   if new.deleted_at is not null and old.deleted_at is null and (
        exists (select 1 from public.category_values v where v.member_id = old.id)
-       or exists (select 1 from public.holdings h where h.member_id = old.id)
-       or exists (select 1 from public.provider_logins l where l.member_id = old.id)) then
+       or exists (select 1 from public.holdings h where h.member_id = old.id)) then
     raise exception 'This member has saved values. Revoke them instead of removing them.' using errcode = '42501';
   end if;
 
@@ -455,16 +471,23 @@ begin
        and new.user_id is distinct from v_uid then
       raise exception 'Only the person invited can accept this invitation.' using errcode = '42501';
     end if;
+    if not v_own and old.status in ('active', 'revoked') and (
+         new.user_id is distinct from old.user_id
+         or not v_same_email
+         or new.status not in ('active', 'revoked', 'invited')
+         or (new.status = 'invited' and old.status <> 'revoked')) then
+      raise exception 'Revoke this member instead. Their history stays with them.' using errcode = '42501';
+    end if;
     return new;
   end if;
 
-  if old.user_id is distinct from v_uid or old.deleted_at is not null then
+  if not v_own or old.deleted_at is not null then
     raise exception 'You can only change your own membership.' using errcode = '42501';
   end if;
 
   v_same_details := new.display_name = old.display_name
     and new.level = old.level
-    and new.invited_email is not distinct from old.invited_email
+    and v_same_email
     and new.deleted_at is null;
 
   -- Accept or decline your own invitation.
@@ -473,7 +496,8 @@ begin
     return new;
   end if;
 
-  -- Leave the family. Your values stay with it as a placeholder.
+  -- Leave the family. Your values stay with it as a placeholder, which is a
+  -- plain member whatever level is sent.
   if old.status = 'active' and new.status = 'placeholder'
      and new.user_id is null and new.invited_email is null
      and new.display_name = old.display_name and new.deleted_at is null then
@@ -486,6 +510,9 @@ $$;
 
 -- Lowercase the email, and link a pending invitation to the account with that
 -- confirmed email when it exists. The row stays invited: the person accepts.
+-- A placeholder is always a plain member. An active row whose account was
+-- deleted (user_id set null by the foreign key) becomes a placeholder, so the
+-- history stays with the family.
 create or replace function public.link_family_member()
 returns trigger
 language plpgsql
@@ -496,6 +523,13 @@ declare
   v_user uuid;
 begin
   new.invited_email := nullif(lower(btrim(new.invited_email)), '');
+  if new.status = 'active' and new.user_id is null then
+    new.status := 'placeholder';
+    new.invited_email := null;
+  end if;
+  if new.status = 'placeholder' then
+    new.level := 'member';
+  end if;
   if new.status = 'invited' and (
        tg_op = 'INSERT' or old.status <> 'invited'
        or new.invited_email is distinct from old.invited_email) then
@@ -610,7 +644,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and new.user_id is distinct from old.user_id then
-    raise exception 'provider_logins.user_id cannot change' using errcode = '23514';
+    raise exception 'A login cannot move to another person.' using errcode = '23514';
   end if;
   if not exists (
     select 1 from public.family_members m
@@ -631,7 +665,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and new.user_id is distinct from old.user_id then
-    raise exception 'provider_login_secrets.user_id cannot change' using errcode = '23514';
+    raise exception 'A secret cannot move to another person.' using errcode = '23514';
   end if;
   if not exists (
     select 1 from public.provider_logins l
@@ -652,7 +686,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and new.member_id <> old.member_id then
-    raise exception 'holdings.member_id cannot change' using errcode = '23514';
+    raise exception 'A holding cannot move to another member.' using errcode = '23514';
   end if;
   if new.provider_login_id is not null and not exists (
     select 1 from public.provider_logins l
@@ -673,7 +707,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and (new.member_id <> old.member_id or new.holding_id <> old.holding_id) then
-    raise exception 'holding_values.member_id and holding_id cannot change' using errcode = '23514';
+    raise exception 'A saved value cannot move to another holding.' using errcode = '23514';
   end if;
   if not exists (
     select 1 from public.holdings h
@@ -693,7 +727,7 @@ set search_path = ''
 as $$
 begin
   if new.member_id <> old.member_id then
-    raise exception 'category_values.member_id cannot change' using errcode = '23514';
+    raise exception 'A saved value cannot move to another member.' using errcode = '23514';
   end if;
   return new;
 end
@@ -708,7 +742,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and new.user_id is distinct from old.user_id then
-    raise exception 'refresh_runs.user_id cannot change' using errcode = '23514';
+    raise exception 'A refresh run cannot move to another person.' using errcode = '23514';
   end if;
   if new.parent_run_id is not null and not exists (
     select 1 from public.refresh_runs p
@@ -730,7 +764,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and new.user_id is distinct from old.user_id then
-    raise exception 'refresh_steps.user_id cannot change' using errcode = '23514';
+    raise exception 'A refresh step cannot move to another person.' using errcode = '23514';
   end if;
   if not exists (
     select 1 from public.refresh_runs r where r.id = new.run_id and r.user_id = new.user_id
@@ -759,7 +793,7 @@ begin
       and p.holding_id is not distinct from new.holding_id
       and p.kind = new.kind
   ) then
-    raise exception 'retry_of must name the same step of the parent run' using errcode = '23503';
+    raise exception 'A retry must repeat the same step of the earlier run.' using errcode = '23503';
   end if;
   return new;
 end
@@ -801,7 +835,7 @@ begin
           or date_trunc('milliseconds', new.login_cap_blocked_until)
              < date_trunc('milliseconds', old.login_cap_blocked_until) - interval '1 millisecond') then
     raise exception 'This login cannot do more until its cool-off ends.'
-      using errcode = 'PF001', hint = 'The cool-off ends at provider_logins.login_cap_blocked_until.';
+      using errcode = 'PF001', hint = 'Try again after the cool-off ends.';
   end if;
   if old.login_cap_blocked_until > now() then
     new.login_cap_blocked_until := greatest(new.login_cap_blocked_until, old.login_cap_blocked_until);
@@ -877,7 +911,9 @@ create policy "Members read their family and their own row." on public.family_me
   using (public.is_family_member(family_id) or user_id = (select auth.uid()));
 create policy "Admins add members, creators add themselves." on public.family_members
   for insert to authenticated
-  with check (public.is_family_admin(family_id) or public.is_new_family_creator(family_id));
+  with check (
+    public.is_family_admin(family_id)
+    or (user_id = (select auth.uid()) and public.is_new_family_creator(family_id)));
 create policy "Admins manage members, people answer for themselves." on public.family_members
   for update to authenticated
   using (public.is_family_admin(family_id) or user_id = (select auth.uid()))
@@ -887,7 +923,7 @@ create policy "Admins manage members, people answer for themselves." on public.f
     or (user_id is null and status = 'placeholder'));
 
 -- Values: every active member of the family reads, only the member's own
--- user writes.
+-- user writes. Source 'migrated' is kept for the history migration.
 create policy "Family members read holdings." on public.holdings
   for select to authenticated using (public.is_member_visible(member_id));
 create policy "Members add their own holdings." on public.holdings
@@ -901,20 +937,22 @@ create policy "Members delete their own holdings." on public.holdings
 create policy "Family members read holding values." on public.holding_values
   for select to authenticated using (public.is_member_visible(member_id));
 create policy "Members add their own holding values." on public.holding_values
-  for insert to authenticated with check (public.is_own_member(member_id));
+  for insert to authenticated with check (public.is_own_member(member_id) and source <> 'migrated');
 create policy "Members change their own holding values." on public.holding_values
   for update to authenticated
-  using (public.is_own_member(member_id)) with check (public.is_own_member(member_id));
+  using (public.is_own_member(member_id))
+  with check (public.is_own_member(member_id) and source <> 'migrated');
 create policy "Members delete their own holding values." on public.holding_values
   for delete to authenticated using (public.is_own_member(member_id));
 
 create policy "Family members read category values." on public.category_values
   for select to authenticated using (public.is_member_visible(member_id));
 create policy "Members add their own category values." on public.category_values
-  for insert to authenticated with check (public.is_own_member(member_id));
+  for insert to authenticated with check (public.is_own_member(member_id) and source <> 'migrated');
 create policy "Members change their own category values." on public.category_values
   for update to authenticated
-  using (public.is_own_member(member_id)) with check (public.is_own_member(member_id));
+  using (public.is_own_member(member_id))
+  with check (public.is_own_member(member_id) and source <> 'migrated');
 create policy "Members delete their own category values." on public.category_values
   for delete to authenticated using (public.is_own_member(member_id));
 
@@ -969,9 +1007,11 @@ begin
 end
 $$;
 
--- An admin takes over a placeholder's history for themselves. Their current
--- row must hold no values and no logins. It is removed, and the placeholder
--- becomes their active row with the same level.
+-- An admin takes over a placeholder's history for themselves, for example
+-- their own profile from the old app. Their current row must hold no values
+-- and no logins. It is removed, and the placeholder becomes their active row
+-- with the same level. A placeholder belongs to nobody, which is why an admin
+-- may also invite any email for it.
 create or replace function public.claim_placeholder(p_placeholder uuid)
 returns uuid
 language plpgsql
@@ -997,6 +1037,11 @@ begin
   from public.family_members m
   where m.family_id = v_family and m.user_id = v_uid and m.status = 'active' and m.deleted_at is null
   for update;
+  if exists (select 1 from public.provider_logins l where l.member_id = v_mine.id)
+     or exists (select 1 from public.category_values v where v.member_id = v_mine.id)
+     or exists (select 1 from public.holdings h where h.member_id = v_mine.id) then
+    raise exception 'You already have values or logins of your own. Only an empty membership can take over a placeholder.' using errcode = '42501';
+  end if;
   -- Free the email first (one email per family), then move in, then remove
   -- the old row. The caller stays an admin at every step, and the counts are
   -- checked at commit.
@@ -1035,16 +1080,16 @@ begin
     raise exception 'You can only save your own values.' using errcode = '42501';
   end if;
   if p_date is null then
-    raise exception 'save_category_values: p_date is required' using errcode = '22023';
+    raise exception 'Pick a date for these values.' using errcode = '22023';
   end if;
   if p_source is null or p_source not in ('manual', 'refresh', 'import') then
-    raise exception 'save_category_values: p_source must be manual, refresh or import' using errcode = '22023';
+    raise exception 'This kind of save is not allowed.' using errcode = '22023';
   end if;
   if p_values is null or jsonb_typeof(p_values) <> 'object' then
-    raise exception 'save_category_values: p_values must be an object' using errcode = '22023';
+    raise exception 'The values could not be read.' using errcode = '22023';
   end if;
   if octet_length(p_values::text) > 8192 then
-    raise exception 'save_category_values: p_values is larger than 8 KiB' using errcode = '22023';
+    raise exception 'Too many values in one save.' using errcode = '22023';
   end if;
 
   for v_key, v_val in select e.key, e.value from jsonb_each(p_values) as e loop
@@ -1053,10 +1098,10 @@ begin
       'private_equity', 'equity_mutual_funds', 'structured_products_equity', 'us_stocks',
       'bank_balance', 'debt_mutual_funds', 'endowment_plans', 'fixed_deposits', 'nps', 'epf',
       'ppf', 'structured_products_debt', 'gold_etfs_funds', 'bonds') then
-      raise exception 'save_category_values: unknown category' using errcode = '22023';
+      raise exception 'One of the categories is not known.' using errcode = '22023';
     end if;
     if jsonb_typeof(v_val) is distinct from 'number' or (v_val #>> '{}') !~ '^-?[0-9]{1,18}$' then
-      raise exception 'save_category_values: each value must be whole paise' using errcode = '22023';
+      raise exception 'Each amount must be a whole number of paise.' using errcode = '22023';
     end if;
     v_paise := (v_val #>> '{}')::bigint;
     if v_paise = 0 then
@@ -1098,17 +1143,17 @@ begin
     raise exception 'You can only save your own values.' using errcode = '42501';
   end if;
   if p_date is null then
-    raise exception 'save_holding_values: p_date is required' using errcode = '22023';
+    raise exception 'Pick a date for these values.' using errcode = '22023';
   end if;
   if p_source is null or p_source not in ('manual', 'refresh', 'import') then
-    raise exception 'save_holding_values: p_source must be manual, refresh or import' using errcode = '22023';
+    raise exception 'This kind of save is not allowed.' using errcode = '22023';
   end if;
   if p_values is null or jsonb_typeof(p_values) <> 'array'
      or jsonb_array_length(p_values) < 1 or jsonb_array_length(p_values) > 200 then
-    raise exception 'save_holding_values: p_values must be an array of 1 to 200 entries' using errcode = '22023';
+    raise exception 'Send 1 to 200 holdings in one save.' using errcode = '22023';
   end if;
   if octet_length(p_values::text) > 65536 then
-    raise exception 'save_holding_values: p_values is larger than 64 KiB' using errcode = '22023';
+    raise exception 'Too many values in one save.' using errcode = '22023';
   end if;
 
   for v_item in select e.value from jsonb_array_elements(p_values) as e loop
@@ -1117,29 +1162,29 @@ begin
        or (v_item ->> 'holding_id') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
        or jsonb_typeof(v_item -> 'value_paise') is distinct from 'number'
        or (v_item ->> 'value_paise') !~ '^-?[0-9]{1,18}$' then
-      raise exception 'save_holding_values: each entry needs a holding_id and whole value_paise' using errcode = '22023';
+      raise exception 'Each holding needs its id and a whole number of paise.' using errcode = '22023';
     end if;
     v_holding := (v_item ->> 'holding_id')::uuid;
     v_units := null;
     v_price := null;
     if jsonb_typeof(v_item -> 'units') = 'number' then
       if (v_item ->> 'units') !~ '^[0-9]{1,22}(\.[0-9]{1,8})?$' then
-        raise exception 'save_holding_values: units must be a positive number' using errcode = '22023';
+        raise exception 'Units must be a positive number.' using errcode = '22023';
       end if;
       v_units := (v_item ->> 'units')::numeric;
     elsif v_item ? 'units' and jsonb_typeof(v_item -> 'units') <> 'null' then
-      raise exception 'save_holding_values: units must be a number or null' using errcode = '22023';
+      raise exception 'Units must be a number or left out.' using errcode = '22023';
     end if;
     if jsonb_typeof(v_item -> 'price_micros') = 'number' then
       if (v_item ->> 'price_micros') !~ '^[0-9]{1,18}$' then
-        raise exception 'save_holding_values: price_micros must be a whole number' using errcode = '22023';
+        raise exception 'The price must be a whole number.' using errcode = '22023';
       end if;
       v_price := (v_item ->> 'price_micros')::bigint;
     elsif v_item ? 'price_micros' and jsonb_typeof(v_item -> 'price_micros') <> 'null' then
-      raise exception 'save_holding_values: price_micros must be a number or null' using errcode = '22023';
+      raise exception 'The price must be a number or left out.' using errcode = '22023';
     end if;
     if not exists (select 1 from public.holdings h where h.id = v_holding and h.member_id = p_member) then
-      raise exception 'save_holding_values: a holding does not belong to this member' using errcode = '42501';
+      raise exception 'One of the holdings is not yours.' using errcode = '42501';
     end if;
     insert into public.holding_values (holding_id, member_id, value_date, value_paise, units, price_micros, source, refreshed_at)
     values (v_holding, p_member, p_date, (v_item ->> 'value_paise')::bigint, v_units, v_price, p_source,
@@ -1169,10 +1214,10 @@ as $$
 #variable_conflict use_column
 begin
   if p_family is null then
-    raise exception 'family_daily_totals: p_family is required' using errcode = '22023';
+    raise exception 'Pick a family.' using errcode = '22023';
   end if;
   if p_from is not null and p_to is not null and p_from > p_to then
-    raise exception 'family_daily_totals: p_from must not be after p_to' using errcode = '22023';
+    raise exception 'The start date must not be after the end date.' using errcode = '22023';
   end if;
   return query
   with members as (
@@ -1261,7 +1306,7 @@ declare
   v_runs integer;
 begin
   if p_keep_days is null or p_keep_days < 10 or p_keep_days > 3650 then
-    raise exception 'purge_refresh_history: p_keep_days must be 10 to 3650' using errcode = '22023';
+    raise exception 'Keep refresh history for 10 to 3650 days.' using errcode = '22023';
   end if;
   v_cutoff := now() - make_interval(days => p_keep_days);
   v_cutoff_date := current_date - p_keep_days;

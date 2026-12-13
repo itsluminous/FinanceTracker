@@ -171,8 +171,21 @@ describe('history migration: row checks abort on any difference', () => {
   });
 
   it('raises after every check, so a difference aborts the transaction', () => {
-    const raises = checks.match(/raise exception/g) ?? [];
-    expect(raises.length).toBeGreaterThanOrEqual(8);
+    const raises = [...checks.matchAll(/raise exception 'History migration stopped: ([^']*)'/g)].map((m) => m[1]);
+    expect(raises).toEqual([
+      'old row counts differ from the backups. Nothing was changed.',
+      '% financial_entries rows differ from the backup. Nothing was changed.',
+      '% profile or user rows differ from the backups. Nothing was changed.',
+      'expected exactly one family. Nothing was changed.',
+      'member counts are off. Nothing was changed.',
+      'the number of copied values is off. Nothing was changed.',
+      '% values differ from the old ones. Nothing was changed.',
+      '% profile totals by date differ. Nothing was changed.',
+      'the old tables are still writable. Nothing was changed.',
+    ]);
+    expect(checks.match(/raise exception/g)).toHaveLength(raises.length);
+    // Each counted check raises when its count is above zero.
+    expect(checks.match(/if v_bad > 0 then raise exception/g)).toHaveLength(4);
     expect(checks).not.toMatch(/raise (notice|warning)/);
     expect(checks).not.toMatch(/\bexception when\b/);
   });
