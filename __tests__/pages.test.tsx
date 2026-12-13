@@ -60,6 +60,7 @@ describe('invitations page', () => {
   });
 
   it('says so again and keeps focus on Try again when the retry fails too', async () => {
+    fetchPendingInvitations.mockReset();
     fetchPendingInvitations.mockResolvedValue({ ok: false, error: 'network' });
     getMyMembership.mockResolvedValue({ ok: true, value: null });
     const { default: InvitationsPage } = await import('@/app/invitations/page');
@@ -67,12 +68,15 @@ describe('invitations page', () => {
     const retry = await screen.findByRole('button', { name: 'Try again' });
     retry.focus();
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      const before = screen.getByRole('alert');
       fireEvent.click(retry);
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).not.toHaveAttribute('aria-disabled'));
-      // One visible sentence, freshly inserted as an alert each time.
+      // Nothing new is announced while the read runs.
+      expect(screen.getByRole('alert')).toBe(before);
+      // After the failed read, one sentence in a freshly inserted alert node.
+      await waitFor(() => expect(screen.getByRole('alert')).not.toBe(before));
       expect(screen.getAllByText('We could not load your invitations. Try again.')).toHaveLength(1);
-      expect(screen.getByRole('alert')).toHaveTextContent('We could not load your invitations.');
     }
+    expect(fetchPendingInvitations).toHaveBeenCalledTimes(3);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try again' }));
   });
 

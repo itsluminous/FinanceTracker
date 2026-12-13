@@ -29,6 +29,8 @@ export default function InvitationsPage() {
   const [message, setMessage] = useState<{ key: MessageKey; family: string; error: boolean } | null>(null);
   const messageRef = useRef<HTMLDivElement>(null);
   const [retrying, setRetrying] = useState(false);
+  // Counts failed retries. A new key replaces the alert node, so each failure is announced once.
+  const [failedLoads, setFailedLoads] = useState(0);
   useDocumentTitle(t('invitations.title'));
 
   const load = useCallback(async () => {
@@ -109,11 +111,9 @@ export default function InvitationsPage() {
 
           {invitations === 'failed' ? (
             <div className="space-y-3">
-              {message?.key !== 'invitations.loadFailed' && (
-                <p role="alert" className="text-sm text-destructive-text">
-                  {t('invitations.loadFailed')}
-                </p>
-              )}
+              <p key={failedLoads} role="alert" className="text-sm text-destructive-text">
+                {t('invitations.loadFailed')}
+              </p>
               <Button
                 aria-disabled={retrying || undefined}
                 onClick={async () => {
@@ -130,7 +130,7 @@ export default function InvitationsPage() {
                     messageRef.current?.focus();
                   } else {
                     // Still failing: say it again, and keep focus on Try again.
-                    setMessage({ key: 'invitations.loadFailed', family: '', error: true });
+                    setFailedLoads((n) => n + 1);
                   }
                 }}
               >
