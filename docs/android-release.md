@@ -67,17 +67,21 @@ Never commit a keystore. `android/.gitignore` ignores `*.jks`, `*.keystore`, `*.
 
 ## App Links and the signing key
 
-Links to the website open the app only when the site serves
+Links to https://the-finance-tracker-app.vercel.app open the app only when the site serves
 `/.well-known/assetlinks.json` with the release key's SHA-256 fingerprint.
-A template is in `docs/android/assetlinks.template.json`.
-To set it up:
+The host is set in `android/app/src/main/AndroidManifest.xml` and in `AppLink.HOST`. A JVM test checks they match.
+The file to serve is prepared in `docs/android/assetlinks.template.json`. Its fingerprint is a placeholder.
 
-1. Read the fingerprint from a signed release APK:
+To turn App Links on:
+
+1. Build the first signed release.
+2. Read the fingerprint from its APK:
    `apksigner verify --print-certs personalfinance-<version>.apk | grep SHA-256`
-2. Copy the template to `public/.well-known/assetlinks.json` and put the fingerprint in place of the placeholder.
-3. Set the website's host in `android/app/build.gradle` (`appLinkHost`).
-4. Deploy the website before you ship the APK.
+3. Copy the template to `public/.well-known/assetlinks.json` and put the fingerprint in place of `REPLACE_WITH_RELEASE_CERT_SHA256`.
+4. Deploy the website on Vercel. Check that https://the-finance-tracker-app.vercel.app/.well-known/assetlinks.json shows the file.
+5. Install the APK. Android checks the file when the app is installed.
 
+A release signed with another key still installs, but Android stops opening links in it.
 Debug builds use another key. On a debug build, links open the app only after the site is allowed under
 "Open by default" in the app's Android settings.
 

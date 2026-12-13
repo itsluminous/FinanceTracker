@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
+import { NativeThemeSync } from '@/components/native-theme-sync';
 
 export function ThemeProvider({
   children,
@@ -18,5 +19,10 @@ export function ThemeProvider({
     return <>{children}</>;
   }
 
-  return <NextThemesProvider {...props}>{children}</NextThemesProvider>;
+  return (
+    <NextThemesProvider {...props}>
+      <NativeThemeSync />
+      {children}
+    </NextThemesProvider>
+  );
 }

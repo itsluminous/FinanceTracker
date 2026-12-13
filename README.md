@@ -74,7 +74,24 @@ npm run typecheck    # Run the TypeScript checker
 
 # Building
 npm run build        # Build the static site into out/
+npm run build:android  # Build the site and copy it into the Android app
 ```
+
+## Android app
+
+The Android app carries the built site inside the APK. It never loads the app's code from the web.
+On the phone it adds a lock prompt (fingerprint, face or screen lock), blocks screenshots while the lock is on, opens links to the website in the app, and matches the status bar to the theme.
+
+You need Node.js 22, JDK 21 and the Android SDK (platform 36).
+
+```bash
+npm run build:android
+cd android
+./gradlew --no-daemon assembleDebug testDebugUnitTest lint
+```
+
+The debug APK is in `android/app/build/outputs/apk/debug/`.
+Releases are built and signed on GitHub. See [docs/android-release.md](docs/android-release.md).
 
 ## Technology Stack
 
@@ -177,8 +194,10 @@ personal-finance-tracker/
 │   └── dev/                # Dev-only preview pages (page.dev.tsx), never built
 ├── components/            # React components
 │   └── ui/               # Reusable UI components
+├── android/               # The Android app (Capacitor)
 ├── lib/
 │   ├── db/               # Data layer over supabase-js (families, members, invitations, values)
+│   ├── native/           # Calls into the Android app (lock prompt, theme, Back)
 │   └── dev-preview/      # Fake Supabase with made-up families, for npm run dev:preview
 ├── locales/en/            # Every string the app shows
 ├── __tests__/            # Test files
