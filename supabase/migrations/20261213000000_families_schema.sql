@@ -94,9 +94,9 @@ create table public.families (
 -- legacy_profile_id is the old profiles.id this row took its history from.
 -- accepted_user_id is the account that accepted this membership. Only the
 -- database sets it (trigger 20, on becoming active), and it stays while the
--- row is revoked or restored, so the history stays with that person. It is
--- cleared only when the row becomes a placeholder (leave, or the account is
--- deleted).
+-- row is revoked, declined or restored, so the history stays with that
+-- person. It is cleared only when the row becomes a placeholder: the person
+-- leaves, or their account is deleted (whatever the row's status then).
 create table public.family_members (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families(id) on delete cascade,
@@ -506,9 +506,11 @@ begin
 
   if new.id <> old.id or new.family_id <> old.family_id
      or new.legacy_profile_id is distinct from old.legacy_profile_id
-     or new.accepted_user_id is distinct from old.accepted_user_id
      or new.created_at <> old.created_at then
     raise exception 'A membership cannot move to another family.' using errcode = '42501';
+  end if;
+  if new.accepted_user_id is distinct from old.accepted_user_id then
+    raise exception 'Only the database records who accepted a membership.' using errcode = '42501';
   end if;
 
   -- Removing a member with saved values would hide their history.
@@ -569,11 +571,12 @@ $$;
 
 -- Lowercase the email, and link a pending invitation to the account with that
 -- confirmed email when it exists. The row stays invited: the person accepts.
--- A placeholder is always a plain member. An active row whose account was
--- deleted (user_id set null by the foreign key) becomes a placeholder, so the
--- history stays with the family. An active row records who accepted it. A
--- restored invitation of an accepted row links back to that same account,
--- never to whoever holds the email now.
+-- A placeholder is always a plain member with no person. When the account
+-- behind a row is deleted (a foreign key sets user_id or accepted_user_id to
+-- null), an active or accepted row becomes a placeholder, so the history stays
+-- with the family and nobody else can be linked to it by email. An active row
+-- records who accepted it. When an accepted row is restored to invited, it
+-- links back to that same account, never to whoever holds the email now.
 create or replace function public.link_family_member()
 returns trigger
 language plpgsql
@@ -584,28 +587,34 @@ declare
   v_user uuid;
 begin
   new.invited_email := nullif(lower(btrim(new.invited_email)), '');
-  if new.status = 'active' and new.user_id is null then
+  if (new.status = 'active' and new.user_id is null)
+     or (tg_op = 'UPDATE' and old.accepted_user_id is not null and new.accepted_user_id is null) then
     new.status := 'placeholder';
-    new.invited_email := null;
   end if;
   if new.status = 'placeholder' then
-    new.level := 'member';
+    new.user_id := null;
     new.accepted_user_id := null;
+    new.invited_email := null;
+    new.level := 'member';
   end if;
   if new.status = 'active' then
     new.accepted_user_id := new.user_id;
   end if;
-  if new.status = 'invited' and new.accepted_user_id is not null then
-    new.user_id := new.accepted_user_id;
-  elsif new.status = 'invited' and (
+  -- Link only when the row enters invited or its email changes, so a foreign
+  -- key clearing user_id later is never undone here.
+  if new.status = 'invited' and (
        tg_op = 'INSERT' or old.status <> 'invited'
        or new.invited_email is distinct from old.invited_email) then
-    select u.id into v_user
-    from auth.users u
-    where lower(u.email) = new.invited_email
-      and u.email_confirmed_at is not null
-    limit 1;
-    new.user_id := v_user;
+    if new.accepted_user_id is not null then
+      new.user_id := new.accepted_user_id;
+    else
+      select u.id into v_user
+      from auth.users u
+      where lower(u.email) = new.invited_email
+        and u.email_confirmed_at is not null
+      limit 1;
+      new.user_id := v_user;
+    end if;
   end if;
   return new;
 end

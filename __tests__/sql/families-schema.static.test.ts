@@ -242,15 +242,41 @@ describe('families schema: only the invitee can make a membership active', () =>
     );
     expect(updateGuard).toContain('v_own := coalesce(old.user_id = v_uid,false);');
     // Nobody with a uid may set it. Only trigger 20 does.
-    expect(updateGuard).toContain('or new.accepted_user_id is distinct from old.accepted_user_id');
+    expect(updateGuard).toContain(
+      'if new.accepted_user_id is distinct from old.accepted_user_id then raise exception',
+    );
     expect(insertGuard).toContain('or new.accepted_user_id is not null then raise exception');
     const link = body('link_family_member');
     expect(link).toContain("if new.status = 'active' then new.accepted_user_id := new.user_id; end if;");
-    // A restored invitation goes back to the account that accepted, not to the email's current owner.
-    expect(link).toContain("if new.status = 'invited' and new.accepted_user_id is not null then new.user_id := new.accepted_user_id; elsif");
-    for (const f of functions.filter((x) => !['link_family_member'].includes(fnName(x)))) {
-      expect(bodyOf(f)).not.toMatch(/accepted_user_id\s*(:=|=\s*(?!old\.))/);
+    // Every other mention, by exact text: the two guard reads and nothing else.
+    const allowed: Record<string, string[]> = {
+      guard_family_member_insert: ['or new.accepted_user_id is not null then'],
+      guard_family_member_update: [
+        'if new.accepted_user_id is distinct from old.accepted_user_id then',
+        'if not v_own and old.accepted_user_id is not null and(',
+      ],
+    };
+    for (const f of functions.filter((x) => fnName(x) !== 'link_family_member')) {
+      let rest = bodyOf(f);
+      for (const known of allowed[fnName(f)] ?? []) {
+        expect(rest).toContain(known);
+        rest = rest.replace(known, '');
+      }
+      expect(rest).not.toContain('accepted_user_id');
     }
+  });
+
+  it('restore links back to the accepted account, and only when the row enters invited', () => {
+    const link = body('link_family_member');
+    expect(link).toContain(
+      "if new.status = 'invited' and(tg_op = 'INSERT' or old.status <> 'invited' or new.invited_email is distinct from old.invited_email) then if new.accepted_user_id is not null then new.user_id := new.accepted_user_id; else select u.id into v_user from auth.users u",
+    );
+    // The only other writes to user_id in the trigger clear it for a placeholder.
+    expect([...link.matchAll(/new\.user_id := (\w+(?:\.\w+)?)/g)].map((m) => m[1])).toEqual([
+      'null',
+      'new.accepted_user_id',
+      'v_user',
+    ]);
   });
 
   it('a placeholder is always a plain member, and a deleted account leaves a placeholder', () => {
@@ -259,8 +285,13 @@ describe('families schema: only the invitee can make a membership active', () =>
       "constraint family_members_placeholder_shape check(status <> 'placeholder' or(user_id is null and accepted_user_id is null and invited_email is null and level = 'member'))",
     );
     const link = body('link_family_member');
-    expect(link).toContain("if new.status = 'active' and new.user_id is null then new.status := 'placeholder'; new.invited_email := null; end if;");
-    expect(link).toContain("if new.status = 'placeholder' then new.level := 'member'; new.accepted_user_id := null; end if;");
+    expect(link).toContain(
+      "if(new.status = 'active' and new.user_id is null) or(tg_op = 'UPDATE' and old.accepted_user_id is not null and new.accepted_user_id is null) then new.status := 'placeholder'; end if;",
+    );
+    expect(link).toContain(
+      "if new.status = 'placeholder' then new.user_id := null; new.accepted_user_id := null; new.invited_email := null; new.level := 'member'; end if;",
+    );
+    expect(table).toContain('accepted_user_id uuid references auth.users(id) on delete set null');
   });
 
   it('policies on families and family_members are exactly these', () => {

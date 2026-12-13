@@ -86,11 +86,17 @@ The migration stops if the backups exist or the new tables hold any data. Data c
 
 ```sql
 select f.id, f.name, f.created_at,
-  (select count(*) from public.family_members m where m.family_id = f.id) as members
+  (select count(*) from public.family_members m where m.family_id = f.id) as members,
+  (select count(*) from public.category_values v
+     join public.family_members m on m.id = v.member_id where m.family_id = f.id) as values_saved,
+  (select count(*) from public.holdings h
+     join public.family_members m on m.id = h.member_id where m.family_id = f.id) as holdings,
+  (select count(*) from public.provider_logins l
+     join public.family_members m on m.id = l.member_id where m.family_id = f.id) as logins
 from public.families f order by f.created_at;
 ```
 
-If kupraki agrees that nothing in them is needed, remove every family. Their members and values go with them.
+If kupraki agrees that nothing in them is needed, remove every family. Everything under them goes too: members, values, holdings, provider logins with their encrypted secrets, and refresh steps tied to those logins.
 
 ```sql
 begin;
