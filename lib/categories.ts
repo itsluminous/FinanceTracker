@@ -3,7 +3,7 @@ import type { CategoryKey } from '@/lib/database.types';
 /**
  * The 20 categories, in the order the old entry form showed them. The SQL
  * check constraints and save_category_values hold the same list
- * (__tests__/db/categories.test.ts keeps them in step).
+ * (__tests__/db/schema-and-strings.test.ts keeps them in step).
  */
 export const HIGH_MEDIUM_RISK_CATEGORIES = [
   'direct_equity',

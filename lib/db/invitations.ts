@@ -29,11 +29,12 @@ interface InviteRow {
 }
 
 /**
- * The caller's own pending invitations, or [] on any failure, so a failed
- * read never blocks sign-in. An admin can read every pending row of their
- * own family, so rows are kept only when they name this user.
+ * The caller's own pending invitations. A failed read is an error, never an
+ * empty list, so the app does not offer to create a family to someone who
+ * may have an invitation waiting. An admin can read every pending row of
+ * their own family, so rows are kept only when they name this user.
  */
-export async function fetchPendingInvitations(db: Db, userId: string): Promise<PendingInvitation[]> {
+export async function fetchPendingInvitations(db: Db, userId: string): Promise<DbResult<PendingInvitation[]>> {
   try {
     const { data, error } = await db
       .from('family_members')
@@ -41,8 +42,8 @@ export async function fetchPendingInvitations(db: Db, userId: string): Promise<P
       .eq('user_id', userId)
       .eq('status', 'invited')
       .is('deleted_at', null);
-    if (error) return [];
-    return ((data ?? []) as unknown as InviteRow[])
+    if (error) return fail(toErrorCode(error));
+    const rows = ((data ?? []) as unknown as InviteRow[])
       .filter((row) => row.user_id === userId && row.status === 'invited' && row.deleted_at === null)
       .map((row) => {
         const family = Array.isArray(row.families) ? row.families[0] : row.families;
@@ -53,8 +54,9 @@ export async function fetchPendingInvitations(db: Db, userId: string): Promise<P
           familyName: family?.name ?? null,
         };
       });
-  } catch {
-    return [];
+    return ok(rows);
+  } catch (error) {
+    return fail(toErrorCode(error));
   }
 }
 
@@ -77,11 +79,12 @@ async function answer(
     const row = (data ?? []).find((r) => r.id === invitationId);
     if (row) return row.status === status && row.user_id === userId ? ok(undefined) : fail('unknown');
     // Nothing matched. Read the row back in case it was already answered.
-    const { data: current } = await db
+    const { data: current, error: readError } = await db
       .from('family_members')
       .select('id, status, user_id')
       .eq('id', invitationId)
       .maybeSingle();
+    if (readError) return fail(toErrorCode(readError));
     return current?.status === status && current.user_id === userId ? ok(undefined) : fail('not_found');
   } catch (error) {
     return fail(toErrorCode(error));

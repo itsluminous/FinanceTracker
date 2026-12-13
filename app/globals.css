@@ -15,10 +15,11 @@
   --muted-foreground: 0 0% 45%;
   --accent: 0 0% 96%;
   --accent-foreground: 0 0% 9%;
-  --destructive: 0 84% 60%;
+  --destructive: 0 72% 42%;
   --destructive-foreground: 0 0% 98%;
+  --destructive-text: 0 72% 42%;
   --border: 0 0% 90%;
-  --input: 0 0% 90%;
+  --input: 0 0% 55%;
   --ring: 0 0% 9%;
   --radius: 0.5rem;
   --chart-1: 12 76% 61%;
@@ -45,8 +46,9 @@
   --accent-foreground: 0 0% 93%;
   --destructive: 0 63% 31%;
   --destructive-foreground: 0 0% 93%;
+  --destructive-text: 0 90% 72%;
   --border: 0 0% 15%;
-  --input: 0 0% 15%;
+  --input: 0 0% 45%;
   --ring: 0 0% 83%;
   --chart-1: 220 70% 50%;
   --chart-2: 160 60% 45%;
@@ -68,6 +70,7 @@
   --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-destructive-text: hsl(var(--destructive-text));
   --color-accent: hsl(var(--accent));
   --color-accent-foreground: hsl(var(--accent-foreground));
   --color-destructive: hsl(var(--destructive));

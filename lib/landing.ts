@@ -16,12 +16,15 @@ export type LandingRoute = (typeof ROUTES)[keyof typeof ROUTES];
 export function isPublicRoute(pathname: string | null): boolean {
   if (!pathname) return false;
   const path = pathname.replace(/\/+$/, '') || '/';
-  return path === ROUTES.signIn || path === '/dev' || path.startsWith('/dev/');
+  if (path === ROUTES.signIn) return true;
+  // The dev previews exist only under next dev.
+  return process.env.NODE_ENV === 'development' && (path === '/dev' || path.startsWith('/dev/'));
 }
 
 export interface LandingFacts {
   signedIn: boolean;
-  pendingInvitations: number;
+  /** The count when known. Null when the invitations could not be read. */
+  pendingInvitations: number | null;
   /** True or false when known. Null when the membership could not be read. */
   hasFamily: boolean | null;
 }
@@ -29,12 +32,18 @@ export interface LandingFacts {
 /**
  * Where a person goes after signing in:
  * signed out to sign in, else pending invitations if any, else create a
- * family if they have none, else home. When the membership read failed, home
- * is the safe choice: it shows the error and a way to try again, and it never
- * offers to create a second family.
+ * family if they have none, else home.
+ *
+ * Unknown facts never lead to creating a family. When the invitations could
+ * not be read and the person may have no family, the invitations page shows
+ * the error and a way to try again. When only the membership is unknown, home
+ * shows its error and a way to try again.
  */
 export function landingFor(facts: LandingFacts): LandingRoute {
   if (!facts.signedIn) return ROUTES.signIn;
+  if (facts.pendingInvitations === null) {
+    return facts.hasFamily === true ? ROUTES.home : ROUTES.invitations;
+  }
   if (facts.pendingInvitations > 0) return ROUTES.invitations;
   if (facts.hasFamily === false) return ROUTES.createFamily;
   return ROUTES.home;
@@ -55,7 +64,7 @@ export async function resolveLanding(db: Db): Promise<LandingRoute> {
   ]);
   return landingFor({
     signedIn: true,
-    pendingInvitations: pending.length,
+    pendingInvitations: pending.ok ? pending.value.length : null,
     hasFamily: membership.ok ? membership.value !== null : null,
   });
 }

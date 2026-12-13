@@ -14,6 +14,7 @@ import { LoadingScreen } from '@/components/loading-screen';
 import { createFamily } from '@/lib/db/families';
 import { t, type MessageKey } from '@/lib/i18n';
 import { ROUTES } from '@/lib/landing';
+import { useDocumentTitle } from '@/lib/use-document-title';
 
 const familySchema = z.object({
   name: z.string().trim().min(1, t('family.new.nameRequired')).max(100, t('family.new.nameTooLong')),
@@ -36,10 +37,12 @@ export default function CreateFamilyPage() {
     handleSubmit,
     formState: { errors },
   } = useForm<FamilyForm>({ resolver: zodResolver(familySchema) });
+  useDocumentTitle(t('family.new.title'));
 
   if (!db || !user) return <LoadingScreen />;
 
   const onSubmit = async (form: FamilyForm) => {
+    if (busy) return;
     setBusy(true);
     setFormError(null);
     const result = await createFamily(db, form.name, form.displayName);
@@ -68,13 +71,13 @@ export default function CreateFamilyPage() {
                 id="family-name"
                 autoComplete="off"
                 placeholder={t('family.new.namePlaceholder')}
+                aria-required="true"
                 aria-invalid={errors.name ? true : undefined}
                 aria-describedby={errors.name ? 'family-name-error' : undefined}
-                disabled={busy}
                 {...register('name')}
               />
               {errors.name && (
-                <p id="family-name-error" className="text-sm text-destructive">
+                <p id="family-name-error" className="text-sm text-destructive-text">
                   {errors.name.message}
                 </p>
               )}
@@ -85,23 +88,23 @@ export default function CreateFamilyPage() {
                 id="display-name"
                 autoComplete="name"
                 placeholder={t('family.new.yourNamePlaceholder')}
+                aria-required="true"
                 aria-invalid={errors.displayName ? true : undefined}
                 aria-describedby={errors.displayName ? 'display-name-error' : undefined}
-                disabled={busy}
                 {...register('displayName')}
               />
               {errors.displayName && (
-                <p id="display-name-error" className="text-sm text-destructive">
+                <p id="display-name-error" className="text-sm text-destructive-text">
                   {errors.displayName.message}
                 </p>
               )}
             </div>
             {formError && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive-text">
                 {t(formError)}
               </p>
             )}
-            <Button type="submit" className="w-full" disabled={busy}>
+            <Button type="submit" className="w-full" aria-disabled={busy || undefined}>
               {busy ? t('family.new.working') : t('family.new.submit')}
             </Button>
             <Button type="button" variant="ghost" className="w-full" onClick={() => router.push(ROUTES.invitations)}>

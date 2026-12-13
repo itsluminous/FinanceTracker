@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { currentUser, getDb, probeBackend, withTimeout, type SignedInUser } from '@/lib/db/client';
@@ -8,6 +8,7 @@ import type { Db } from '@/lib/db/types';
 import { clearLegacyStorage, isPublicRoute, ROUTES } from '@/lib/landing';
 import { DatabaseUnavailable } from '@/components/database-unavailable';
 import { LoadingScreen } from '@/components/loading-screen';
+import { useHydrated } from '@/lib/use-hydrated';
 
 /** How long to wait for the session check. A paused Supabase project can hang for 30 seconds or more. */
 const AUTH_CHECK_TIMEOUT_MS = 10000;
@@ -25,22 +26,6 @@ export function useSession(): SessionValue {
 }
 
 type CheckState = 'checking' | 'ready' | 'unavailable';
-
-const noSubscribe = () => () => {};
-
-/**
- * False while the static export is prerendered and during hydration, true in
- * the browser after that. The prerender has no Supabase client, so without
- * this every exported page would hold the "not set up" screen until the
- * script ran, and the first browser render would not match it.
- */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false,
-  );
-}
 
 /**
  * Guards every page but sign in and the dev previews. A protected page renders

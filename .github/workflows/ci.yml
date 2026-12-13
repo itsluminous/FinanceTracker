@@ -51,7 +51,12 @@ jobs:
         run: |
           test ! -e out/api
           test ! -e out/dev
-          ! grep -rqE 'pf-dev-preview-state|preview-pass' out
+          # "! grep" would not fail the step under bash -e, so each check exits itself.
+          if grep -rqE 'pf-dev-preview-state|preview-pass|Dev preview|Debug Console' out; then
+            echo "The build holds dev preview or debug code"; exit 1
+          fi
           # Pages are prerendered with no Supabase client. They must show the
           # loading screen until the script runs, never the not-set-up note.
-          ! grep -q 'This app is not set up yet' out/index.html
+          if grep -rlq --include='*.html' 'This app is not set up yet' out; then
+            echo "An exported page holds the not-set-up note"; exit 1
+          fi

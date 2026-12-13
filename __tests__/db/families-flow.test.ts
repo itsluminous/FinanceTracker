@@ -24,6 +24,9 @@ describe('landingFor', () => {
     [{ signedIn: true, pendingInvitations: 0, hasFamily: false }, '/family/new'],
     [{ signedIn: true, pendingInvitations: 0, hasFamily: true }, '/'],
     [{ signedIn: true, pendingInvitations: 0, hasFamily: null }, '/'],
+    [{ signedIn: true, pendingInvitations: null, hasFamily: false }, '/invitations'],
+    [{ signedIn: true, pendingInvitations: null, hasFamily: null }, '/invitations'],
+    [{ signedIn: true, pendingInvitations: null, hasFamily: true }, '/'],
   ] as const)('%o goes to %s', (facts, route) => {
     expect(landingFor(facts)).toBe(route);
   });
@@ -73,7 +76,8 @@ describe('resolveLanding against made-up families', () => {
 describe('invitation flow against made-up families', () => {
   it('accepts an invitation and the person becomes an active member', async () => {
     const { db } = await signedInAs('kabir@example.com');
-    const pending = await fetchPendingInvitations(db, PREVIEW_IDS.kabir);
+    const result = await fetchPendingInvitations(db, PREVIEW_IDS.kabir);
+    const pending = result.ok ? result.value : [];
     expect(pending.map((p) => p.familyName).sort()).toEqual(['The Iyer family', 'The Sharma family']);
     const sharma = pending.find((p) => p.familyId === PREVIEW_IDS.sharma)!;
     expect(await acceptInvitation(db, sharma.id, PREVIEW_IDS.kabir)).toEqual({ ok: true, value: undefined });
@@ -83,16 +87,19 @@ describe('invitation flow against made-up families', () => {
 
   it('refuses a second family on accept, and keeps the invitation', async () => {
     const { db, fake } = await signedInAs('ravi@example.com');
-    const [iyer] = await fetchPendingInvitations(db, PREVIEW_IDS.ravi);
+    const result = await fetchPendingInvitations(db, PREVIEW_IDS.ravi);
+    const [iyer] = result.ok ? result.value : [];
     expect(await acceptInvitation(db, iyer.id, PREVIEW_IDS.ravi)).toEqual({ ok: false, error: 'already_in_family' });
     expect(fake.snapshot().family_members.find((m) => m.id === iyer.id)?.status).toBe('invited');
   });
 
   it('declines an invitation', async () => {
     const { db } = await signedInAs('kabir@example.com');
-    const [first] = await fetchPendingInvitations(db, PREVIEW_IDS.kabir);
+    const before = await fetchPendingInvitations(db, PREVIEW_IDS.kabir);
+    const [first] = before.ok ? before.value : [];
     expect(await declineInvitation(db, first.id, PREVIEW_IDS.kabir)).toEqual({ ok: true, value: undefined });
-    expect(await fetchPendingInvitations(db, PREVIEW_IDS.kabir)).toHaveLength(1);
+    const after = await fetchPendingInvitations(db, PREVIEW_IDS.kabir);
+    expect(after.ok && after.value).toHaveLength(1);
   });
 
   it('cannot accept someone else invitation', async () => {
@@ -153,10 +160,11 @@ describe('families against made-up data', () => {
 });
 
 describe('routes and storage', () => {
-  it('lets only sign in and the dev previews skip the session check', () => {
+  it('lets only sign in skip the session check outside next dev', () => {
     expect(isPublicRoute('/auth/login')).toBe(true);
     expect(isPublicRoute('/auth/login/')).toBe(true);
-    expect(isPublicRoute('/dev/preview')).toBe(true);
+    // Dev previews are public only under next dev. Tests run as NODE_ENV=test.
+    expect(isPublicRoute('/dev/preview')).toBe(false);
     expect(isPublicRoute('/')).toBe(false);
     expect(isPublicRoute('/invitations')).toBe(false);
     expect(isPublicRoute('/family/new')).toBe(false);

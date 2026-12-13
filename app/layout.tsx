@@ -5,8 +5,15 @@ import { AuthHandler } from "@/components/auth-handler";
 import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme-provider";
 import { BalanceVisibilityProvider } from "@/components/balance-visibility";
-import { DebugConsole } from "@/components/debug-console";
+import dynamic from "next/dynamic";
 import { t } from "@/lib/i18n";
+
+// Dev only. The import sits behind the build-time check, so the
+// production export carries none of the debug console's code.
+const DebugConsole =
+  process.env.NODE_ENV === "development"
+    ? dynamic(() => import("@/components/debug-console").then((m) => m.DebugConsole))
+    : null;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -46,7 +53,7 @@ export default function RootLayout({
             </AuthHandler>
           </BalanceVisibilityProvider>
           <Toaster />
-          {process.env.NODE_ENV === 'development' && <DebugConsole />}
+          {DebugConsole && <DebugConsole />}
         </ThemeProvider>
       </body>
     </html>

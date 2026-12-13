@@ -12,6 +12,7 @@ import { getMyMembership, type Membership } from '@/lib/db/families';
 import { listFamilyMembers, type FamilyMember } from '@/lib/db/members';
 import { t, type MessageKey } from '@/lib/i18n';
 import { resolveLanding, ROUTES } from '@/lib/landing';
+import { useDocumentTitle } from '@/lib/use-document-title';
 
 type HomeState =
   | { kind: 'loading' }
@@ -27,6 +28,7 @@ export default function Home() {
   const { toast } = useToast();
   const { db, user } = useSession();
   const [state, setState] = useState<HomeState>({ kind: 'loading' });
+  useDocumentTitle(state.kind === 'ready' ? t('home.title', { family: state.membership.familyName }) : null);
 
   const load = useCallback(async () => {
     if (!db || !user) return;
@@ -37,8 +39,14 @@ export default function Home() {
       return;
     }
     if (!membership.value) {
-      // No family yet: invitations or create a family.
-      router.replace(await resolveLanding(db));
+      // No family yet: invitations or create a family. If that check fails
+      // too it answers home, so show the error here instead of waiting.
+      const route = await resolveLanding(db);
+      if (route === ROUTES.home) {
+        setState({ kind: 'error' });
+        return;
+      }
+      router.replace(route);
       return;
     }
     const members = await listFamilyMembers(db, membership.value.familyId);
@@ -57,8 +65,9 @@ export default function Home() {
     if (!db) return;
     const { error } = await db.auth.signOut();
     if (error) {
-      toast({ title: t('auth.signOutFailed'), variant: 'destructive' });
-      return;
+      // The server could not be told. Still forget the session on this device,
+      // so a shared device is never left signed in.
+      await db.auth.signOut({ scope: 'local' });
     }
     toast({ title: t('auth.signedOutTitle'), description: t('auth.signedOutBody') });
     router.replace(ROUTES.signIn);
@@ -103,9 +112,10 @@ export default function Home() {
                       )}
                     </span>
                     <span className="text-sm text-muted-foreground">
-                      {t(`member.level.${member.level}` as MessageKey)}
-                      {' · '}
-                      {t(`member.status.${member.status}` as MessageKey)}
+                      {t('member.levelAndStatus', {
+                        level: t(`member.level.${member.level}` as MessageKey),
+                        status: t(`member.status.${member.status}` as MessageKey),
+                      })}
                     </span>
                   </li>
                 ))}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,15 +16,19 @@ import {
 } from '@/lib/db/invitations';
 import { t, type MessageKey } from '@/lib/i18n';
 import { ROUTES } from '@/lib/landing';
+import { useDocumentTitle } from '@/lib/use-document-title';
 
 export default function InvitationsPage() {
   const router = useRouter();
   const { db, user } = useSession();
   const { toast } = useToast();
-  const [invitations, setInvitations] = useState<PendingInvitation[] | null>(null);
+  // Null while loading. 'failed' when the read failed: then nothing here offers a new family.
+  const [invitations, setInvitations] = useState<PendingInvitation[] | 'failed' | null>(null);
   const [hasFamily, setHasFamily] = useState<boolean | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ key: MessageKey; family: string; error: boolean } | null>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
+  useDocumentTitle(t('invitations.title'));
 
   const load = useCallback(async () => {
     if (!db || !user) return;
@@ -32,7 +36,7 @@ export default function InvitationsPage() {
       fetchPendingInvitations(db, user.id),
       getMyMembership(db, user.id),
     ]);
-    setInvitations(pending);
+    setInvitations(pending.ok ? pending.value : 'failed');
     setHasFamily(membership.ok ? membership.value !== null : null);
   }, [db, user]);
 
@@ -47,6 +51,7 @@ export default function InvitationsPage() {
   const familyLabel = (invite: PendingInvitation) => invite.familyName || t('invitations.unnamedFamily');
 
   const onAccept = async (invite: PendingInvitation) => {
+    if (busyId !== null) return;
     setBusyId(invite.id);
     setMessage(null);
     const result = await acceptInvitation(db, invite.id, user.id);
@@ -58,24 +63,29 @@ export default function InvitationsPage() {
     }
     const key: MessageKey = result.error === 'already_in_family' ? 'invitations.alreadyInFamily' : 'invitations.acceptFailed';
     setMessage({ key, family: familyLabel(invite), error: true });
+    messageRef.current?.focus();
   };
 
   const onDecline = async (invite: PendingInvitation) => {
+    if (busyId !== null) return;
     setBusyId(invite.id);
     setMessage(null);
     const result = await declineInvitation(db, invite.id, user.id);
     setBusyId(null);
     if (!result.ok) {
       setMessage({ key: 'invitations.declineFailed', family: familyLabel(invite), error: true });
+      messageRef.current?.focus();
       return;
     }
     setMessage({ key: 'invitations.declined', family: familyLabel(invite), error: false });
     await load();
+    // The declined card is gone. Keep focus on the message, not the page body.
+    messageRef.current?.focus();
   };
 
   // Where "Skip" and "Start your own family" go. Unknown membership goes home,
   // which shows its own error rather than offering a second family.
-  const nextRoute = hasFamily === false ? ROUTES.createFamily : ROUTES.home;
+  const nextRoute = hasFamily === false && invitations !== 'failed' ? ROUTES.createFamily : ROUTES.home;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
@@ -87,15 +97,29 @@ export default function InvitationsPage() {
           <CardDescription>{t('invitations.description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div aria-live="polite">
+          <div aria-live="polite" ref={messageRef} tabIndex={-1} className="outline-none">
             {message && (
-              <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-destructive' : 'text-sm'}>
+              <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-destructive-text' : 'text-sm'}>
                 {t(message.key, { family: message.family })}
               </p>
             )}
           </div>
 
-          {invitations.length === 0 ? (
+          {invitations === 'failed' ? (
+            <div className="space-y-3">
+              <p role="alert" className="text-sm text-destructive-text">
+                {t('invitations.loadFailed')}
+              </p>
+              <Button
+                onClick={() => {
+                  setInvitations(null);
+                  void load();
+                }}
+              >
+                {t('common.tryAgain')}
+              </Button>
+            </div>
+          ) : invitations.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('invitations.none')}</p>
           ) : (
             <ul className="space-y-3">
@@ -109,7 +133,7 @@ export default function InvitationsPage() {
                     <div className="mt-3 flex gap-2">
                       <Button
                         onClick={() => onAccept(invite)}
-                        disabled={busyId !== null}
+                        aria-disabled={busyId !== null || undefined}
                         aria-label={t('invitations.acceptLabel', { family })}
                       >
                         {busy ? t('auth.working') : t('invitations.accept')}
@@ -117,7 +141,7 @@ export default function InvitationsPage() {
                       <Button
                         variant="outline"
                         onClick={() => onDecline(invite)}
-                        disabled={busyId !== null}
+                        aria-disabled={busyId !== null || undefined}
                         aria-label={t('invitations.declineLabel', { family })}
                       >
                         {t('invitations.decline')}
@@ -130,7 +154,7 @@ export default function InvitationsPage() {
           )}
 
           <div className="flex flex-col gap-2 pt-2">
-            {hasFamily === false ? (
+            {hasFamily === false && invitations !== 'failed' ? (
               <Button variant="ghost" onClick={() => router.push(ROUTES.createFamily)}>
                 {t('invitations.orCreate')}
               </Button>

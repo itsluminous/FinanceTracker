@@ -1,5 +1,6 @@
 'use client';
 
+import { t } from '@/lib/i18n';
 import {
   createContext,
   useCallback,
@@ -80,11 +81,11 @@ async function verifyDeviceOwner(): Promise<boolean> {
     await navigator.credentials.create({
       publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)),
-        rp: { name: 'Finance Tracker' },
+        rp: { name: t('balance.check.siteName') },
         user: {
           id: crypto.getRandomValues(new Uint8Array(16)),
           name: 'balance-visibility-check',
-          displayName: 'Balance visibility check',
+          displayName: t('balance.check.userName'),
         },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 }, // ES256

@@ -78,7 +78,7 @@ describe('invitations', () => {
     ];
     const { db, queries } = recordingDb([{ data: rows, error: null }]);
     const pending = await fetchPendingInvitations(db, ME);
-    expect(pending).toEqual([{ id: 'i-1', familyId: 'f-1', displayName: 'Me', familyName: 'One' }]);
+    expect(pending).toEqual({ ok: true, value: [{ id: 'i-1', familyId: 'f-1', displayName: 'Me', familyName: 'One' }] });
     expect(queries[0].table).toBe('family_members');
     expect(queries[0].filters).toEqual(
       expect.arrayContaining([
@@ -89,9 +89,10 @@ describe('invitations', () => {
     );
   });
 
-  it('returns no invitations when the read fails, so sign-in goes on', async () => {
+  it('reports a failed read as an error, never as no invitations', async () => {
     const { db } = recordingDb([{ data: null, error: { code: '500', message: 'boom' } }]);
-    expect(await fetchPendingInvitations(db, ME)).toEqual([]);
+    const result = await fetchPendingInvitations(db, ME);
+    expect(result.ok).toBe(false);
   });
 
   it('accepts by changing only the status of the caller own invited row', async () => {

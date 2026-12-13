@@ -10,10 +10,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatabaseUnavailable } from '@/components/database-unavailable';
+import { LoadingScreen } from '@/components/loading-screen';
 import { getDb } from '@/lib/db/client';
 import { t, type MessageKey } from '@/lib/i18n';
 import { resolveLanding } from '@/lib/landing';
 import { authErrorKey } from '@/lib/auth-errors';
+import { useHydrated } from '@/lib/use-hydrated';
+import { useDocumentTitle } from '@/lib/use-document-title';
 
 const authSchema = z.object({
   email: z.string().trim().email(t('auth.invalidEmail')),
@@ -29,6 +32,9 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<MessageKey | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
+  const hydrated = useHydrated();
+  const title = isSignUp ? t('auth.signUp.title') : t('auth.signIn.title');
+  useDocumentTitle(title);
 
   // Already signed in: go where sign-in would have sent you.
   useEffect(() => {
@@ -50,9 +56,12 @@ export default function LoginPage() {
     formState: { errors },
   } = useForm<AuthFormData>({ resolver: zodResolver(authSchema) });
 
+  // The export is prerendered with no client. Decide only in the browser.
+  if (!hydrated) return <LoadingScreen />;
   if (!db) return <DatabaseUnavailable reason="unconfigured" />;
 
   const onSubmit = async (form: AuthFormData) => {
+    if (busy) return;
     setBusy(true);
     setFormError(null);
     setNotice(null);
@@ -76,7 +85,13 @@ export default function LoginPage() {
           return;
         }
       }
-      router.replace(await resolveLanding(db));
+      const route = await resolveLanding(db);
+      if (route === '/auth/login') {
+        // Signed in, but the session could not be read back.
+        setFormError('auth.network');
+        return;
+      }
+      router.replace(route);
     } catch (error) {
       setFormError(authErrorKey(error));
     } finally {
@@ -85,12 +100,11 @@ export default function LoginPage() {
   };
 
   const switchMode = () => {
+    if (busy) return;
     setIsSignUp((value) => !value);
     setFormError(null);
     setNotice(null);
   };
-
-  const title = isSignUp ? t('auth.signUp.title') : t('auth.signIn.title');
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
@@ -105,7 +119,7 @@ export default function LoginPage() {
           {notice && (
             <div role="status" className="mb-4 rounded-md border border-border bg-muted p-3 text-sm">
               <p className="font-medium">{t('auth.checkEmailTitle')}</p>
-              <p className="text-muted-foreground">{t(notice)}</p>
+              <p>{t(notice)}</p>
             </div>
           )}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -116,13 +130,13 @@ export default function LoginPage() {
                 type="email"
                 autoComplete="email"
                 placeholder={t('auth.emailPlaceholder')}
+                aria-required="true"
                 aria-invalid={errors.email ? true : undefined}
                 aria-describedby={errors.email ? 'email-error' : undefined}
                 {...register('email')}
-                disabled={busy}
               />
               {errors.email && (
-                <p id="email-error" className="text-sm text-destructive">
+                <p id="email-error" className="text-sm text-destructive-text">
                   {errors.email.message}
                 </p>
               )}
@@ -134,37 +148,41 @@ export default function LoginPage() {
                 id="password"
                 type="password"
                 autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                aria-required="true"
                 aria-invalid={errors.password ? true : undefined}
-                aria-describedby={errors.password ? 'password-error' : undefined}
+                aria-describedby={
+                  [isSignUp ? 'password-hint' : null, errors.password ? 'password-error' : null]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
                 {...register('password')}
-                disabled={busy}
               />
+              {isSignUp && !errors.password && (
+                <p id="password-hint" className="text-sm text-muted-foreground">
+                  {t('auth.shortPassword')}
+                </p>
+              )}
               {errors.password && (
-                <p id="password-error" className="text-sm text-destructive">
+                <p id="password-error" className="text-sm text-destructive-text">
                   {errors.password.message}
                 </p>
               )}
             </div>
 
             {formError && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive-text">
                 {t(formError)}
               </p>
             )}
 
-            <Button type="submit" className="w-full" disabled={busy}>
+            <Button type="submit" className="w-full" aria-disabled={busy || undefined}>
               {busy ? t('auth.working') : isSignUp ? t('auth.signUp.submit') : t('auth.signIn.submit')}
             </Button>
 
             <div className="text-center text-sm">
-              <button
-                type="button"
-                onClick={switchMode}
-                className="text-primary underline-offset-4 hover:underline focus-visible:underline"
-                disabled={busy}
-              >
+              <Button type="button" variant="link" onClick={switchMode} aria-disabled={busy || undefined}>
                 {isSignUp ? t('auth.signUp.switch') : t('auth.signIn.switch')}
-              </button>
+              </Button>
             </div>
           </form>
         </CardContent>

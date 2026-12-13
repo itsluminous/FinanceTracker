@@ -15,7 +15,6 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { BACKEND_KIND } from '@/lib/db/browser-client';
 import { previewFake } from '@/lib/dev-preview/fake-browser-client';
 import { PREVIEW_ACCOUNTS, PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
-import { t } from '@/lib/i18n';
 import { resolveLanding } from '@/lib/landing';
 import type { Db } from '@/lib/db/types';
 
@@ -70,9 +69,9 @@ export default function DevPreviewPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1>{t('preview.title')}</h1>
+            <h1>Dev preview</h1>
           </CardTitle>
-          <CardDescription>{t('preview.description')}</CardDescription>
+          <CardDescription>Pick a made-up family to try the app with. Nothing here reaches a real database.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm">
