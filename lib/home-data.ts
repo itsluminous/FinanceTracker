@@ -139,14 +139,18 @@ export function rangeStart(range: TrendRange, today: string): string | null {
 /**
  * The points from `from` on. When there are earlier points, the range opens
  * with the balance carried into it on its first day, so the line starts at
- * the left edge of the range instead of at the first save inside it.
+ * the left edge of the range instead of at the first save inside it. When
+ * `today` is given and the last save is older, the last balance is carried
+ * to today too, so a quiet range still shows a line and a change of zero.
  */
-export function seriesFrom(series: readonly SeriesPoint[], from: string | null): SeriesPoint[] {
-  if (!from) return [...series];
-  const inside = series.filter((p) => p.date >= from);
-  const before = series.filter((p) => p.date < from);
-  if (before.length === 0 || inside[0]?.date === from) return inside;
-  return [{ date: from, totalPaise: before[before.length - 1].totalPaise }, ...inside];
+export function seriesFrom(series: readonly SeriesPoint[], from: string | null, today?: string): SeriesPoint[] {
+  const before = from ? series.filter((p) => p.date < from) : [];
+  const inside = from ? series.filter((p) => p.date >= from) : [...series];
+  const points =
+    from && before.length > 0 && inside[0]?.date !== from ? [{ date: from, totalPaise: before[before.length - 1].totalPaise }, ...inside] : inside;
+  const last = points[points.length - 1];
+  if (today && last && last.date < today) points.push({ date: today, totalPaise: last.totalPaise });
+  return points;
 }
 
 /** The members Home lists: everyone active, and anyone else whose saved values are part of the family's history. */

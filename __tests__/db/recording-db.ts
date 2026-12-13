@@ -11,6 +11,8 @@ export interface RecordedQuery {
 export interface RecordedRpc {
   name: string;
   args: Record<string, unknown>;
+  /** order and range calls on the RPC, when there were any. */
+  filters?: unknown[][];
 }
 
 type Reply = { data: unknown; error: unknown };
@@ -68,8 +70,19 @@ export function recordingDb(replies: Reply[] = [], user: { id: string; email: st
       };
     },
     rpc(name: string, args: Record<string, unknown>) {
-      rpcs.push({ name, args });
-      return Promise.resolve(next());
+      const call: RecordedRpc = { name, args };
+      rpcs.push(call);
+      // Like supabase-js, an RPC call can be ordered and ranged before it is awaited.
+      const chain: Record<string, unknown> = {};
+      for (const method of ['order', 'range']) {
+        chain[method] = (...a: unknown[]) => {
+          (call.filters ??= []).push([method, ...a]);
+          return chain;
+        };
+      }
+      chain.then = (resolve: (r: Reply) => unknown, reject: (e: unknown) => unknown) =>
+        Promise.resolve(next()).then(resolve, reject);
+      return chain;
     },
     auth: {
       getUser: async () =>

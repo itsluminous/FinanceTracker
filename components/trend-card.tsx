@@ -11,6 +11,7 @@ import { t, type MessageKey } from '@/lib/i18n';
 import { compactUnit, formatInr, formatInrCompact } from '@/lib/money';
 import { TREND_RANGES, type SeriesPoint, type TrendRange } from '@/lib/home-data';
 import {
+  LEVEL_SPAN_DAYS,
   MAX_PX_PER_DAY,
   MIN_PX_PER_DAY,
   TREND_LEVELS,
@@ -73,10 +74,28 @@ interface GestureEventLike extends UIEvent {
   clientX: number;
 }
 
-/** The zoom that fits points spread over `spanDays` into `plotWidth`. */
+/** The closest two fitted points may sit. Finer than the zoom thresholds, so a phone still shows a line. */
+export const FIT_MIN_SPACING_PX = 16;
+
+/**
+ * The zoom that fits points spread over `spanDays` into `plotWidth`: the finest level whose
+ * points are at least FIT_MIN_SPACING_PX apart. The 44 and 52 px thresholds are for zooming;
+ * using them here would open 1Y on a phone as two yearly dots.
+ */
 export function fitZoom(plotWidth: number, spanDays: number): ZoomState {
   const pxPerDay = clampPxPerDay(plotWidth > 0 ? plotWidth / Math.max(1, spanDays) : MAX_PX_PER_DAY);
-  return { pxPerDay, level: levelFor(pxPerDay, 'day'), fit: true };
+  const level = TREND_LEVELS.find((l) => pxPerDay * LEVEL_SPAN_DAYS[l] >= FIT_MIN_SPACING_PX) ?? 'year';
+  return { pxPerDay, level, fit: true };
+}
+
+/** The level after a zoom: zooming in never groups more coarsely, and zooming out never more finely. */
+export function zoomLevel(current: ZoomState, pxPerDay: number): TrendLevel {
+  const next = levelFor(pxPerDay, current.level);
+  const at = TREND_LEVELS.indexOf(current.level);
+  const to = TREND_LEVELS.indexOf(next);
+  if (pxPerDay > current.pxPerDay && to > at) return current.level;
+  if (pxPerDay < current.pxPerDay && to < at) return current.level;
+  return next;
 }
 
 /**
@@ -211,7 +230,7 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
       const time = el ? timeAtX(layoutRef.current, el.scrollLeft + anchorX) : null;
       pendingAnchorRef.current = time === null ? null : { time, x: anchorX };
     }
-    const next = { pxPerDay, level: levelFor(pxPerDay, current.level) };
+    const next = { pxPerDay, level: zoomLevel(current, pxPerDay) };
     zoomRef.current = next;
     setZoom(next);
   }, []);
@@ -361,7 +380,7 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
             onKeyDown={onKeyDown}
           >
             {plotWidth > 0 && (
-              <AreaChart data={chartData} margin={MARGIN} width={chartWidth} height={height}>
+              <AreaChart data={chartData} margin={MARGIN} width={chartWidth} height={height} accessibilityLayer={false}>
                 <defs>
                   <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0" stopColor="hsl(var(--brand))" stopOpacity={0.22} />

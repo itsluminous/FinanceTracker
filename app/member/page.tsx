@@ -37,7 +37,7 @@ function MemberDetail() {
   const history = data.kind === 'ready' ? data.history : null;
   const ids = useMemo(() => new Set(member ? [member.id] : []), [member]);
   const series = useMemo(() => (history ? familySeries(history, ids) : []), [history, ids]);
-  const points = useMemo(() => seriesFrom(series, rangeStart(range, localToday())), [series, range]);
+  const points = useMemo(() => seriesFrom(series, rangeStart(range, localToday()), localToday()), [series, range]);
   const shares = useMemo(() => (history ? categoryBreakdown(history, ids) : []), [history, ids]);
   useDocumentTitle(member ? member.displayName : null);
 

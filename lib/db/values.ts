@@ -168,25 +168,33 @@ export async function familyDailyTotals(
   if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) return fail('invalid');
   if (memberIds && memberIds.length === 0) return ok([]);
   try {
-    const { data, error } = await db.rpc('family_daily_totals', {
-      p_family: familyId,
-      p_members: memberIds,
-      p_from: from,
-      p_to: to,
-    });
-    if (error) return fail(toErrorCode(error));
-    return ok(
-      (data ?? []).map((row) => ({
-        memberId: row.member_id,
-        date: row.value_date,
-        category: row.category,
-        valuePaise: row.value_paise,
-      })),
-    );
+    // The API returns at most a page of rows per call, with no error past it. Read page by page in a
+    // stable order until a page comes back empty, and fail rather than return part of the history.
+    const rows: CategoryValue[] = [];
+    for (let i = 0; i < TOTALS_MAX_PAGES; i += 1) {
+      const { data, error } = await db
+        .rpc('family_daily_totals', { p_family: familyId, p_members: memberIds, p_from: from, p_to: to })
+        .order('member_id')
+        .order('value_date')
+        .order('category')
+        .range(rows.length, rows.length + TOTALS_PAGE_SIZE - 1);
+      if (error) return fail(toErrorCode(error));
+      const batch = data ?? [];
+      if (batch.length === 0) return ok(rows);
+      for (const row of batch) {
+        rows.push({ memberId: row.member_id, date: row.value_date, category: row.category, valuePaise: row.value_paise });
+      }
+    }
+    return fail('unknown');
   } catch (error) {
     return fail(toErrorCode(error));
   }
 }
+
+/** Rows per call to family_daily_totals, the API's default cap. */
+const TOTALS_PAGE_SIZE = 1000;
+/** A stop for a runaway read: 200 pages is 200,000 category rows. */
+const TOTALS_MAX_PAGES = 200;
 
 /** Sum the values of the given members per day. Days come back in date order. */
 export function sumByDay(values: CategoryValue[], memberIds: ReadonlySet<string>): { date: string; totalPaise: number }[] {

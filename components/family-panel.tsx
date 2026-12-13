@@ -60,7 +60,8 @@ export function TotalBlock({
       {delta && (
         <p className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand">
           {delta.up !== null && <Icon className="h-4 w-4" aria-hidden="true" />}
-          {t(delta.key, { amount: formatInr(delta.amount), phrase })}
+          {/* A hidden amount is never formatted, so no string edit can leak it. */}
+          {t(delta.key, balancesVisible ? { amount: formatInr(delta.amount), phrase } : { phrase })}
         </p>
       )}
     </section>

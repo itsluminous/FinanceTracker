@@ -40,7 +40,7 @@ export function HomeView({ membership, members, history }: HomeViewProps) {
   const ticked = useMemo(() => new Set(shown.filter((m) => !unticked.has(m.id)).map((m) => m.id)), [shown, unticked]);
   const total = familyTotal(history, ticked);
   const series = useMemo(() => familySeries(history, ticked), [history, ticked]);
-  const points = useMemo(() => seriesFrom(series, rangeStart(range, localToday())), [series, range]);
+  const points = useMemo(() => seriesFrom(series, rangeStart(range, localToday()), localToday()), [series, range]);
   const shares = useMemo(() => categoryBreakdown(history, ticked), [history, ticked]);
   const noValues = history.size === 0;
 

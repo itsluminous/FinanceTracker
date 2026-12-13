@@ -137,7 +137,8 @@ export default function MyValuesPage() {
     setError(null);
     if (parsed.bad.length > 0) {
       setError('values.invalid');
-      errorRef.current?.focus();
+      // Focus the first box that could not be read; its own message names the fix.
+      document.getElementById(`value-${parsed.bad[0]}`)?.focus();
       return;
     }
     setSaving(true);
@@ -211,13 +212,18 @@ export default function MyValuesPage() {
                               id={id}
                               inputMode="decimal"
                               autoComplete="off"
-                              className="h-11 pl-7"
+                              className={invalid ? 'h-11 border-2 border-destructive-text pl-7' : 'h-11 pl-7'}
                               value={inputs[key] ?? ''}
                               aria-invalid={invalid || undefined}
-                              aria-describedby={invalid ? 'values-error' : undefined}
+                              aria-describedby={invalid ? `${id}-error` : undefined}
                               onChange={(event) => setInputs((prev) => ({ ...prev, [key]: event.target.value }))}
                             />
                           </div>
+                        )}
+                        {invalid && (
+                          <p id={`${id}-error`} className="mt-1 text-sm text-destructive-text">
+                            {t('values.fieldInvalid')}
+                          </p>
                         )}
                       </div>
                     );

@@ -50,7 +50,7 @@ import {
   MASKED_BALANCE_COMPACT,
 } from '@/components/balance-visibility';
 import { HomeView } from '@/components/home-view';
-import { TrendCard, TrendTooltip, chartSpacing, fitZoom } from '@/components/trend-card';
+import { TrendCard, TrendTooltip, chartSpacing, fitZoom, zoomLevel } from '@/components/trend-card';
 import { CategoryBreakdown } from '@/components/category-breakdown';
 import { HeaderMenu } from '@/components/header-menu';
 import { SettingsShell } from '@/components/settings/settings-shell';
@@ -62,7 +62,7 @@ import type { FamilyMember } from '@/lib/db/members';
 import * as members from '@/lib/db/members';
 import * as values from '@/lib/db/values';
 import type { CategoryValue } from '@/lib/db/values';
-import { categoryBreakdown, familySeries, familyTotal, groupByMember, latestTotal } from '@/lib/home-data';
+import { categoryBreakdown, familySeries, familyTotal, groupByMember, latestTotal, seriesFrom } from '@/lib/home-data';
 import { readUnticked, writeUnticked } from '@/lib/member-ticks';
 import { formatInr } from '@/lib/money';
 import { bucketize } from '@/lib/trend-buckets';
@@ -256,7 +256,62 @@ describe('the eye masks chart text', () => {
   });
 });
 
+describe('series for a range', () => {
+  const series = [
+    { date: '2026-01-10', totalPaise: 100 },
+    { date: '2026-03-05', totalPaise: 300 },
+  ];
+
+  it('opens with the balance carried in and runs to today', () => {
+    expect(seriesFrom(series, '2026-02-01', '2026-04-01')).toEqual([
+      { date: '2026-02-01', totalPaise: 100 },
+      { date: '2026-03-05', totalPaise: 300 },
+      { date: '2026-04-01', totalPaise: 300 },
+    ]);
+  });
+
+  it('still draws a flat line when nothing was saved inside the range', () => {
+    const points = seriesFrom(series, '2026-03-10', '2026-04-10');
+    expect(points).toEqual([
+      { date: '2026-03-10', totalPaise: 300 },
+      { date: '2026-04-10', totalPaise: 300 },
+    ]);
+  });
+
+  it('adds nothing when the last save is today, and nothing before the first save', () => {
+    expect(seriesFrom(series, '2026-01-01', '2026-03-05')).toEqual(series);
+    expect(seriesFrom([], '2026-01-01', '2026-03-05')).toEqual([]);
+  });
+});
+
 describe('trend fit', () => {
+  const daysBack = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ date: new Date(2026, 0, 1 + i), totalBalance: 1000 + i }));
+
+  it('opens 1Y on a phone at months, and 3M on a desktop at weeks', () => {
+    expect(fitZoom(231, 366).level).toBe('month');
+    expect(fitZoom(722, 92).level).toBe('week');
+    expect(fitZoom(722, 1827).level).toBe('year');
+  });
+
+  it('fits a real bucketed series into the card at phone and desktop widths', () => {
+    for (const plotWidth of [231, 722]) {
+      for (const span of [31, 92, 366]) {
+        const zoom = fitZoom(plotWidth, span);
+        const points = bucketize(daysBack(span), zoom.level);
+        expect(points.length).toBeGreaterThanOrEqual(2);
+        expect(points.length * chartSpacing(zoom, plotWidth, points.length)).toBeCloseTo(plotWidth, 6);
+      }
+    }
+  });
+
+  it('never groups more coarsely on zoom in, or more finely on zoom out', () => {
+    const fitted = fitZoom(231, 366);
+    expect(zoomLevel(fitted, fitted.pxPerDay * 1.25)).toBe('month');
+    expect(zoomLevel({ pxPerDay: 8, level: 'day' }, 6)).not.toBe('day');
+    expect(zoomLevel({ pxPerDay: 8, level: 'week' }, 6)).not.toBe('day');
+  });
+
   it('keeps the fitted chart inside the card so the y axis stays in view', () => {
     const plotWidth = 802 - 80;
     for (const spanDays of [31, 92, 366, 1827]) {
@@ -397,6 +452,21 @@ describe('settings > family as an admin', () => {
     await waitFor(() =>
       expect(members.invitePlaceholder).toHaveBeenCalledWith(session.db, PREVIEW_IDS.meeraPlaceholder, 'meera@example.com'),
     );
+  });
+
+  it('keeps the Add email dialog open with the error and the typed email when the invite fails', async () => {
+    await fakeSignedInAs('asha@example.com');
+    vi.mocked(members.invitePlaceholder).mockResolvedValueOnce({ ok: false, error: 'duplicate' });
+    renderFamily();
+    await screen.findByRole('list', { name: 'People in the family' });
+    fireEvent.click(within(rowFor('Meera')).getByRole('button', { name: 'Add email: Meera' }));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByLabelText('Email');
+    fireEvent.change(input, { target: { value: 'ravi@example.com' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send invite' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This email is already in your family.');
+    expect(input).toHaveValue('ravi@example.com');
+    expect(input).toHaveFocus();
   });
 });
 

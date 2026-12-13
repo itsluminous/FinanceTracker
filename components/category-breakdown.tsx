@@ -44,7 +44,7 @@ export function CategoryBreakdown({ shares, className }: { shares: readonly Cate
   // Shares are hidden with the amounts (fail closed), so the ring is drawn whole while hidden.
   const ringLabel = balancesVisible
     ? t('ring.label', { category: rows[0].label, percent: String(percentOf(rows[0].paise, total)) })
-    : t('ring.labelHidden', { category: rows[0].label });
+    : t('ring.labelHidden');
 
   return (
     <section

@@ -271,10 +271,21 @@ export function FamilySettings() {
         busy={emailFor !== null && busy === emailFor.id}
         onClose={() => setEmailFor(null)}
         onSubmit={async (email) => {
-          if (!emailFor) return;
+          if (!emailFor || busy) return null;
           const member = emailFor;
-          const ok = await run(member.id, () => invitePlaceholder(db, member.id, email), t('family.emailAdded', { name: member.displayName }));
-          if (ok) setEmailFor(null);
+          // A failure stays in the dialog, where the admin is looking, with the typed email kept.
+          setBusy(member.id);
+          setMessage(null);
+          const result = await invitePlaceholder(db, member.id, email);
+          if (!result.ok) {
+            setBusy(null);
+            return errorText(result.error ?? 'unknown');
+          }
+          await refresh();
+          setBusy(null);
+          setEmailFor(null);
+          say({ text: t('family.emailAdded', { name: member.displayName }), error: false });
+          return null;
         }}
       />
     </div>
@@ -379,7 +390,7 @@ function InviteForm({ busy, onInvite }: { busy: boolean; onInvite: (email: strin
             onChange={(e) => setEmail(e.target.value)}
           />
           {errors.email && (
-            <p id="invite-email-error" className="mt-1 text-sm text-destructive-text">
+            <p id="invite-email-error" role="alert" className="mt-1 text-sm text-destructive-text">
               {errors.email}
             </p>
           )}
@@ -400,7 +411,7 @@ function InviteForm({ busy, onInvite }: { busy: boolean; onInvite: (email: strin
             onChange={(e) => setName(e.target.value)}
           />
           {errors.name && (
-            <p id="invite-name-error" className="mt-1 text-sm text-destructive-text">
+            <p id="invite-name-error" role="alert" className="mt-1 text-sm text-destructive-text">
               {errors.name}
             </p>
           )}
@@ -444,18 +455,27 @@ function AddEmailDialog({
   member: FamilyMember | null;
   busy: boolean;
   onClose: () => void;
-  onSubmit: (email: string) => Promise<void>;
+  /** Resolves to an error to show in the dialog, or null when the invite went out. */
+  onSubmit: (email: string) => Promise<string | null>;
 }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const close = () => {
+    setEmail('');
+    setError(null);
+    onClose();
+  };
+  const fail = (text: string) => {
+    setError(text);
+    inputRef.current?.focus();
+  };
   return (
     <Dialog
       open={member !== null}
       onOpenChange={(open) => {
         if (open || busy) return;
-        setEmail('');
-        setError(null);
-        onClose();
+        close();
       }}
     >
       <DialogContent className="max-w-md bg-card">
@@ -466,12 +486,13 @@ function AddEmailDialog({
               event.preventDefault();
               if (busy) return;
               if (!normalizeEmail(email)) {
-                setError(t('family.invalidEmail'));
+                fail(t('family.invalidEmail'));
                 return;
               }
               setError(null);
-              await onSubmit(email);
-              setEmail('');
+              const failure = await onSubmit(email);
+              if (failure) fail(failure);
+              else setEmail('');
             }}
             className="space-y-4"
           >
@@ -484,6 +505,7 @@ function AddEmailDialog({
                 {t('family.email')}
               </label>
               <Input
+                ref={inputRef}
                 id="placeholder-email"
                 type="email"
                 autoComplete="off"
@@ -495,13 +517,13 @@ function AddEmailDialog({
                 onChange={(e) => setEmail(e.target.value)}
               />
               {error && (
-                <p id="placeholder-email-error" className="mt-1 text-sm text-destructive-text">
+                <p id="placeholder-email-error" role="alert" className="mt-1 text-sm text-destructive-text">
                   {error}
                 </p>
               )}
             </div>
             <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={close}>
                 {t('common.cancel')}
               </Button>
               <Button type="submit" className="bg-brand text-brand-foreground hover:bg-brand/90" aria-disabled={busy || undefined}>

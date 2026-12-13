@@ -272,10 +272,26 @@ describe('values', () => {
       { data: [{ member_id: 'a', value_date: '2026-12-01', category: 'ppf', value_paise: 10 }], error: null },
     ]);
     const result = await familyDailyTotals(db, 'f-1', null, '2026-01-01', null);
+    const args = { p_family: 'f-1', p_members: null, p_from: '2026-01-01', p_to: null };
+    const page = (from: number) => [['order', 'member_id'], ['order', 'value_date'], ['order', 'category'], ['range', from, from + 999]];
+    // The first page holds the one row; the second, empty page ends the read.
     expect(rpcs).toEqual([
-      { name: 'family_daily_totals', args: { p_family: 'f-1', p_members: null, p_from: '2026-01-01', p_to: null } },
+      { name: 'family_daily_totals', args, filters: page(0) },
+      { name: 'family_daily_totals', args, filters: page(1) },
     ]);
     expect(result).toEqual({ ok: true, value: [{ memberId: 'a', date: '2026-12-01', category: 'ppf', valuePaise: 10 }] });
+  });
+
+  it('reads family totals past the API row cap, page by page, and fails on a failed page', async () => {
+    const row = (n: number) => ({ member_id: 'a', value_date: `2026-01-${String((n % 28) + 1).padStart(2, '0')}`, category: 'ppf', value_paise: n });
+    const full = Array.from({ length: 1000 }, (_, n) => row(n));
+    const { db } = recordingDb([{ data: full, error: null }, { data: [row(1000)], error: null }, { data: [], error: null }]);
+    const all = await familyDailyTotals(db, 'f-1', null, null, null);
+    expect(all.ok && all.value.length).toBe(1001);
+
+    const broken = recordingDb([{ data: full, error: null }, { data: null, error: { code: '57014', message: 'timeout' } }]);
+    const partial = await familyDailyTotals(broken.db, 'f-1', null, null, null);
+    expect(partial.ok).toBe(false);
   });
 
   it('sums only the ticked members per day', () => {

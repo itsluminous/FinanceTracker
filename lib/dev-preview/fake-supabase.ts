@@ -195,6 +195,15 @@ class FakeQuery implements PromiseLike<Result> {
 
 type AuthListener = (event: string, session: unknown) => void;
 
+/** Rows PostgREST returns per call by default. */
+const API_MAX_ROWS = 1000;
+
+/** An RPC call that can be ordered and ranged before it is awaited, as in supabase-js. */
+interface FakeRpc extends PromiseLike<Result> {
+  order(column: string, options?: { ascending?: boolean }): FakeRpc;
+  range(from: number, to: number): FakeRpc;
+}
+
 export class FakeSupabase {
   private listeners = new Set<AuthListener>();
 
@@ -560,7 +569,46 @@ export class FakeSupabase {
   }
 
   // ---------------------------------------------------------------- RPCs
-  async rpc(name: string, args: Record<string, unknown>): Promise<Result> {
+  /**
+   * Like supabase-js, an RPC call can be ordered and ranged before it is awaited, and a
+   * set-returning RPC gives at most API_MAX_ROWS rows per call, as PostgREST does.
+   */
+  rpc(name: string, args: Record<string, unknown>): FakeRpc {
+    const orders: { column: string; ascending: boolean }[] = [];
+    let window: [number, number] | null = null;
+    const run = async (): Promise<Result> => {
+      const result = await this.runRpc(name, args);
+      if (result.error || !Array.isArray(result.data)) return result;
+      const rows = [...(result.data as Record<string, unknown>[])];
+      rows.sort((x, y) => {
+        for (const { column, ascending } of orders) {
+          const a = String(x[column] ?? '');
+          const b = String(y[column] ?? '');
+          if (a !== b) return (a < b ? -1 : 1) * (ascending ? 1 : -1);
+        }
+        return 0;
+      });
+      const [from, to] = window ?? [0, rows.length - 1];
+      return { data: rows.slice(from, Math.min(to + 1, from + API_MAX_ROWS)), error: null };
+    };
+    const builder: FakeRpc = {
+      order: (column: string, options?: { ascending?: boolean }) => {
+        orders.push({ column, ascending: options?.ascending !== false });
+        return builder;
+      },
+      range: (from: number, to: number) => {
+        window = [from, to];
+        return builder;
+      },
+      then: <A = Result, B = never>(
+        resolve?: ((value: Result) => A | PromiseLike<A>) | null,
+        reject?: ((reason: unknown) => B | PromiseLike<B>) | null,
+      ) => run().then(resolve, reject),
+    };
+    return builder;
+  }
+
+  private async runRpc(name: string, args: Record<string, unknown>): Promise<Result> {
     await this.wait();
     if (this.read().failRpc?.includes(name)) return { data: null, error: pgError('XX000', 'preview failure') };
     try {
