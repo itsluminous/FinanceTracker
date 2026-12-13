@@ -12,6 +12,8 @@ import {
   PROVIDERS,
   SECRET_FIELDS,
   isSecretField,
+  loginCategory,
+  manualCategories,
   pickableCategories,
   providersIn,
 } from '@/lib/providers/registry';
@@ -40,7 +42,8 @@ describe('provider registry', () => {
     const categoryIds = PROVIDER_CATEGORIES.map((c) => c.id);
     expect(new Set(categoryIds).size).toBe(categoryIds.length);
     for (const p of PROVIDERS) {
-      expect(categoryIds).toContain(p.category);
+      expect(p.categories.length).toBeGreaterThan(0);
+      for (const c of p.categories) expect(categoryIds).toContain(c);
       expect(p.secretFields.length).toBeGreaterThan(0);
       for (const s of p.secretFields) expect(isSecretField(s.field)).toBe(true);
       expect(new Set(p.secretFields.map((s) => s.field)).size).toBe(p.secretFields.length);
@@ -53,26 +56,59 @@ describe('provider registry', () => {
     expect([...covered].sort()).toEqual([...CATEGORIES].sort());
   });
 
-  it('lists only HDFC and PNB, as webview providers with exact https origins', () => {
-    expect(PROVIDERS.map((p) => p.id)).toEqual(['hdfc', 'pnb']);
-    for (const p of PROVIDERS) {
+  it("offers kupraki's list in each category (decision wd-86f6155c)", () => {
+    const ids = (c: string) => providersIn(c).map((p) => p.id);
+    expect(ids('banks')).toEqual(expect.arrayContaining(['hdfc', 'icici', 'sbi', 'pnb', 'canara']));
+    expect(ids('mutual_funds')).toEqual(expect.arrayContaining(['groww', 'zerodha', 'cams']));
+    expect(ids('nps')).toEqual(expect.arrayContaining(['protean_cra', 'kfintech']));
+    expect(ids('epf')).toEqual(['epfo']);
+    expect(ids('ppf')).toContain('sbi');
+    for (const c of ['stocks', 'gold']) expect(ids(c)).toEqual(expect.arrayContaining(['groww', 'zerodha']));
+    for (const c of ['bonds', 'us_stocks']) expect(ids(c)).toContain('groww');
+  });
+
+  it('gives exact https origins only to ported providers, and none to planned ones', () => {
+    const ported = PROVIDERS.filter((p) => p.reader === 'ported');
+    expect(ported.map((p) => p.id)).toEqual(['hdfc', 'pnb']);
+    for (const p of ported) {
       expect(p.method).toBe('webview');
-      expect(p.category).toBe('banks');
-      for (const o of [...p.origins, ...p.maintenancePages]) {
-        const u = new URL(o);
-        expect(u.protocol).toBe('https:');
-      }
+      for (const o of [...p.origins, ...p.maintenancePages]) expect(new URL(o).protocol).toBe('https:');
       for (const o of p.origins) expect(new URL(o).origin).toBe(o);
       expect(p.origins).toContain(new URL(p.loginUrl as string).origin);
     }
+    for (const p of PROVIDERS.filter((x) => x.reader === 'planned')) {
+      // Nothing can load for a provider whose reader is not built: the origin check fails closed.
+      expect(p.origins).toEqual([]);
+      expect(p.loginUrl).toBeNull();
+      expect(p.maintenancePages).toEqual([]);
+      expect(p.loginAttemptLimit).toBe(0);
+      expect(p.yields.length).toBeGreaterThan(0);
+    }
   });
 
-  it('offers in the pickers only categories that have a provider, and their providers in registry order', () => {
+  it('offers in the pickers only login categories that have a provider, and their providers in registry order', () => {
     expect(pickableCategories().map((c) => c.id)).toEqual(
-      PROVIDER_CATEGORIES.filter((c) => PROVIDERS.some((p) => p.category === c.id)).map((c) => c.id),
+      PROVIDER_CATEGORIES.filter((c) => c.entry === 'login' && PROVIDERS.some((p) => p.categories.includes(c.id))).map((c) => c.id),
     );
-    expect(providersIn('banks').map((p) => p.id)).toEqual(['hdfc', 'pnb']);
-    expect(providersIn('nps')).toEqual([]);
+    expect(providersIn('banks').map((p) => p.id)).toEqual(PROVIDERS.filter((p) => p.categories.includes('banks')).map((p) => p.id));
+  });
+
+  it('keeps real estate, endowment plans, ESOPs and other hand-entered kinds out of the pickers', () => {
+    const manual = manualCategories();
+    expect(manual.map((c) => c.id)).toEqual(['property', 'other']);
+    const covered = manual.flatMap((c) => c.covers);
+    for (const k of ['real_estate', 'endowment_plans', 'esops'] as const) expect(covered).toContain(k);
+    for (const c of manual) {
+      expect(providersIn(c.id)).toEqual([]);
+      expect(pickableCategories()).not.toContain(c);
+    }
+  });
+
+  it('lists a login under its provider\'s first category, and an unknown provider under none', () => {
+    expect(loginCategory('groww')).toBe('mutual_funds');
+    expect(loginCategory('sbi')).toBe('banks');
+    expect(loginCategory('not_a_provider')).toBeNull();
+    expect(loginCategory(42)).toBeNull();
   });
 
   it('is the vault field list: the AAD accepts exactly the registry fields', () => {

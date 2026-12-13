@@ -23,6 +23,7 @@ import { t, type MessageKey } from '@/lib/i18n';
 import {
   PROVIDER_CATEGORIES,
   categoryById,
+  loginCategory,
   pickableCategories,
   providerById,
   providersIn,
@@ -88,7 +89,7 @@ function VaultGate({ children }: { children: React.ReactNode }) {
     return (
       <div className="space-y-2 rounded-lg border border-dashed border-border p-3 text-sm">
         <p>{t('accounts.needVault')}</p>
-        <Link href={PAGES.settingsVault} className="font-medium text-brand underline underline-offset-4">
+        <Link href={PAGES.settingsVault} className="inline-flex min-h-6 items-center font-medium text-brand underline underline-offset-4">
           {t('accounts.openVault')}
         </Link>
       </div>
@@ -398,6 +399,7 @@ function readsLine(login: ProviderLogin, provider: ProviderEntry | null): string
     return t('accounts.reads', { items: login.holdings.map((h) => (h.ref ? `${h.label} (${h.ref})` : h.label)).join(', ') });
   }
   if (!provider) return t('accounts.readsNothing');
+  if (provider.reader === 'planned') return t('accounts.readerPlanned');
   return t('accounts.willRead', { items: provider.yields.map((y) => t(YIELD_TEXT[y])).join(', ') });
 }
 
@@ -477,10 +479,10 @@ export function AccountsSettings() {
     if (list.kind !== 'ready') return [];
     return PROVIDER_CATEGORIES.map((c) => ({
       category: c,
-      logins: list.logins.filter((l) => providerById(l.provider)?.category === c.id),
+      logins: list.logins.filter((l) => loginCategory(l.provider) === c.id),
     })).filter((g) => g.logins.length > 0);
   }, [list]);
-  const unknown = list.kind === 'ready' ? list.logins.filter((l) => !categoryById(providerById(l.provider)?.category)) : [];
+  const unknown = list.kind === 'ready' ? list.logins.filter((l) => !categoryById(loginCategory(l.provider))) : [];
   const memberId = family.kind === 'ready' ? family.membership.memberId : null;
 
   return (
@@ -489,6 +491,12 @@ export function AccountsSettings() {
         <div className="max-w-prose flex-1 space-y-2">
           <h1 className="text-[22px] font-bold">{t('settings.accounts')}</h1>
           <p className="text-muted-foreground">{t('accounts.intro')}</p>
+          <p className="text-sm text-muted-foreground">
+            {t('accounts.manualNote')}{' '}
+            <Link href={PAGES.myValues} className="inline-flex min-h-6 items-center font-medium text-foreground underline underline-offset-4">
+              {t('accounts.manualLink')}
+            </Link>
+          </p>
         </div>
         <Button onClick={() => setAdding(true)} disabled={!memberId || list.kind !== 'ready'}>
           <PlusCircle aria-hidden="true" />
@@ -539,8 +547,8 @@ export function AccountsSettings() {
         </div>
       )}
       {memberId ? <AddDialog key={addKey} open={adding} onOpenChange={setAdding} memberId={memberId} onSaved={() => void load()} /> : null}
-      <EditDialog key={editing?.id ?? 'none'} login={editing} onOpenChange={(o) => (o ? undefined : setEditing(null))} onSaved={() => void load()} />
-      <DeleteDialog key={deleting?.id ?? 'none'} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={() => void load()} />
+      <EditDialog key={`edit-${editing?.id ?? 'none'}`} login={editing} onOpenChange={(o) => (o ? undefined : setEditing(null))} onSaved={() => void load()} />
+      <DeleteDialog key={`delete-${deleting?.id ?? 'none'}`} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={() => void load()} />
     </div>
   );
 }

@@ -5,9 +5,11 @@
  * __tests__/providers/registry.test.ts), and later the Android adapter list and the refresh log
  * allowlist. Add a provider here and nowhere else.
  *
- * Only HDFC and PNB are listed. Their origins, login pages and limits come from BankrollTracker's
- * adapters (src/lib/refresh/adapters/hdfc.ts and pnb.ts at 1d44ecd). kupraki decides which other
- * providers to add.
+ * HDFC and PNB have reader data: their origins, login pages and limits come from BankrollTracker's
+ * adapters (src/lib/refresh/adapters/hdfc.ts and pnb.ts at 1d44ecd). Every other provider is
+ * 'planned': kupraki chose the list (decision wd-86f6155c), it can be saved now, and it has no
+ * origins, so the Android app's origin check refuses to load any page for it until its reader
+ * is built and its origins are added here.
  */
 import type { CategoryKey } from '@/lib/database.types';
 import type { MessageKey } from '@/lib/i18n';
@@ -27,6 +29,8 @@ export interface ProviderCategory {
   title: MessageKey;
   /** The value categories (the old app's columns) this heading covers. */
   covers: readonly CategoryKey[];
+  /** 'manual': no login, the person types these values in Add or edit my values. */
+  entry: 'login' | 'manual';
 }
 
 export interface SecretFieldSpec {
@@ -37,9 +41,13 @@ export interface SecretFieldSpec {
   autoComplete: 'username' | 'current-password' | 'off';
 }
 
+/** 'ported': origins and limits are known and checked. 'planned': listed and savable, nothing loads yet. */
+export type ReaderStatus = 'ported' | 'planned';
+
 export interface ProviderEntry {
   id: string;
-  category: string;
+  /** The registry categories it is offered under. The first is where its logins are listed. */
+  categories: readonly string[];
   displayName: string;
   method: ProviderMethod;
   secretFields: readonly SecretFieldSpec[];
@@ -54,6 +62,7 @@ export interface ProviderEntry {
   yields: readonly ProviderYield[];
   /** For statement: accepted files, a password hint (never the password) and the parser. Unused so far. */
   statement: null;
+  reader: ReaderStatus;
 }
 
 /**
@@ -61,33 +70,75 @@ export interface ProviderEntry {
  * group (the registry test checks it against lib/categories.ts).
  */
 export const PROVIDER_CATEGORIES: readonly ProviderCategory[] = [
-  { id: 'banks', title: 'providers.category.banks', covers: ['bank_balance', 'fixed_deposits'] },
-  { id: 'nps', title: 'providers.category.nps', covers: ['nps'] },
-  { id: 'epf', title: 'providers.category.epf', covers: ['epf'] },
-  { id: 'mutual_funds', title: 'providers.category.mutualFunds', covers: ['equity_mutual_funds', 'debt_mutual_funds'] },
-  { id: 'stocks', title: 'providers.category.stocks', covers: ['direct_equity'] },
-  { id: 'gold', title: 'providers.category.gold', covers: ['gold_etfs_funds'] },
-  { id: 'ppf', title: 'providers.category.ppf', covers: ['ppf'] },
-  { id: 'bonds', title: 'providers.category.bonds', covers: ['bonds'] },
-  { id: 'us_stocks', title: 'providers.category.usStocks', covers: ['us_stocks'] },
-  { id: 'property', title: 'providers.category.property', covers: ['real_estate', 'endowment_plans'] },
+  { id: 'banks', title: 'providers.category.banks', covers: ['bank_balance', 'fixed_deposits'], entry: 'login' },
+  { id: 'nps', title: 'providers.category.nps', covers: ['nps'], entry: 'login' },
+  { id: 'epf', title: 'providers.category.epf', covers: ['epf'], entry: 'login' },
+  { id: 'mutual_funds', title: 'providers.category.mutualFunds', covers: ['equity_mutual_funds', 'debt_mutual_funds'], entry: 'login' },
+  { id: 'stocks', title: 'providers.category.stocks', covers: ['direct_equity'], entry: 'login' },
+  { id: 'gold', title: 'providers.category.gold', covers: ['gold_etfs_funds'], entry: 'login' },
+  { id: 'ppf', title: 'providers.category.ppf', covers: ['ppf'], entry: 'login' },
+  { id: 'bonds', title: 'providers.category.bonds', covers: ['bonds'], entry: 'login' },
+  { id: 'us_stocks', title: 'providers.category.usStocks', covers: ['us_stocks'], entry: 'login' },
+  { id: 'property', title: 'providers.category.property', covers: ['real_estate', 'endowment_plans'], entry: 'manual' },
   {
     id: 'other',
     title: 'providers.category.other',
     covers: ['esops', 'equity_pms', 'ulip', 'private_equity', 'real_estate_funds', 'structured_products_equity', 'structured_products_debt'],
+    entry: 'manual',
   },
 ];
 
 const USERNAME: SecretFieldSpec = { field: 'username', label: 'providers.field.userId', input: 'text', autoComplete: 'off' };
 const PASSWORD: SecretFieldSpec = { field: 'password', label: 'providers.field.password', input: 'password', autoComplete: 'off' };
 
+const field = (base: SecretFieldSpec, label: MessageKey): SecretFieldSpec => ({ ...base, label });
+
+const YIELDS: Record<string, readonly ProviderYield[]> = {
+  banks: ['bank_balance', 'fixed_deposit'],
+  ppf: ['holding_value'],
+  nps: ['holding_value', 'units'],
+  epf: ['holding_value'],
+  mutual_funds: ['holding_value', 'units'],
+  stocks: ['holding_value', 'units'],
+  gold: ['holding_value', 'units'],
+  bonds: ['holding_value', 'maturity'],
+  us_stocks: ['holding_value', 'units'],
+};
+
+/**
+ * A provider with no reader yet. No origins and no login page, so nothing can load for it, and
+ * the limits are zero. Its reader fills these in from the provider's real pages.
+ */
+function planned(id: string, categories: readonly string[], displayName: string, secretFields: readonly SecretFieldSpec[]): ProviderEntry {
+  return {
+    id,
+    categories,
+    displayName,
+    method: 'webview',
+    secretFields,
+    origins: [],
+    loginUrl: null,
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: [],
+    yields: [...new Set(categories.flatMap((c) => YIELDS[c] ?? []))],
+    statement: null,
+    reader: 'planned',
+  };
+}
+
+const LOGIN = [USERNAME, PASSWORD];
+
 export const PROVIDERS: readonly ProviderEntry[] = [
+  // Banks. HDFC, ICICI, SBI, PNB and Canara are kupraki's list. The rest are large Indian banks.
   {
     id: 'hdfc',
-    category: 'banks',
+    categories: ['banks'],
     displayName: 'HDFC Bank',
     method: 'webview',
-    secretFields: [{ ...USERNAME, label: 'providers.field.customerId' }, PASSWORD],
+    secretFields: [field(USERNAME, 'providers.field.customerId'), PASSWORD],
     origins: ['https://now.hdfc.bank.in'],
     loginUrl: 'https://now.hdfc.bank.in/retail-app/',
     maintenancePages: [],
@@ -97,13 +148,16 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     needs: ['otp'],
     yields: ['bank_balance', 'fixed_deposit'],
     statement: null,
+    reader: 'ported',
   },
+  planned('icici', ['banks'], 'ICICI Bank', LOGIN),
+  planned('sbi', ['banks', 'ppf'], 'State Bank of India', [field(USERNAME, 'providers.field.username'), PASSWORD]),
   {
     id: 'pnb',
-    category: 'banks',
+    categories: ['banks'],
     displayName: 'Punjab National Bank',
     method: 'webview',
-    secretFields: [USERNAME, PASSWORD],
+    secretFields: LOGIN,
     origins: ['https://iretail.pnb.bank.in', 'https://ibanking.pnb.bank.in'],
     loginUrl:
       'https://iretail.pnb.bank.in/corp/AuthenticationController?FORMSGROUP_ID__=AuthenticationFG&__START_TRAN_FLAG__=Y' +
@@ -115,7 +169,33 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     needs: ['otp', 'captcha'],
     yields: ['bank_balance', 'fixed_deposit'],
     statement: null,
+    reader: 'ported',
   },
+  planned('canara', ['banks'], 'Canara Bank', LOGIN),
+  planned('axis', ['banks'], 'Axis Bank', LOGIN),
+  planned('kotak', ['banks'], 'Kotak Mahindra Bank', [field(USERNAME, 'providers.field.crn'), PASSWORD]),
+  planned('bank_of_baroda', ['banks'], 'Bank of Baroda', LOGIN),
+  planned('union_bank', ['banks'], 'Union Bank of India', LOGIN),
+  planned('idfc_first', ['banks'], 'IDFC FIRST Bank', LOGIN),
+  // PPF beyond SBI.
+  planned('india_post', ['ppf'], 'India Post', LOGIN),
+  // NPS: the three record keepers.
+  planned('protean_cra', ['nps'], 'Protean CRA (NSDL)', [field(USERNAME, 'providers.field.pran'), PASSWORD]),
+  planned('kfintech', ['nps', 'mutual_funds'], 'KFintech', [field(USERNAME, 'providers.field.pranOrPan'), PASSWORD]),
+  planned('cams', ['mutual_funds', 'nps'], 'CAMS', [field(USERNAME, 'providers.field.emailOrPan'), PASSWORD]),
+  // EPF.
+  planned('epfo', ['epf'], 'EPFO', [field(USERNAME, 'providers.field.uan'), PASSWORD]),
+  // Brokers and platforms. Groww and Zerodha are kupraki's list.
+  planned('groww', ['mutual_funds', 'stocks', 'gold', 'bonds', 'us_stocks'], 'Groww', [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')]),
+  planned('zerodha', ['stocks', 'mutual_funds', 'gold'], 'Zerodha', [field(USERNAME, 'providers.field.clientId'), PASSWORD]),
+  planned('mf_central', ['mutual_funds'], 'MF Central', [field(USERNAME, 'providers.field.emailOrPan'), PASSWORD]),
+  planned('angel_one', ['stocks'], 'Angel One', [field(USERNAME, 'providers.field.clientId'), field(PASSWORD, 'providers.field.pin')]),
+  planned('upstox', ['stocks'], 'Upstox', [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')]),
+  planned('cdsl', ['stocks', 'bonds'], 'CDSL Easi', LOGIN),
+  planned('nsdl', ['stocks', 'bonds'], 'NSDL IDeAS', LOGIN),
+  planned('wint_wealth', ['bonds'], 'Wint Wealth', [field(USERNAME, 'providers.field.emailOrPhone'), PASSWORD]),
+  planned('indmoney', ['us_stocks', 'mutual_funds'], 'INDmoney', [field(USERNAME, 'providers.field.emailOrPhone'), PASSWORD]),
+  planned('vested', ['us_stocks'], 'Vested', [field(USERNAME, 'providers.field.email'), PASSWORD]),
 ];
 
 const BY_ID: ReadonlyMap<string, ProviderEntry> = new Map(PROVIDERS.map((p) => [p.id, p]));
@@ -130,12 +210,28 @@ export function categoryById(id: unknown): ProviderCategory | null {
 
 /** The providers Settings offers under a category, in registry order. */
 export function providersIn(categoryId: string): ProviderEntry[] {
-  return PROVIDERS.filter((p) => p.category === categoryId);
+  return PROVIDERS.filter((p) => p.categories.includes(categoryId));
 }
 
-/** The categories the add picker offers: only those with at least one provider. */
+/** The categories the add picker offers: login categories with at least one provider. */
 export function pickableCategories(): ProviderCategory[] {
-  return PROVIDER_CATEGORIES.filter((c) => providersIn(c.id).length > 0);
+  return PROVIDER_CATEGORIES.filter((c) => c.entry === 'login' && providersIn(c.id).length > 0);
+}
+
+/** The categories with no login: their values are typed in by hand. */
+export function manualCategories(): ProviderCategory[] {
+  return PROVIDER_CATEGORIES.filter((c) => c.entry === 'manual');
+}
+
+/** The registry category a saved login is listed under, or null for an unknown provider id. */
+export function loginCategory(providerId: unknown): string | null {
+  const p = providerById(providerId);
+  return p ? homeCategory(p) : null;
+}
+
+/** The category a provider's logins are listed under: its first one. */
+export function homeCategory(p: ProviderEntry): string {
+  return p.categories[0];
 }
 
 export function isSecretField(value: unknown): value is SecretField {

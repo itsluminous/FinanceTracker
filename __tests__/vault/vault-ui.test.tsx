@@ -20,6 +20,7 @@ import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
 import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import type { Db } from '@/lib/db/types';
 import { fromSecretRow, fromVaultKeysRow, unlockVault } from '@/lib/vault';
+import { pickableCategories, providersIn } from '@/lib/providers/registry';
 
 const POISON = {
   passphrase: 'POISON-passphrase-7Q2!',
@@ -236,12 +237,13 @@ describe('Settings > Accounts', () => {
     await screen.findByText('No logins yet. Add one to let the Android app read your balances.');
     fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
     const dialog = await screen.findByRole('dialog');
-    // The registry drives the pickers: only Banks has providers, and it has HDFC and PNB.
+    // The registry drives the pickers, and hand-entered kinds (property, other) are not offered.
     const categories = within(dialog).getByRole('group', { name: 'Kind of account' });
-    expect(within(categories).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['banks']);
+    expect(within(categories).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(pickableCategories().map((c) => c.id));
+    expect(within(categories).queryByRole('radio', { name: 'Property and endowment plans' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
     const providers = within(dialog).getByRole('group', { name: 'Provider' });
-    expect(within(providers).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['hdfc', 'pnb']);
+    expect(within(providers).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(providersIn('banks').map((p) => p.id));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Punjab National Bank' }));
     // Locked: unlock inside the dialog.
     type('Passphrase', POISON.passphrase, dialog);
