@@ -267,11 +267,14 @@ export function FamilySettings() {
       </Dialog>
 
       <AddEmailDialog
+        key={emailFor?.id ?? 'none'}
         member={emailFor}
         busy={emailFor !== null && busy === emailFor.id}
         onClose={() => setEmailFor(null)}
         onSubmit={async (email) => {
-          if (!emailFor || busy) return null;
+          // Another change is still running: keep the dialog and the email, and say so.
+          if (!emailFor) return null;
+          if (busy) return t('family.failed');
           const member = emailFor;
           // A failure stays in the dialog, where the admin is looking, with the typed email kept.
           setBusy(member.id);
@@ -523,7 +526,7 @@ function AddEmailDialog({
               )}
             </div>
             <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" onClick={close}>
+              <Button type="button" variant="outline" aria-disabled={busy || undefined} onClick={() => !busy && close()}>
                 {t('common.cancel')}
               </Button>
               <Button type="submit" className="bg-brand text-brand-foreground hover:bg-brand/90" aria-disabled={busy || undefined}>

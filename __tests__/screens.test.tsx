@@ -50,7 +50,7 @@ import {
   MASKED_BALANCE_COMPACT,
 } from '@/components/balance-visibility';
 import { HomeView } from '@/components/home-view';
-import { TrendCard, TrendTooltip, chartSpacing, fitZoom, zoomLevel } from '@/components/trend-card';
+import { TrendCard, TrendTooltip, chartSpacing, fitZoom, zoomAfter } from '@/components/trend-card';
 import { CategoryBreakdown } from '@/components/category-breakdown';
 import { HeaderMenu } from '@/components/header-menu';
 import { SettingsShell } from '@/components/settings/settings-shell';
@@ -233,6 +233,21 @@ describe('the eye masks chart text', () => {
     expect(real.some((text) => RUPEE_DIGITS.test(text ?? ''))).toBe(true);
   });
 
+  it('reads points with the arrow keys, with the amount masked while hidden', () => {
+    const { unmount } = renderShown(<TrendCard points={points} range="3m" onRangeChange={() => {}} subject="Family total" />);
+    const scroller = screen.getByTestId('trend-scroller');
+    fireEvent.keyDown(scroller, { key: 'End' });
+    expect(screen.getByTestId('trend-point').textContent).toMatch(/: Hidden$/);
+    fireEvent.keyDown(scroller, { key: 'Home' });
+    expect(screen.getByTestId('trend-point').textContent).not.toMatch(RUPEE_DIGITS);
+    unmount();
+
+    showBalances();
+    renderShown(<TrendCard points={points} range="3m" onRangeChange={() => {}} subject="Family total" />);
+    fireEvent.keyDown(screen.getByTestId('trend-scroller'), { key: 'ArrowLeft' });
+    expect(screen.getByTestId('trend-point').textContent).toMatch(RUPEE_DIGITS);
+  });
+
   it('masks the tooltip amount while hidden', () => {
     const [point] = bucketize([{ date: new Date(2026, 9, 1), totalBalance: 5_00_000_00 }], 'day');
     const { container, unmount } = renderShown(<TrendTooltip active payload={[{ payload: point }]} level="day" />);
@@ -307,9 +322,19 @@ describe('trend fit', () => {
 
   it('never groups more coarsely on zoom in, or more finely on zoom out', () => {
     const fitted = fitZoom(231, 366);
-    expect(zoomLevel(fitted, fitted.pxPerDay * 1.25)).toBe('month');
-    expect(zoomLevel({ pxPerDay: 8, level: 'day' }, 6)).not.toBe('day');
-    expect(zoomLevel({ pxPerDay: 8, level: 'week' }, 6)).not.toBe('day');
+    expect(zoomAfter(fitted, fitted.pxPerDay * 1.25, fitted).level).toBe('month');
+    // Forced coarse, a zoom out whose scale alone would pick weeks keeps months.
+    expect(zoomAfter({ pxPerDay: 10, level: 'month' }, 9, null).level).toBe('month');
+  });
+
+  it('comes back to the fit after minus then plus on a phone', () => {
+    const fitted = fitZoom(231, 92);
+    expect(fitted.level).toBe('week');
+    const out = zoomAfter(fitted, fitted.pxPerDay / 1.6, fitted);
+    expect(out.level).toBe('month');
+    expect(zoomAfter(out, fitted.pxPerDay, fitted)).toBe(fitted);
+    // A pinch in from the fit that passes above it never groups coarser than the fit.
+    expect(zoomAfter(out, fitted.pxPerDay * 1.1, fitted).level).toBe('week');
   });
 
   it('keeps the fitted chart inside the card so the y axis stays in view', () => {
@@ -367,6 +392,24 @@ describe('add or edit my values', () => {
     expect(userId).toBe(session.user?.id);
     expect(saved.bank_balance).toBe(12345_00);
     expect(localStorage.length).toBe(0);
+  });
+
+  it('flags a box it cannot read only after Save, and focuses it', async () => {
+    await fakeSignedInAs('asha@example.com');
+    showBalances();
+    const { default: ValuesPage } = await import('@/app/values/page');
+    renderShown(<ValuesPage />);
+    const save = await screen.findByRole('button', { name: 'Save' });
+    const bank = screen.getByLabelText('Bank balance');
+    fireEvent.change(bank, { target: { value: '12x' } });
+    expect(bank).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(save);
+    expect(bank).toHaveAttribute('aria-invalid', 'true');
+    expect(bank).toHaveFocus();
+    expect(document.getElementById(bank.getAttribute('aria-describedby') ?? '')).toHaveTextContent('Enter rupees');
+    expect(values.saveMyDayValues).not.toHaveBeenCalled();
+    fireEvent.change(bank, { target: { value: '12' } });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps the form closed while balances are hidden', async () => {

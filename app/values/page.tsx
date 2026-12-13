@@ -58,6 +58,7 @@ export default function MyValuesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const [checked, setChecked] = useState(false);
   useDocumentTitle(t('values.title'));
 
   const load = useCallback(async () => {
@@ -132,10 +133,14 @@ export default function MyValuesPage() {
     );
   }
 
+  // The summary goes away once every box can be read again.
+  const shownError = error === 'values.invalid' && parsed.bad.length === 0 ? null : error;
+
   const onSave = async () => {
     if (!db || !user || saving) return;
     setError(null);
     if (parsed.bad.length > 0) {
+      setChecked(true);
       setError('values.invalid');
       // Focus the first box that could not be read; its own message names the fix.
       document.getElementById(`value-${parsed.bad[0]}`)?.focus();
@@ -189,7 +194,8 @@ export default function MyValuesPage() {
                   {group.categories.map((key) => {
                     const id = `value-${key}`;
                     const locked = loaded.locked[key];
-                    const invalid = parsed.bad.includes(key);
+                    // Marked only after a save attempt, so typing 1500. on the way to 1500.50 is not flagged.
+                    const invalid = checked && parsed.bad.includes(key);
                     return (
                       <div key={key}>
                         <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
@@ -243,10 +249,10 @@ export default function MyValuesPage() {
               id="values-error"
               ref={errorRef}
               tabIndex={-1}
-              role={error ? 'alert' : undefined}
+              role={shownError ? 'alert' : undefined}
               className="text-sm text-destructive-text outline-none"
             >
-              {error ? t(error) : ''}
+              {shownError ? t(shownError) : ''}
             </p>
           </form>
         )}

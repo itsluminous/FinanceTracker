@@ -179,7 +179,9 @@ export async function familyDailyTotals(
         .order('category')
         .range(rows.length, rows.length + TOTALS_PAGE_SIZE - 1);
       if (error) return fail(toErrorCode(error));
-      const batch = data ?? [];
+      // Only an empty list ends the read; a missing body is a failure, not the end.
+      if (!Array.isArray(data)) return fail('unknown');
+      const batch = data;
       if (batch.length === 0) return ok(rows);
       for (const row of batch) {
         rows.push({ memberId: row.member_id, date: row.value_date, category: row.category, valuePaise: row.value_paise });

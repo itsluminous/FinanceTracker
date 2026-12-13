@@ -88,14 +88,19 @@ export function fitZoom(plotWidth: number, spanDays: number): ZoomState {
   return { pxPerDay, level, fit: true };
 }
 
-/** The level after a zoom: zooming in never groups more coarsely, and zooming out never more finely. */
-export function zoomLevel(current: ZoomState, pxPerDay: number): TrendLevel {
-  const next = levelFor(pxPerDay, current.level);
+/**
+ * The zoom after a step or pinch to `pxPerDay`. Zooming in never groups more coarsely, and zooming
+ * out never more finely. At or above the fitted scale the level is never coarser than the fitted
+ * one, and a scale back at the fit restores the fit itself, so minus then plus returns to it.
+ */
+export function zoomAfter(current: ZoomState, pxPerDay: number, fitted: ZoomState | null): ZoomState {
+  if (fitted && Math.abs(pxPerDay - fitted.pxPerDay) <= fitted.pxPerDay * 1e-6) return fitted;
+  let level = levelFor(pxPerDay, current.level);
   const at = TREND_LEVELS.indexOf(current.level);
-  const to = TREND_LEVELS.indexOf(next);
-  if (pxPerDay > current.pxPerDay && to > at) return current.level;
-  if (pxPerDay < current.pxPerDay && to < at) return current.level;
-  return next;
+  if (pxPerDay > current.pxPerDay && TREND_LEVELS.indexOf(level) > at) level = current.level;
+  if (pxPerDay < current.pxPerDay && TREND_LEVELS.indexOf(level) < at) level = current.level;
+  if (fitted && pxPerDay > fitted.pxPerDay && TREND_LEVELS.indexOf(level) > TREND_LEVELS.indexOf(fitted.level)) level = fitted.level;
+  return { pxPerDay, level };
 }
 
 /**
@@ -158,6 +163,7 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
   const plotWidth = Math.max(0, width - NON_PLOT_WIDTH);
   const spanDays = daily.length >= 2 ? differenceInCalendarDays(daily[daily.length - 1].date, daily[0].date) + 1 : 1;
   const zoomRef = React.useRef(zoom);
+  const fittedRef = React.useRef<ZoomState | null>(null);
   // A new range, new data or a new width: fit the whole range into the card again.
   const fitWidth = Math.round(plotWidth);
   const fitKey = `${range}|${points.length}|${points[0]?.date ?? ''}|${fitWidth}`;
@@ -165,11 +171,15 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
     if (fitWidth <= 0) return;
     const fitted = fitZoom(fitWidth, spanDays);
     zoomRef.current = fitted;
+    fittedRef.current = fitted;
     // The fit depends on the card's measured width, known only after layout.
     setZoom(fitted);
   }, [fitKey, fitWidth, spanDays]);
 
   const chartData = seriesByLevel[zoom.level];
+  // The point the arrow keys are on. A new level, range or data starts over.
+  const [active, setActive] = React.useState<number | null>(null);
+  React.useEffect(() => setActive(null), [chartData]);
   const spacing = chartSpacing(zoom, plotWidth, chartData.length);
   const chartWidth = NON_PLOT_WIDTH + chartData.length * spacing;
   const layout = React.useMemo<PointLayout>(() => ({ points: chartData, plotLeft: PLOT_LEFT, spacing }), [chartData, spacing]);
@@ -230,7 +240,7 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
       const time = el ? timeAtX(layoutRef.current, el.scrollLeft + anchorX) : null;
       pendingAnchorRef.current = time === null ? null : { time, x: anchorX };
     }
-    const next = { pxPerDay, level: zoomLevel(current, pxPerDay) };
+    const next = zoomAfter(current, pxPerDay, fittedRef.current);
     zoomRef.current = next;
     setZoom(next);
   }, []);
@@ -340,8 +350,27 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
     } else if (e.key === '-') {
       e.preventDefault();
       stepZoom(-1);
+    } else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && chartData.length > 0) {
+      // The arrows read the chart point by point; the line under the chart says the period and amount.
+      e.preventDefault();
+      const last = chartData.length - 1;
+      const from = active ?? last + 1;
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? last : Math.min(last, Math.max(0, from + (e.key === 'ArrowLeft' ? -1 : 1)));
+      setActive(next);
+      const el = scrollRef.current;
+      if (el) {
+        const x = PLOT_LEFT + (next + 0.5) * spacing;
+        if (x < el.scrollLeft + PLOT_LEFT || x > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
+      }
     }
   };
+  const activePoint = active !== null ? chartData[active] : undefined;
+  const activeText = activePoint
+    ? t('trend.pointLine', {
+        period: pointName(activePoint, zoom.level),
+        amount: balancesVisible ? formatInr(activePoint.totalBalance) : t('common.hidden'),
+      })
+    : '';
 
   const unit = compactUnit(chartData.reduce((max, p) => Math.max(max, Math.abs(p.totalBalance)), 0));
   const yTick = (value: number) => (balancesVisible ? formatInrCompact(value, unit) : MASKED_BALANCE_COMPACT);
@@ -429,6 +458,9 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
             {visibleRange}
             <span className="md:hidden">{visibleRange ? '. ' : ''}{t('trend.pinchHint')}</span>
           </span>
+          <span aria-live="polite" className="text-xs font-medium" data-testid="trend-point">
+            {activeText}
+          </span>
           <ZoomControls level={zoom.level} pxPerDay={zoom.pxPerDay} onStep={stepZoom} className="md:hidden" />
         </div>
       )}
@@ -500,17 +532,21 @@ function ZoomControls({
   );
 }
 
+/** The period a point stands for, as the tooltip and the keyboard line name it. */
+export function pointName(p: TrendPoint, level: TrendLevel): string {
+  return level === 'day'
+    ? format(p.date, 'd MMM yyyy')
+    : level === 'week'
+      ? t('trend.weekOf', { date: format(p.start, 'd MMM yyyy') })
+      : level === 'month'
+        ? format(p.start, 'MMM yyyy')
+        : format(p.start, 'yyyy');
+}
+
 export function TrendTooltip({ active, payload, level }: { active?: boolean; payload?: { payload: TrendPoint }[]; level: TrendLevel }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
-  const name =
-    level === 'day'
-      ? format(p.date, 'd MMM yyyy')
-      : level === 'week'
-        ? t('trend.weekOf', { date: format(p.start, 'd MMM yyyy') })
-        : level === 'month'
-          ? format(p.start, 'MMM yyyy')
-          : format(p.start, 'yyyy');
+  const name = pointName(p, level);
   return (
     <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
       <div className="text-muted-foreground">
