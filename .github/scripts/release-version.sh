@@ -26,7 +26,7 @@ if ! [[ "$run_number" =~ ^[0-9]{1,10}$ ]] || [ "$run_number" -lt 1 ] || [ "$run_
 fi
 
 if [ "$ref_type" = "tag" ] && [ -n "$input_name" ]; then
-  echo "::error::a run on a tag takes its version from the tag; leave version_name empty"
+  echo "::error::a run on a tag takes its version from the tag. Leave version_name empty."
   exit 1
 fi
 

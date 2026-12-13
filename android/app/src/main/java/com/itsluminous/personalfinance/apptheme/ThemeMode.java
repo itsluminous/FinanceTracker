@@ -7,7 +7,7 @@ import android.content.SharedPreferences;
 import androidx.appcompat.app.AppCompatDelegate;
 
 /**
- * The person's theme choice from the app's 3-dot menu (src/lib/theme.ts): "system", "light" or
+ * The person's theme choice in the app (next-themes, sent by components/native-theme-sync.tsx): "system", "light" or
  * "dark", as an AppCompat night mode for the activity. Stored on this device, so the next launch
  * opens in it before the page has run (the launch splash follows it on Android 12+ only, where
  * the system keeps the choice too; below that the splash follows the phone).

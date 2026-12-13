@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { X, ChevronDown, ChevronUp, Copy, Trash2 } from 'lucide-react';
+import { reloadPage } from '@/lib/native/full-load';
 
 interface LogEntry {
   type: 'log' | 'error' | 'warn' | 'info';
@@ -43,7 +44,7 @@ export function DebugConsole() {
             .replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
         });
         // Reload page
-        window.location.reload();
+        reloadPage();
       } catch (error) {
         console.error('Error clearing site data:', error);
         alert('Failed to clear site data. Please try manually in browser settings.');

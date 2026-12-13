@@ -25,8 +25,8 @@
     </style>
 
 
-    <!-- The launch screen. Its image (drawable/splash, drawable-night for dark) and, on
-         Android 12 and later, the system splash background follow the phone's theme. -->
+    <!-- The launch screen. On Android 12 and later the system splash background follows the
+         phone's theme (splash_background, values-night). Below that the splash image is white. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/splash_background</item>

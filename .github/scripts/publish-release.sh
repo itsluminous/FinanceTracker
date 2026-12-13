@@ -93,7 +93,7 @@ if [ -e "$notes_file" ] || [ -L "$notes_file" ]; then
   if grep -q '[^[:space:]]' "$notes_file"; then
     have_notes=1
   else
-    echo "::notice::$notes_file is blank; using GitHub's generated notes instead"
+    echo "::notice::$notes_file is blank. Using GitHub's generated notes instead."
   fi
 fi
 
@@ -111,9 +111,9 @@ publish=0
 if state=$(gh release view "$tag" --repo "$repo" --json isDraft,body,author,assets \
       --jq '(.isDraft | tostring) + " " + ((.body // "") | gsub("\\s"; "") | length | tostring) + " " + ([(.assets // [])[] | (.name // "") | ascii_downcase | select(endswith(".aab"))] | length | tostring) + " " + (.author.login // "")' 2>"$view_err"); then
   read -r is_draft body_len old_aabs author <<<"$state"
-  echo "Release $tag exists (draft: $is_draft); updating it."
+  echo "Release $tag exists (draft: $is_draft). Updating it."
   if [ "$old_aabs" != "0" ]; then
-    echo "::notice::release $tag keeps its .aab asset from an earlier build; releases now ship the APK only, and the new SHA256SUMS lists only $apk"
+    echo "::notice::release $tag keeps its .aab asset from an earlier build. Releases now ship the APK only, and the new SHA256SUMS lists only $apk."
   fi
   # A pre-release version is always marked prerelease; otherwise the flag is
   # left as it is on a release someone made.
@@ -121,10 +121,10 @@ if state=$(gh release view "$tag" --repo "$repo" --json isDraft,body,author,asse
   [ "$prerelease" = false ] || edit_args+=(--prerelease=true)
   if [ "$body_len" = "0" ]; then
     if [ "$have_notes" -eq 1 ]; then
-      echo "Its notes are empty; using $notes_file."
+      echo "Its notes are empty. Using $notes_file."
       edit_args+=(--notes-file "$notes_file")
     else
-      echo "Its notes are empty; using GitHub's generated notes."
+      echo "Its notes are empty. Using GitHub's generated notes."
       gh api -X POST "repos/$repo/releases/generate-notes" -f tag_name="$tag" --jq .body > "$generated"
       edit_args+=(--notes-file "$generated")
     fi
@@ -141,7 +141,7 @@ if state=$(gh release view "$tag" --repo "$repo" --json isDraft,body,author,asse
     if [ "$author" = "$bot_login" ]; then
       publish=1
     else
-      echo "::notice::release $tag is a draft made by $author; it stays a draft until it is published on GitHub"
+      echo "::notice::release $tag is a draft made by $author. It stays a draft until it is published on GitHub"
     fi
   fi
 elif grep -qi 'release not found' "$view_err"; then

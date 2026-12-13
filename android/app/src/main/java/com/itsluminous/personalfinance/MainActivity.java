@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Window;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -123,8 +125,11 @@ public class MainActivity extends BridgeActivity {
      * app) stays.
      */
     private final OnBackPressedCallback settingsBack = new OnBackPressedCallback(true) {
-        /** When a Back began waiting for the page's answer; a second press within a second is dropped. */
-        private long askingSince = -1;
+        /** Counts asks, so only the answer to the latest one acts. */
+        private int asked;
+        /** True while an ask waits for the page; a second press then does nothing. */
+        private boolean waiting;
+        private final Handler main = new Handler(Looper.getMainLooper());
 
         @Override
         public void handleOnBackPressed() {
@@ -133,12 +138,20 @@ public class MainActivity extends BridgeActivity {
                 passBack();
                 return;
             }
-            long now = android.os.SystemClock.uptimeMillis();
-            // A page that never answers (a full load under way) cannot hold Back for more than a second.
-            if (askingSince >= 0 && now - askingSince < 1000) return;
-            askingSince = now;
+            if (waiting) return;
+            waiting = true;
+            final int ask = ++asked;
+            // A page that never answers (busy, or its renderer gone) cannot hold Back: after the
+            // timeout Back does what Android does by default.
+            main.postDelayed(() -> {
+                if (ask != asked || !waiting) return;
+                waiting = false;
+                asked++;
+                passBack();
+            }, BackNavigation.ANSWER_TIMEOUT_MS);
             web.evaluateJavascript(BackNavigation.ASK_PAGE_SCRIPT, answer -> {
-                askingSince = -1;
+                if (ask != asked || !waiting) return;
+                waiting = false;
                 // The page may have moved while it answered: act only if it is still a Settings page.
                 boolean still = BackNavigation.goesBack(web.getUrl());
                 switch (still ? BackNavigation.decide(answer, web.canGoBack()) : BackNavigation.Action.PASS) {

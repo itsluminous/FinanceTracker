@@ -14,6 +14,7 @@ import { t, type MessageKey } from '@/lib/i18n';
 import { resolveLanding, ROUTES } from '@/lib/landing';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { signOutEverywhere } from '@/lib/sign-out';
+import { replaceWithFullLoad } from '@/lib/native/full-load';
 
 type HomeState =
   | { kind: 'loading' }
@@ -71,7 +72,7 @@ export default function Home() {
     }
     if (result === 'local') {
       // The session is gone from storage but not from memory. A full load drops it.
-      window.location.replace(ROUTES.signIn);
+      replaceWithFullLoad(ROUTES.signIn);
       return;
     }
     toast({ title: t('auth.signedOutTitle'), description: t('auth.signedOutBody') });

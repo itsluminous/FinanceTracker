@@ -15,6 +15,9 @@ public final class BackNavigation {
     public static final String ASK_PAGE_SCRIPT =
         "(function(){var f=window.__pfSettingsBack;return typeof f==='function'?f():'back';})()";
 
+    /** How long Back waits for the page's answer before it does what Android does by default. */
+    public static final long ANSWER_TIMEOUT_MS = 1000;
+
     public enum Action { GO_BACK, DONE, PASS }
 
     private BackNavigation() {

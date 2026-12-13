@@ -75,8 +75,10 @@ The file to serve is prepared in `docs/android/assetlinks.template.json`. Its fi
 To turn App Links on:
 
 1. Build the first signed release.
-2. Read the fingerprint from its APK:
-   `apksigner verify --print-certs personalfinance-<version>.apk | grep SHA-256`
+2. Read the fingerprint from the keystore:
+   `keytool -list -v -keystore ~/keys/personalfinance.keystore -alias personalfinance`
+   Take the `SHA256:` line. It must look like `14:6D:E9:...`, upper case pairs with colons.
+   (apksigner prints the same value in lower case with no colons. Android does not accept that form.)
 3. Copy the template to `public/.well-known/assetlinks.json` and put the fingerprint in place of `REPLACE_WITH_RELEASE_CERT_SHA256`.
 4. Deploy the website on Vercel. Check that https://the-finance-tracker-app.vercel.app/.well-known/assetlinks.json shows the file.
 5. Install the APK. Android checks the file when the app is installed.

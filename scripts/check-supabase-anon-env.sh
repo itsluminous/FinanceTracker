@@ -26,9 +26,9 @@ key=${NEXT_PUBLIC_SUPABASE_ANON_KEY-}
 [ -n "$url" ] || fail "NEXT_PUBLIC_SUPABASE_URL is not set"
 [ -n "$key" ] || fail "NEXT_PUBLIC_SUPABASE_ANON_KEY is not set"
 [[ $url != *[[:space:]]* ]] \
-  || fail "NEXT_PUBLIC_SUPABASE_URL contains whitespace (a trailing newline?); save it again without it"
+  || fail "NEXT_PUBLIC_SUPABASE_URL contains a space or line break. Save it again without it"
 [[ $key != *[[:space:]]* ]] \
-  || fail "NEXT_PUBLIC_SUPABASE_ANON_KEY contains whitespace (a trailing newline?); save it again without it"
+  || fail "NEXT_PUBLIC_SUPABASE_ANON_KEY contains a space or line break. Save it again without it"
 [[ $url =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] \
   || fail "NEXT_PUBLIC_SUPABASE_URL is not an https URL made of only a host"
 [[ $key =~ ^[A-Za-z0-9._-]+$ ]] \
@@ -45,7 +45,7 @@ fi
 
 case "$key" in
   sb_secret_*)
-    fail "NEXT_PUBLIC_SUPABASE_ANON_KEY is a secret key (sb_secret_), refusing to build it into the app"
+    fail "NEXT_PUBLIC_SUPABASE_ANON_KEY is a secret key (sb_secret_). The build refuses to put it in the app"
     ;;
   sb_publishable_*)
     echo "supabase values: OK (https URL, publishable key)"
@@ -70,9 +70,9 @@ ref=${claims#*$'\t'}
 
 if [ "$role" != "anon" ]; then
   if [[ $role =~ ^[a-z_]{1,32}$ ]]; then
-    fail "NEXT_PUBLIC_SUPABASE_ANON_KEY has role \"$role\", not \"anon\"; refusing to build it into the app"
+    fail "NEXT_PUBLIC_SUPABASE_ANON_KEY has role \"$role\", not \"anon\". The build refuses to put it in the app"
   fi
-  fail "NEXT_PUBLIC_SUPABASE_ANON_KEY has no \"anon\" role claim; refusing to build it into the app"
+  fail "NEXT_PUBLIC_SUPABASE_ANON_KEY has no \"anon\" role. The build refuses to put it in the app"
 fi
 if [ -n "$project_ref" ] && [ "$ref" != "$project_ref" ]; then
   fail "NEXT_PUBLIC_SUPABASE_ANON_KEY is not a key of the project in NEXT_PUBLIC_SUPABASE_URL (its ref claim is missing or different)"
