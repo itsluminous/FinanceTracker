@@ -37,7 +37,7 @@
   "invitations.title": "Your invitations",
   "invitations.description": "Someone invited you to join their family. Accept to see the family's balances.",
   "invitations.unnamedFamily": "A family",
-  "invitations.asName": "You will appear as {name}.",
+  "invitations.asName": "Your name in this family: {name}",
   "invitations.accept": "Accept",
   "invitations.decline": "Decline",
   "invitations.acceptLabel": "Accept the invitation to {family}",

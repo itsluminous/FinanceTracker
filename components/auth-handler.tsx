@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { currentUser, getDb, probeBackend, withTimeout, type SignedInUser } from '@/lib/db/client';
@@ -26,6 +26,22 @@ export function useSession(): SessionValue {
 
 type CheckState = 'checking' | 'ready' | 'unavailable';
 
+const noSubscribe = () => () => {};
+
+/**
+ * False while the static export is prerendered and during hydration, true in
+ * the browser after that. The prerender has no Supabase client, so without
+ * this every exported page would hold the "not set up" screen until the
+ * script ran, and the first browser render would not match it.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+}
+
 /**
  * Guards every page but sign in and the dev previews. A protected page renders
  * only after Supabase confirms the session. Nothing about the user is cached
@@ -39,6 +55,7 @@ export function AuthHandler({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [state, setState] = useState<CheckState>('checking');
   const verifiedUserId = useRef<string | null>(null);
+  const hydrated = useHydrated();
 
   useEffect(() => {
     clearLegacyStorage();
@@ -100,6 +117,7 @@ export function AuthHandler({ children }: { children: ReactNode }) {
   const value: SessionValue = { db, user: isPublic ? null : user };
 
   if (!isPublic) {
+    if (!hydrated) return <LoadingScreen />;
     if (!db) return <DatabaseUnavailable reason="unconfigured" />;
     if (state === 'unavailable') return <DatabaseUnavailable />;
     if (state === 'checking' || !user) return <LoadingScreen />;

@@ -56,6 +56,12 @@ describe('translation file', () => {
     }
   });
 
+  it('never doubles the period when a display name ends with one', () => {
+    // A placeholder name such as "Kabir I." once rendered as "Kabir I.."
+    expect(t('invitations.asName', { name: 'Kabir I.' })).toBe('Your name in this family: Kabir I.');
+    expect(t('invitations.asName', { name: 'Kabir I.' })).not.toMatch(/\.\.$/);
+  });
+
   it('fills placeholders and leaves unknown ones visible', () => {
     expect(t('invitations.accepted', { family: 'The Test family' })).toBe('You joined The Test family.');
     expect(t('invitations.accepted')).toBe('You joined {family}.');

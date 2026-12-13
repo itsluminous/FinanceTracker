@@ -7,7 +7,7 @@
  * in-memory fake Supabase with made-up families. This page resets that data,
  * can make the fake "go offline", and lists the accounts to sign in with.
  */
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,10 +16,20 @@ import { BACKEND_KIND } from '@/lib/db/browser-client';
 import { previewFake } from '@/lib/dev-preview/fake-browser-client';
 import { PREVIEW_ACCOUNTS, PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import { t } from '@/lib/i18n';
+import { resolveLanding } from '@/lib/landing';
+import type { Db } from '@/lib/db/types';
+
+const noSubscribe = () => () => {};
 
 export default function DevPreviewPage() {
   const router = useRouter();
-  const [offline, setOffline] = useState(() => (BACKEND_KIND === 'preview' ? previewFake().snapshot().offline : false));
+  // The fake keeps its state in sessionStorage, which the server render cannot
+  // see, so the server and the first browser render both say online.
+  const offline = useSyncExternalStore(
+    noSubscribe,
+    () => BACKEND_KIND === 'preview' && previewFake().snapshot().offline,
+    () => false,
+  );
 
   if (BACKEND_KIND !== 'preview') {
     return (
@@ -33,8 +43,23 @@ export default function DevPreviewPage() {
     const seed = previewSeed();
     seed.offline = goOffline;
     previewFake().reset(seed);
-    setOffline(goOffline);
     router.push('/auth/login');
+  };
+
+  // Browser automation may not type into a password field, so this signs in
+  // with the made-up password through the same Supabase call and landing
+  // rule the sign-in form uses.
+  const signInAs = async (email: string) => {
+    const fake = previewFake();
+    const { error } = await fake.auth.signInWithPassword({ email, password: PREVIEW_PASSWORD });
+    if (error) return;
+    router.push(await resolveLanding(fake as unknown as Db));
+  };
+
+  const signUpAs = async (email: string) => {
+    const fake = previewFake();
+    const { error } = await fake.auth.signUp({ email, password: PREVIEW_PASSWORD });
+    if (!error) await signInAs(email);
   };
 
   return (
@@ -55,8 +80,17 @@ export default function DevPreviewPage() {
           </p>
           <ul className="space-y-1 text-sm">
             {PREVIEW_ACCOUNTS.map((account) => (
-              <li key={account.email}>
+              <li key={account.email} className="flex flex-wrap items-center gap-2">
                 <code>{account.email}</code>: {account.shows}
+                {account.email === 'neha@example.com' ? (
+                  <Button size="sm" variant="outline" onClick={() => void signUpAs(account.email)}>
+                    Sign up as neha
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => void signInAs(account.email)}>
+                    Sign in as {account.email.split('@')[0]}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

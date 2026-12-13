@@ -64,6 +64,22 @@ describe('AuthHandler', () => {
     expect(screen.queryByText('protected content')).not.toBeInTheDocument();
   });
 
+  it('prerenders a protected page as the loading screen, not the not-set-up note', async () => {
+    // The static export prerenders without a window, so there is no client yet.
+    configured = false;
+    vi.resetModules();
+    const { renderToString } = await import('react-dom/server');
+    const { AuthHandler } = await import('@/components/auth-handler');
+    const html = renderToString(
+      <AuthHandler>
+        <p>protected content</p>
+      </AuthHandler>,
+    );
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('not set up');
+    expect(html).not.toContain('protected content');
+  });
+
   it('renders a protected page only after Supabase confirms the user', async () => {
     getUser.mockResolvedValue({ data: { user: { id: 'u-1', email: 'a@example.com' } }, error: null });
     await renderHandler();
