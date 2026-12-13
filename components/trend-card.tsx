@@ -64,6 +64,8 @@ const useBrowserLayoutEffect = typeof window !== 'undefined' ? React.useLayoutEf
 interface ZoomState {
   pxPerDay: number;
   level: TrendLevel;
+  /** True for the zoom that fits the whole range into the card. */
+  fit?: boolean;
 }
 
 interface GestureEventLike extends UIEvent {
@@ -74,7 +76,17 @@ interface GestureEventLike extends UIEvent {
 /** The zoom that fits points spread over `spanDays` into `plotWidth`. */
 export function fitZoom(plotWidth: number, spanDays: number): ZoomState {
   const pxPerDay = clampPxPerDay(plotWidth > 0 ? plotWidth / Math.max(1, spanDays) : MAX_PX_PER_DAY);
-  return { pxPerDay, level: levelFor(pxPerDay, 'day') };
+  return { pxPerDay, level: levelFor(pxPerDay, 'day'), fit: true };
+}
+
+/**
+ * Spacing between points. At the fitted zoom the points share the plot exactly, so the chart is
+ * never wider than the card and the y axis stays in view (partial weeks or months at the ends would
+ * otherwise add width). Zoomed in, the ported level spacing applies.
+ */
+export function chartSpacing(zoom: ZoomState, plotWidth: number, count: number): number {
+  if (zoom.fit && count > 0 && plotWidth > 0) return plotWidth / count;
+  return pointSpacing(zoom.pxPerDay, zoom.level, plotWidth, count);
 }
 
 /** The words a screen reader hears for the chart. With balances hidden it says only which way the line goes. */
@@ -139,7 +151,7 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
   }, [fitKey, fitWidth, spanDays]);
 
   const chartData = seriesByLevel[zoom.level];
-  const spacing = pointSpacing(zoom.pxPerDay, zoom.level, plotWidth, chartData.length);
+  const spacing = chartSpacing(zoom, plotWidth, chartData.length);
   const chartWidth = NON_PLOT_WIDTH + chartData.length * spacing;
   const layout = React.useMemo<PointLayout>(() => ({ points: chartData, plotLeft: PLOT_LEFT, spacing }), [chartData, spacing]);
   const layoutRef = React.useRef(layout);

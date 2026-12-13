@@ -15,7 +15,7 @@ export function categoryName(category: CategoryShare['category'] | 'other'): str
   return t(`category.${category}` as MessageKey);
 }
 
-/** The category ring with its legend (Look 2). The legend carries every name, amount and percent. */
+/** The category ring with its legend (Look 2). Amounts, percents and slice sizes all hide while balances are hidden. */
 export function CategoryBreakdown({ shares, className }: { shares: readonly CategoryShare[]; className?: string }) {
   const { balancesVisible } = useBalanceVisibility();
   const { slices, otherPaise } = topSlices(shares);
@@ -41,10 +41,10 @@ export function CategoryBreakdown({ shares, className }: { shares: readonly Cate
   // Where each slice starts along the ring.
   const starts = rows.map((_, i) => rows.slice(0, i).reduce((sum, row) => sum + (row.paise / total) * c, 0));
   const gap = rows.length > 1 ? 2 : 0;
-  const ringLabel = t('ring.label', {
-    category: rows[0].label,
-    percent: String(percentOf(rows[0].paise, total)),
-  });
+  // Shares are hidden with the amounts (fail closed), so the ring is drawn whole while hidden.
+  const ringLabel = balancesVisible
+    ? t('ring.label', { category: rows[0].label, percent: String(percentOf(rows[0].paise, total)) })
+    : t('ring.labelHidden', { category: rows[0].label });
 
   return (
     <section
@@ -59,7 +59,10 @@ export function CategoryBreakdown({ shares, className }: { shares: readonly Cate
       </h2>
       <div className="flex justify-center lg:col-start-1 lg:row-span-2 lg:row-start-1">
         <svg viewBox="0 0 160 160" width={170} height={170} role="img" aria-label={ringLabel}>
-          {rows.map((row, i) => {
+          {!balancesVisible && (
+            <circle cx="80" cy="80" r={r} fill="none" stroke="hsl(var(--brand) / 0.25)" strokeWidth="22" />
+          )}
+          {balancesVisible && rows.map((row, i) => {
             const len = (row.paise / total) * c;
             return (
               <circle
@@ -95,7 +98,9 @@ export function CategoryBreakdown({ shares, className }: { shares: readonly Cate
               />
               <span className="flex-1">{row.label}</span>
               <Money paise={row.paise} className="font-semibold" />
-              <span className="w-10 text-right text-xs text-muted-foreground">{percentOf(row.paise, total)}%</span>
+              <span className="w-10 text-right text-xs text-muted-foreground">
+                {balancesVisible ? `${percentOf(row.paise, total)}%` : MASKED_BALANCE_COMPACT}
+              </span>
             </li>
           ))}
         </ul>

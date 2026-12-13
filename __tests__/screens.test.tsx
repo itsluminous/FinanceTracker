@@ -50,7 +50,7 @@ import {
   MASKED_BALANCE_COMPACT,
 } from '@/components/balance-visibility';
 import { HomeView } from '@/components/home-view';
-import { TrendCard, TrendTooltip } from '@/components/trend-card';
+import { TrendCard, TrendTooltip, chartSpacing, fitZoom } from '@/components/trend-card';
 import { CategoryBreakdown } from '@/components/category-breakdown';
 import { HeaderMenu } from '@/components/header-menu';
 import { SettingsShell } from '@/components/settings/settings-shell';
@@ -190,7 +190,7 @@ describe('HomeView', () => {
     expect(main.textContent).not.toMatch(RUPEE_DIGITS);
     expect(main.textContent).toContain(MASKED_BALANCE);
     // Shares of the total would give the amounts away, so they hide too.
-    expect(main.textContent).not.toMatch(/\d+% of total/);
+    expect(main.textContent).not.toMatch(/\d+%/);
   });
 
   it('offers to add values when nobody has saved any', () => {
@@ -249,6 +249,23 @@ describe('the eye masks chart text', () => {
     const { container } = renderShown(<CategoryBreakdown shares={shares} />);
     expect(container.textContent).not.toMatch(RUPEE_DIGITS);
     expect(container.textContent).toContain(MASKED_BALANCE_COMPACT);
+    // Category shares hide too (fail closed), in the legend, the ring label and the slice sizes.
+    expect(container.textContent).not.toMatch(/\d+%/);
+    expect(container.querySelector('svg')?.getAttribute('aria-label')).not.toMatch(/\d/);
+    expect(container.querySelectorAll('circle[stroke-dasharray]')).toHaveLength(0);
+  });
+});
+
+describe('trend fit', () => {
+  it('keeps the fitted chart inside the card so the y axis stays in view', () => {
+    const plotWidth = 802 - 80;
+    for (const spanDays of [31, 92, 366, 1827]) {
+      const zoom = fitZoom(plotWidth, spanDays);
+      // Partial buckets at both ends make one more bucket than the span divides into.
+      for (const count of [Math.ceil(spanDays / 7) + 1, Math.ceil(spanDays / 30) + 1, 3]) {
+        expect(count * chartSpacing(zoom, plotWidth, count)).toBeLessThanOrEqual(plotWidth + 1e-6);
+      }
+    }
   });
 });
 

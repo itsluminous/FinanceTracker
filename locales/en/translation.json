@@ -160,6 +160,7 @@
   "trend.summaryFlat": "{subject} {over}. The line stays level.",
   "trend.summaryNone": "{subject} {over}. Not enough saved days for a line yet.",
   "ring.label": "Share by category. Largest is {category} at {percent}%.",
+  "ring.labelHidden": "Share by category. Largest is {category}. Show balances to see the shares.",
   "ring.kinds": "{count} kinds",
   "category.direct_equity": "Stocks",
   "category.esops": "ESOPs",
