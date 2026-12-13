@@ -250,6 +250,7 @@ export function FamilySettings() {
                       await onLeave();
                       return;
                     }
+                    if (busy) return;
                     const { member } = confirm;
                     const done = t(confirm.kind === 'remove' ? 'family.removed' : 'family.inviteCancelled', { name: member.displayName });
                     setConfirm(null);

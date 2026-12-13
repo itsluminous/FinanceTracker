@@ -178,8 +178,9 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
 
   const chartData = seriesByLevel[zoom.level];
   // The point the arrow keys are on. A new level, range or data starts over.
-  const [active, setActive] = React.useState<number | null>(null);
-  React.useEffect(() => setActive(null), [chartData]);
+  // Kept with the series it points into, so a new level, range or data reads as no point at once.
+  const [cursor, setCursor] = React.useState<{ data: readonly TrendPoint[]; index: number } | null>(null);
+  const active = cursor && cursor.data === chartData ? cursor.index : null;
   const spacing = chartSpacing(zoom, plotWidth, chartData.length);
   const chartWidth = NON_PLOT_WIDTH + chartData.length * spacing;
   const layout = React.useMemo<PointLayout>(() => ({ points: chartData, plotLeft: PLOT_LEFT, spacing }), [chartData, spacing]);
@@ -356,7 +357,7 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
       const last = chartData.length - 1;
       const from = active ?? last + 1;
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? last : Math.min(last, Math.max(0, from + (e.key === 'ArrowLeft' ? -1 : 1)));
-      setActive(next);
+      setCursor({ data: chartData, index: next });
       const el = scrollRef.current;
       if (el) {
         const x = PLOT_LEFT + (next + 0.5) * spacing;
@@ -401,7 +402,8 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
             className="h-full w-full overflow-x-auto overflow-y-hidden rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
             style={{ touchAction: 'pan-x pan-y' }}
             tabIndex={0}
-            role="group"
+            // application, not group: Windows screen readers pass the arrow keys through only to an application.
+            role="application"
             aria-label={t('trend.chartLabel')}
             aria-describedby={`${gradientId}-range`}
             data-testid="trend-scroller"

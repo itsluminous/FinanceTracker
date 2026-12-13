@@ -222,7 +222,15 @@ export default function MyValuesPage() {
                               value={inputs[key] ?? ''}
                               aria-invalid={invalid || undefined}
                               aria-describedby={invalid ? `${id}-error` : undefined}
-                              onChange={(event) => setInputs((prev) => ({ ...prev, [key]: event.target.value }))}
+                              onChange={(event) => {
+                                const next = { ...inputs, [key]: event.target.value };
+                                setInputs(next);
+                                // Once every box reads again, the next problem waits for the next Save.
+                                if (checked && GROUPS.every((g) => g.categories.every((k) => inputToPaise(next[k] ?? '') !== null))) {
+                                  setChecked(false);
+                                  setError(null);
+                                }
+                              }}
                             />
                           </div>
                         )}

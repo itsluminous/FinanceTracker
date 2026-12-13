@@ -292,6 +292,10 @@ describe('values', () => {
     const broken = recordingDb([{ data: full, error: null }, { data: null, error: { code: '57014', message: 'timeout' } }]);
     const partial = await familyDailyTotals(broken.db, 'f-1', null, null, null);
     expect(partial.ok).toBe(false);
+
+    // A page with no body and no error is a failure too, never the end of the history.
+    const empty = recordingDb([{ data: full, error: null }, { data: null, error: null }]);
+    expect((await familyDailyTotals(empty.db, 'f-1', null, null, null)).ok).toBe(false);
   });
 
   it('sums only the ticked members per day', () => {
