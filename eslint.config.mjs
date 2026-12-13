@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Android: Gradle outputs and the web export Capacitor copies into the app.
+    "android/**/build/**",
+    "android/app/src/main/assets/**",
+    "android/capacitor-cordova-android-plugins/**",
   ]),
 ]);
 

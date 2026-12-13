@@ -42,3 +42,9 @@ next-env.d.ts
 
 # local run state (dev server logs, pids)
 /.local-run/
+
+# signing keys: never commit a keystore or its base64 form (docs/android-release.md)
+*.jks
+*.keystore
+*.p12
+*.b64

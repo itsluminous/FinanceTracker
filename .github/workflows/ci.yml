@@ -1,8 +1,9 @@
 name: CI
 
-# Lint, typecheck, test and build the static export. The build uses
-# placeholder Supabase values: the app has no server code, so nothing secret
-# is needed, and no repository secret is read. Actions are pinned to a full
+# Lint, typecheck, test and build the static export, then build, test and
+# lint the Android app around it. Both builds use placeholder Supabase values:
+# the app has no server code, so nothing secret is needed, and no repository
+# secret is read. No APK is uploaded. Actions are pinned to a full
 # commit SHA (the same pins BankrollTracker uses), with the tag as a comment.
 on:
   push:
@@ -43,6 +44,8 @@ jobs:
         run: npm run typecheck
       - name: Run tests
         run: npm test
+      - name: Test the release publish script
+        run: bash .github/scripts/test-publish-release.sh
       - name: Build static export
         run: |
           npm run build
@@ -60,3 +63,57 @@ jobs:
           if grep -rlq --include='*.html' 'This app is not set up yet' out; then
             echo "An exported page holds the not-set-up note"; exit 1
           fi
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Use Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: npm
+      - name: Use JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Install dependencies
+        run: npm ci
+      - name: Build web assets and sync Capacitor
+        run: |
+          npm run build
+          test -f out/index.html
+          npx cap sync android
+      - name: Build, unit test and lint the app
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug assembleRelease
+      - name: Check the release APK carries the export and no server URL
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -f "$apk"
+          unzip -l "$apk" | grep -q 'assets/public/index.html' || { echo "The APK has no bundled index.html"; exit 1; }
+          config=$(unzip -p "$apk" assets/capacitor.config.json)
+          if grep -q '"server"' <<<"$config"; then
+            echo "The APK's Capacitor config has a server block"; exit 1
+          fi
+          if unzip -l "$apk" | grep -q 'assets/public/dev/'; then
+            echo "The APK holds the dev preview"; exit 1
+          fi
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

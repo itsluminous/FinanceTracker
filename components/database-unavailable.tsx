@@ -5,6 +5,7 @@ import { DatabaseZap, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { t } from '@/lib/i18n';
+import { reloadPage } from '@/lib/native/full-load';
 
 /**
  * Shown when Supabase cannot be reached, most often because a free-tier
@@ -15,7 +16,7 @@ export function DatabaseUnavailable({ reason = 'unreachable' }: { reason?: 'unre
 
   const handleRetry = () => {
     setRetrying(true);
-    window.location.reload();
+    reloadPage();
   };
 
   return (

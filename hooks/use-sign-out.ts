@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { t } from '@/lib/i18n';
 import { ROUTES } from '@/lib/landing';
 import { signOutEverywhere } from '@/lib/sign-out';
+import { replaceWithFullLoad } from '@/lib/native/full-load';
 
 /** Log out from the menu. Balances are hidden first, so a shared device never shows them to the next person. */
 export function useSignOut(): () => Promise<void> {
@@ -25,7 +26,7 @@ export function useSignOut(): () => Promise<void> {
     }
     if (result === 'local') {
       // The session is gone from storage but not from memory. A full load drops it.
-      window.location.replace(ROUTES.signIn);
+      replaceWithFullLoad(ROUTES.signIn);
       return;
     }
     toast({ title: t('auth.signedOutTitle'), description: t('auth.signedOutBody') });
