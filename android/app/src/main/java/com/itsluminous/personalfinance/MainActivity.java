@@ -32,6 +32,8 @@ public class MainActivity extends BridgeActivity {
     private static final String PENDING_LINK = "appLinks.pending";
 
     private int nightMode;
+    /** Runs the Back timeout (settingsBack); cleared when the activity goes away. */
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -64,6 +66,12 @@ public class MainActivity extends BridgeActivity {
         WebView web = bridge != null ? bridge.getWebView() : null;
         if (web != null) neverDarkenAlgorithmically(web);
         applyThemeColours();
+    }
+
+    @Override
+    public void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     @Override
@@ -129,7 +137,6 @@ public class MainActivity extends BridgeActivity {
         private int asked;
         /** True while an ask waits for the page; a second press then does nothing. */
         private boolean waiting;
-        private final Handler main = new Handler(Looper.getMainLooper());
 
         @Override
         public void handleOnBackPressed() {
@@ -141,8 +148,9 @@ public class MainActivity extends BridgeActivity {
             if (waiting) return;
             waiting = true;
             final int ask = ++asked;
-            // A page that never answers (busy, or its renderer gone) cannot hold Back: after the
-            // timeout Back does what Android does by default.
+            // A page that does not answer in time (busy with a long task) cannot hold Back: after
+            // the timeout Back does what Android does by default. A late answer is then ignored here,
+            // though the page may already have acted on it (closed a dialog).
             main.postDelayed(() -> {
                 if (ask != asked || !waiting) return;
                 waiting = false;

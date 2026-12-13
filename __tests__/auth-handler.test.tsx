@@ -56,6 +56,17 @@ describe('AuthHandler', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it('goes to the page a full load in the app asked for, without checking the server', async () => {
+    // The offline sign out inside the Android app loads / and keeps /auth/login (lib/native/full-load.ts).
+    window.sessionStorage.setItem('pf-full-load-target', '/auth/login');
+    getUser.mockRejectedValue(new TypeError('Failed to fetch'));
+    probeBackend.mockResolvedValue(false);
+    await renderHandler();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
+    expect(screen.queryByText('We cannot reach the database')).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem('pf-full-load-target')).toBeNull();
+  });
+
   it('sends a signed-out visitor to sign in when Supabase is reachable', async () => {
     getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing!' } });
     probeBackend.mockResolvedValue(true);

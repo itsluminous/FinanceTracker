@@ -63,7 +63,7 @@ keytool -genkeypair -keystore ~/keys/personalfinance.keystore -storetype PKCS12 
 Back up the keystore and its password.
 Android installs an update only when it is signed with the same key.
 Losing the key means uninstalling the app before a build with a new key installs.
-Never commit a keystore. `android/.gitignore` ignores `*.jks`, `*.keystore`, `*.p12` and `*.b64` only inside `android/`.
+Never commit a keystore. The repository ignores `*.jks`, `*.keystore`, `*.p12` and `*.b64` files, but keep the keystore outside it.
 
 ## App Links and the signing key
 

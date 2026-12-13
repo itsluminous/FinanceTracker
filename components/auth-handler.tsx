@@ -10,6 +10,7 @@ import { DatabaseUnavailable } from '@/components/database-unavailable';
 import { LoadingScreen } from '@/components/loading-screen';
 import { useHydrated } from '@/lib/use-hydrated';
 import { SESSION_STORAGE_KEY } from '@/lib/db/session-key';
+import { takeFullLoadTarget } from '@/lib/native/full-load';
 
 /** How long to wait for the session check. A paused Supabase project can hang for 30 seconds or more. */
 const AUTH_CHECK_TIMEOUT_MS = 10000;
@@ -48,6 +49,13 @@ export function AuthHandler({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // A full load inside the Android app always lands on / (lib/native/full-load.ts). Go on to the
+    // page it asked for first, so an offline sign out reaches Sign in instead of the database note.
+    const asked = takeFullLoadTarget();
+    if (asked && asked !== pathname) {
+      router.replace(asked);
+      return;
+    }
     // Nothing to check on a public page, without Supabase settings, or once
     // this tab has confirmed the session (the auth listener drops it).
     if (isPublic || !db || verifiedUserId.current) return;
