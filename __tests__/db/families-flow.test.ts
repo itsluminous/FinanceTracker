@@ -5,10 +5,9 @@ import type { Db } from '@/lib/db/types';
 import { createFamily, getMyMembership } from '@/lib/db/families';
 import { acceptInvitation, declineInvitation, fetchPendingInvitations } from '@/lib/db/invitations';
 import { leaveFamily, listFamilyMembers } from '@/lib/db/members';
-import { familyDailyTotals, saveMyCategoryValues } from '@/lib/db/values';
+import { familyDailyTotals, saveMyCategoryValues, saveMyDayValues } from '@/lib/db/values';
 import { clearLegacyStorage, isPublicRoute, landingFor, resolveLanding } from '@/lib/landing';
 import { listValueDates, readDayValues } from '@/lib/db/day-values';
-import { saveMyDayValues } from '@/lib/db/values';
 
 async function signedInAs(email: string) {
   const fake = new FakeSupabase(memoryStorage(), previewSeed);

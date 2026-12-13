@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const replace = vi.fn();
 const router = { replace, push: vi.fn() };
@@ -86,9 +86,30 @@ describe('AuthHandler', () => {
     replace.mockClear();
     await renderHandler();
     expect(await screen.findByText('protected content')).toBeInTheDocument();
-    window.dispatchEvent(new StorageEvent('storage', { key: 'pf-auth', newValue: null }));
+    // A token refresh or another key in another tab changes nothing here.
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pf-auth', newValue: '{"refreshed":true}' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'finance-tracker-theme', newValue: null }));
+    });
+    expect(screen.getByText('protected content')).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pf-auth', newValue: null }));
+    });
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
     expect(screen.queryByText('protected content')).not.toBeInTheDocument();
+  });
+
+  it('follows another tab clearing all storage', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: 'u-1', email: 'a@example.com' } }, error: null });
+    pathname = '/';
+    replace.mockClear();
+    await renderHandler();
+    expect(await screen.findByText('protected content')).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
   });
 
   it('renders a protected page only after Supabase confirms the user', async () => {

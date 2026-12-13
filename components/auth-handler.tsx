@@ -100,7 +100,9 @@ export function AuthHandler({ children }: { children: ReactNode }) {
     // A sign out in another tab that could not reach the server removes the
     // stored session without telling supabase-js here. Follow it.
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== SESSION_STORAGE_KEY || event.newValue !== null) return;
+      // key null means another tab cleared all storage.
+      const removed = event.key === null || (event.key === SESSION_STORAGE_KEY && event.newValue === null);
+      if (!removed) return;
       verifiedUserId.current = null;
       setUser(null);
       if (!isPublicRoute(window.location.pathname)) router.replace(ROUTES.signIn);

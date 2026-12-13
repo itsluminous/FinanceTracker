@@ -109,15 +109,19 @@ export default function InvitationsPage() {
 
           {invitations === 'failed' ? (
             <div className="space-y-3">
-              <p role="alert" className="text-sm text-destructive-text">
-                {t('invitations.loadFailed')}
-              </p>
+              {message?.key !== 'invitations.loadFailed' && (
+                <p role="alert" className="text-sm text-destructive-text">
+                  {t('invitations.loadFailed')}
+                </p>
+              )}
               <Button
                 aria-disabled={retrying || undefined}
                 onClick={async () => {
                   if (retrying) return;
                   // Keep this card on screen while retrying, so focus stays put.
                   setRetrying(true);
+                  // Clear the old message, so a repeated failure is announced again.
+                  setMessage(null);
                   const loaded = await load();
                   setRetrying(false);
                   if (loaded) {

@@ -66,8 +66,13 @@ describe('invitations page', () => {
     render(<InvitationsPage />);
     const retry = await screen.findByRole('button', { name: 'Try again' });
     retry.focus();
-    fireEvent.click(retry);
-    await waitFor(() => expect(screen.getAllByRole('alert').length).toBe(2));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      fireEvent.click(retry);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).not.toHaveAttribute('aria-disabled'));
+      // One visible sentence, freshly inserted as an alert each time.
+      expect(screen.getAllByText('We could not load your invitations. Try again.')).toHaveLength(1);
+      expect(screen.getByRole('alert')).toHaveTextContent('We could not load your invitations.');
+    }
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try again' }));
   });
 
@@ -82,6 +87,7 @@ describe('invitations page', () => {
     retry.focus();
     fireEvent.click(retry);
     expect(await screen.findByText('The Sharma family')).toBeInTheDocument();
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Your invitations have loaded.'));
+    expect(document.activeElement).toContainElement(screen.getByRole('status'));
   });
 });
