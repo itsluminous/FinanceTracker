@@ -21,6 +21,8 @@ import { checkNewPassphrase } from '@/lib/vault/passphrase-rules';
 export const AUTO_LOCK_LONG_MS = 15 * 60 * 1000;
 /** Idle time without it. It also locks when the app goes to the background. */
 export const AUTO_LOCK_SHORT_MS = 2 * 60 * 1000;
+/** How long the sign-in password check may take before setup or change gives up. */
+const LOGIN_CHECK_TIMEOUT_MS = 15_000;
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
 export type VaultStatus = 'signed_out' | 'loading' | 'error' | 'absent' | 'locked' | 'unlocked';
@@ -109,7 +111,7 @@ export interface VaultProviderProps {
   now?: () => number;
   /**
    * Checks the typed sign-in password against the account, so "not your sign-in password" is
-   * checked against the real one. Missing, false or throwing refuses setup and change.
+   * checked against the real one. Missing, false, throwing or slow refuses setup and change.
    */
   verifyPassword?: (password: string) => Promise<boolean>;
   children: ReactNode;
@@ -283,15 +285,31 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     [requireUser, accept],
   );
 
+  // A wrong password says so. No check, a throw or no answer in time cannot be told apart from
+  // a network fault, so it reads as a failed save. Either way nothing is created or changed.
   const checkLoginPassword = useCallback(async (loginPassword: string) => {
     const verify = verifyRef.current;
-    let ok = false;
+    if (!verify) throw new VaultActionFailed('save_failed');
+    let answer: boolean | 'failed';
     try {
-      ok = verify ? await verify(loginPassword) : false;
+      answer = await new Promise<boolean | 'failed'>((resolve, reject) => {
+        const timer = setTimeout(() => resolve('failed'), LOGIN_CHECK_TIMEOUT_MS);
+        verify(loginPassword).then(
+          (v) => {
+            clearTimeout(timer);
+            resolve(v === true);
+          },
+          (e: unknown) => {
+            clearTimeout(timer);
+            reject(e);
+          },
+        );
+      });
     } catch {
-      ok = false;
+      answer = 'failed';
     }
-    if (!ok) throw new VaultActionFailed('login_wrong');
+    if (answer === 'failed') throw new VaultActionFailed('save_failed');
+    if (!answer) throw new VaultActionFailed('login_wrong');
   }, []);
 
   const setup = useCallback(

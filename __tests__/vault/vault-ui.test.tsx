@@ -382,11 +382,17 @@ describe('Settings > Accounts', () => {
     expect(await vault.decryptField(login.id as string, 'password', fromSecretRow(newPw as never))).toBe(POISON.newPassword);
 
     // Delete, with confirmation. The secrets go with it.
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Punjab National Bank, Joint' }));
+    const deleteButton = screen.getByRole('button', { name: 'Delete Punjab National Bank, Joint' });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
     const confirm = await screen.findByRole('dialog');
     expect(within(confirm).getByText('Delete Punjab National Bank, Joint?')).toBeInTheDocument();
+    // A slow reload: focus must not land on the deleted card's button and then fall to the page.
+    fake.configure({ latencyMs: 300 });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete login' }));
     await screen.findByText('No logins yet. Add one to let the Android app read your balances.');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add login' })).toHaveFocus());
+    fake.configure({ latencyMs: undefined });
     expect(fake.snapshot().provider_logins ?? []).toHaveLength(0);
     expect(fake.snapshot().provider_login_secrets ?? []).toHaveLength(0);
   }, 90_000);

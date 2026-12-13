@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
  * offer-off: the password was right and the app is unlocked; turn the lock off, or keep it.
  */
 export type LockScreenMode = 'prompt' | 'password' | 'offer-off';
-export type LockScreenNote = 'lockout' | 'error' | 'wrong-password' | 'sign-out-failed' | null;
+export type LockScreenNote = 'lockout' | 'error' | 'wrong-password' | 'turn-off-failed' | 'sign-out-failed' | null;
 
 export interface LockScreenProps {
   native: boolean;
@@ -40,7 +40,7 @@ export function LockScreen({ native, mode, note, busy, signingOut = false, canCh
   }, [mode]);
   const signOutNote = note === 'sign-out-failed' ? t('appLock.signOutFailed') : null;
   const noteText =
-    note === 'lockout' ? t('appLock.lockout') : note === 'error' ? t('appLock.error') : note === 'wrong-password'
+    note === 'lockout' ? t('appLock.lockout') : note === 'error' ? t('appLock.error') : note === 'turn-off-failed' ? t('appLock.turnOffFailed') : note === 'wrong-password'
           ? t('appLock.passwordWrong')
           : null;
   return (

@@ -134,7 +134,7 @@ function SecretFields({
               autoComplete={spec.autoComplete}
               spellCheck={false}
               value={values[spec.field] ?? ''}
-              disabled={disabled}
+              readOnly={disabled}
               aria-describedby={keepHint ? `${id}-hint` : undefined}
               onChange={(e) => onChange(spec.field, e.target.value)}
             />
@@ -360,7 +360,7 @@ function EditDialog({ login, onOpenChange, onSaved, onReturnFocus }: { login: Pr
   );
 }
 
-function DeleteDialog({ login, onOpenChange, onDeleted, onReturnFocus }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onDeleted: () => void; onReturnFocus: () => void }) {
+function DeleteDialog({ login, onOpenChange, onDeleted, onReturnFocus }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onDeleted: (id: string) => void; onReturnFocus: () => void }) {
   const { db } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -374,7 +374,7 @@ function DeleteDialog({ login, onOpenChange, onDeleted, onReturnFocus }: { login
       setError(t('accounts.error.deleteFailed'));
       return;
     }
-    onDeleted();
+    onDeleted(login.id);
     onOpenChange(false);
   };
   const name = login ? `${providerById(login.provider)?.displayName ?? login.provider}, ${login.label}` : '';
@@ -471,6 +471,12 @@ export function AccountsSettings() {
   const rememberOpener = () => {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   };
+  // The deleted card goes at once, and focus goes to Add login, not to its vanishing Delete button.
+  const onDeleted = (id: string) => {
+    openerRef.current = null;
+    setList((prev) => (prev.kind === 'ready' ? { kind: 'ready', logins: prev.logins.filter((l) => l.id !== id) } : prev));
+    void load();
+  };
   const returnFocus = () => {
     const opener = openerRef.current;
     (opener?.isConnected ? opener : addButtonRef.current)?.focus();
@@ -491,7 +497,6 @@ export function AccountsSettings() {
 
   useEffect(() => {
     // Loading from Supabase is the external system this effect syncs with.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load, vault.loginsEpoch]);
 
@@ -591,7 +596,7 @@ export function AccountsSettings() {
       )}
       {memberId ? <AddDialog key={addKey} open={adding} onOpenChange={setAdding} memberId={memberId} onSaved={() => void load()} onReturnFocus={returnFocus} /> : null}
       <EditDialog key={`edit-${editing?.id ?? 'none'}`} login={editing} onOpenChange={(o) => (o ? undefined : setEditing(null))} onSaved={() => void load()} onReturnFocus={returnFocus} />
-      <DeleteDialog key={`delete-${deleting?.id ?? 'none'}`} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={() => void load()} onReturnFocus={returnFocus} />
+      <DeleteDialog key={`delete-${deleting?.id ?? 'none'}`} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={onDeleted} onReturnFocus={returnFocus} />
     </div>
   );
 }

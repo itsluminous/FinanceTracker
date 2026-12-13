@@ -8,6 +8,7 @@
  * keeps the lock. This is a privacy screen, not security: anyone with the browser's devtools can
  * remove it. FLAG_SECURE does not exist in a browser.
  */
+import { t } from '../i18n';
 import type { AppLockAuthenticator, AuthFailure, AuthResult, Availability } from './authenticator';
 
 /** The UV ("user verified") bit of the authenticator data flags byte (WebAuthn, section 6.1). */
@@ -70,7 +71,7 @@ export function webAuthenticator(envOf: () => WebAuthnEnv | null = browserEnv): 
           publicKey: {
             challenge: env.getRandomValues(new Uint8Array(32)),
             rp: { name: text.title },
-            user: { id: env.getRandomValues(new Uint8Array(16)), name: 'app-lock', displayName: text.subtitle },
+            user: { id: env.getRandomValues(new Uint8Array(16)), name: t('appLock.credentialName'), displayName: text.subtitle },
             pubKeyCredParams: [
               { type: 'public-key', alg: -7 },
               { type: 'public-key', alg: -257 },

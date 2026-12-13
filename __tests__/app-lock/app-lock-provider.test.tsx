@@ -139,6 +139,30 @@ describe('AppLockProvider', () => {
     expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/);
   });
 
+  it('counts a hide during the account password check', async () => {
+    let clock = 2_000_000;
+    let hidden = false;
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
+    const auth = fakeAuth(async () => ({ ok: false, reason: 'NO_SCREEN_LOCK' }), false);
+    let settle: (v: boolean) => void = () => undefined;
+    const verify = vi.fn(() => new Promise<boolean>((r) => (settle = r)));
+    renderLock({ auth, storage: memStorage({ [APP_LOCK_STORAGE_KEY]: ON }), verify, now: () => clock });
+    fireEvent.change(await screen.findByLabelText('Sign-in password'), { target: { value: 'right-password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open the app' }));
+    await waitFor(() => expect(verify).toHaveBeenCalled());
+    await act(() => {
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await act(async () => settle(true));
+    clock += 300_000;
+    await act(() => {
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
+  });
+
   it('locks after the timeout on the wall clock, measured from the hide', async () => {
     let clock = 1_000_000;
     let hidden = false;

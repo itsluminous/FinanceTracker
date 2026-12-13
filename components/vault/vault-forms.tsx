@@ -70,7 +70,7 @@ export function SecretInput({
         autoComplete={autoComplete}
         spellCheck={false}
         value={value}
-        disabled={disabled}
+        readOnly={disabled}
         aria-describedby={described}
         onChange={(e) => onChange(e.target.value)}
       />

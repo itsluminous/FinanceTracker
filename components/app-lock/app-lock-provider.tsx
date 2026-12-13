@@ -333,6 +333,8 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
       const ok = (await withTimeout(Promise.resolve().then(() => verifyPassword(password)), PASSWORD_CHECK_TIMEOUT_MS, false)) === true;
       if (gen !== promptGenRef.current) return;
       promptingRef.current = false;
+      const hiddenAt = promptHiddenAtRef.current;
+      promptHiddenAtRef.current = null;
       setBusy(false);
       if (!ok) {
         setNote('wrong-password');
@@ -342,6 +344,11 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
         dispatch({ type: 'unlocked' });
         setOfferOff(true);
       });
+      // A hide while the check ran still starts the timeout.
+      if (hiddenAt !== null && isHidden()) {
+        dispatch({ type: 'hidden', now: hiddenAt });
+        setCovered(true);
+      }
     },
     [verifyPassword],
   );
@@ -352,7 +359,7 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
     const ok = await turnOff();
     setBusy(false);
     if (ok) setOfferOff(false);
-    else setNote('error');
+    else setNote('turn-off-failed');
   }, [turnOff]);
 
   const [signingOut, setSigningOut] = useState(false);

@@ -4,8 +4,8 @@ import { MIN_PASSPHRASE_CODE_POINTS } from './kdf';
  * Checks for a new vault passphrase, run on the device before the vault sees
  * it. The vault enforces the length rule itself. The rule that it must differ
  * from the app's sign-in password lives here, because only the Settings form
- * sees both. The sign-in password is compared and then dropped: it is never
- * stored, sent or logged. Ported from BankrollTracker
+ * sees both. The sign-in password is compared here, then sent only to
+ * Supabase Auth to check it is the real one. It is never stored or logged. Ported from BankrollTracker
  * (src/lib/settings/passphrase-rules.ts at 1d44ecd).
  */
 export type PassphraseProblem = 'weak_passphrase' | 'passphrase_mismatch' | 'login_password_required' | 'same_as_login';

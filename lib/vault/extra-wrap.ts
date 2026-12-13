@@ -9,11 +9,11 @@ export interface ExtraWrapContext {
  * A second wrap of the data key held by the device, e.g. an Android Keystore
  * key that needs biometric auth and never leaves the device. The Android
  * plugin implements this later; only an in-memory test double ships now.
- * Use it through enrollExtraWrap and unlockWithExtraWrap.
+ * Enrolment and unlock with it come with the Android plugin.
  *
  * Contract for implementations:
  * - `wrap` receives the 32 raw data-key bytes, so only the trusted device
- *   plugin may be passed to enrollExtraWrap. It must not keep, log or
+ *   plugin may receive it. It must not keep, log or
  *   persist them, and must zero any copy it makes; the caller zeroes the
  *   array it passed. Crossing a native bridge (for example Capacitor's JSON
  *   or base64 encoding) makes copies that cannot be wiped; keep that path as

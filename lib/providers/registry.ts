@@ -54,6 +54,10 @@ export interface ProviderEntry {
   /** For webview: exact https origins the provider's pages may load from. */
   origins: readonly string[];
   loginUrl: string | null;
+  /**
+   * Pages that mean "down for maintenance". Match only: a reader compares the page it was sent
+   * to against these and stops. They are never loaded, so they need not be in `origins`.
+   */
   maintenancePages: readonly string[];
   maxLoginMode: LoginMode;
   loginAttemptLimit: number;

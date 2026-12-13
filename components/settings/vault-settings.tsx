@@ -195,7 +195,10 @@ export function VaultSettings() {
   const shownStatus = useRef(status);
   useEffect(() => {
     if (shownStatus.current === status) return;
+    const fromLoading = shownStatus.current === 'loading';
     shownStatus.current = status;
+    // The first load is not a user action: focus stays at the top of the page.
+    if (fromLoading) return;
     const lost = !document.activeElement || document.activeElement === document.body;
     if (lost) statusRef.current?.focus();
   }, [status]);
