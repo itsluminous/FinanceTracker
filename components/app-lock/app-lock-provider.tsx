@@ -121,6 +121,7 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
   });
   /** A prompt or password check is open. Hides while it is open are the prompt's own. */
   const promptingRef = useRef(false);
+  const promptHiddenAtRef = useRef<number | null>(null);
   /** Bumped when the session goes away: a prompt still open is abandoned and its result ignored. */
   const promptGenRef = useRef(0);
   const signingOutRef = useRef(false);
@@ -168,7 +169,12 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
   useEffect(() => {
     if (!active) return;
     const onVisibility = () => {
-      if (promptingRef.current) return;
+      if (promptingRef.current) {
+        // Kept for when the prompt settles: a Settings prompt runs while unlocked, and a hide
+        // then must still start the timeout.
+        promptHiddenAtRef.current = isHidden() ? clock.current() : null;
+        return;
+      }
       const at = clock.current();
       if (isHidden()) {
         dispatch({ type: 'hidden', now: at });
@@ -214,6 +220,12 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
     }
     if (gen !== promptGenRef.current) return null;
     promptingRef.current = false;
+    const hiddenAt = promptHiddenAtRef.current;
+    promptHiddenAtRef.current = null;
+    if (hiddenAt !== null && isHidden()) {
+      dispatch({ type: 'hidden', now: hiddenAt });
+      setCovered(true);
+    }
     return r;
   }, [auth]);
 
@@ -284,8 +296,12 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
       const r = await runPrompt();
       if (!r) return 'BUSY';
       if (!r.ok) {
-        if (!on && r.reason === 'NO_SCREEN_LOCK') {
-          // The screen lock is gone: the lock screen's password check is the way off.
+        // The screen lock or authenticator is gone: the lock screen's password check is the way off.
+        const gone =
+          !on &&
+          (r.reason === 'NO_SCREEN_LOCK' ||
+            (r.reason === 'ERROR' && !(await auth.isAvailable().then((a) => a.available, () => false))));
+        if (gone) {
           dispatch({ type: 'lock-now' });
           return 'PASSWORD_NEEDED';
         }
@@ -429,7 +445,8 @@ function LockLayer({ children }: { children: ReactNode }) {
       if (hidden) node.setAttribute('aria-hidden', 'true');
       changed.push({ node, inert, hidden });
     }
-    if (document.activeElement instanceof HTMLElement && !el.contains(document.activeElement)) document.activeElement.blur();
+    const before = document.activeElement instanceof HTMLElement && !el.contains(document.activeElement) ? document.activeElement : null;
+    before?.blur();
     setHost(el);
     return () => {
       window.removeEventListener('keydown', swallowKeys, true);
@@ -439,6 +456,12 @@ function LockLayer({ children }: { children: ReactNode }) {
       }
       el.remove();
       setHost(null);
+      // Back to where the person was, or the page's main content.
+      const target = before?.isConnected ? before : document.querySelector<HTMLElement>('main');
+      if (target) {
+        if (target.tagName === 'MAIN' && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+      }
     };
   }, []);
   return host ? createPortal(children, host) : null;

@@ -66,11 +66,24 @@ export function lockActive(s: AppLockSettings, native: boolean): boolean {
   return native ? s.enabled : s.desktop;
 }
 
-/** The app's localStorage, or null where there is none (static build, a blocked browser). */
-export function appStorage(): Storage | null {
+const BLOCKED: Pick<Storage, 'getItem' | 'setItem'> = {
+  getItem: () => {
+    throw new Error('storage blocked');
+  },
+  setItem: () => {
+    throw new Error('storage blocked');
+  },
+};
+
+/**
+ * The app's localStorage, or null where there is no window (static build). A browser that
+ * blocks storage gets a stand-in that throws, so the setting reads as unreadable (locked).
+ */
+export function appStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
+  if (typeof window === 'undefined') return null;
   try {
-    return typeof window === 'undefined' ? null : window.localStorage;
+    return window.localStorage;
   } catch {
-    return null;
+    return BLOCKED;
   }
 }

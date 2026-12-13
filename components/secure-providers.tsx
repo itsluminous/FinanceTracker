@@ -43,7 +43,7 @@ export function SecureProviders({ children }: { children: ReactNode }) {
 
   return (
     <AppLockProvider userId={user?.id ?? null} onSignOut={signOut} verifyPassword={verifyPassword}>
-      <VaultProvider db={db} userId={user?.id ?? null}>
+      <VaultProvider db={db} userId={user?.id ?? null} verifyPassword={verifyPassword}>
         {children}
       </VaultProvider>
     </AppLockProvider>

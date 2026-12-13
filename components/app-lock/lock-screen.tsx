@@ -89,10 +89,11 @@ export function LockScreen({ native, mode, note, busy, signingOut = false, canCh
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  disabled={busy}
+                  readOnly={busy}
+                  aria-busy={busy}
                 />
                 {noteText ? (
-                  <p role="alert" className="text-sm text-destructive">
+                  <p role="alert" className="text-sm text-destructive-text">
                     {noteText}
                   </p>
                 ) : null}
@@ -106,7 +107,7 @@ export function LockScreen({ native, mode, note, busy, signingOut = false, canCh
           <>
             <p className="text-muted-foreground">{native ? t('appLock.offerOff') : t('appLock.offerOffWeb')}</p>
             {noteText ? (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive-text">
                 {noteText}
               </p>
             ) : null}
@@ -121,12 +122,12 @@ export function LockScreen({ native, mode, note, busy, signingOut = false, canCh
           </>
         )}
         {signOutNote ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive-text">
             {signOutNote}
           </p>
         ) : null}
         {/* Not disabled by a prompt or password check: one that hangs must not trap the person. */}
-        <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={onSignOut} disabled={signingOut}>
+        <Button variant="link" size="sm" className="h-auto min-h-6 p-0 text-muted-foreground" onClick={onSignOut} disabled={signingOut}>
           {signingOut ? t('appLock.signingOut') : t('appLock.signOut')}
         </Button>
       </div>

@@ -130,7 +130,7 @@ function SecretFields({
             <Label htmlFor={id}>{t(spec.label)}</Label>
             <Input
               id={id}
-              type="password"
+              type={spec.input}
               autoComplete={spec.autoComplete}
               spellCheck={false}
               value={values[spec.field] ?? ''}
@@ -150,7 +150,7 @@ function SecretFields({
   );
 }
 
-function AddDialog({ open, onOpenChange, memberId, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; memberId: string; onSaved: () => void }) {
+function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; memberId: string; onSaved: () => void; onReturnFocus: () => void }) {
   const vault = useVault();
   const { db } = useSession();
   const base = useId();
@@ -208,7 +208,13 @@ function AddDialog({ open, onOpenChange, memberId, onSaved }: { open: boolean; o
 
   return (
     <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          onReturnFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('accounts.addTitle')}</DialogTitle>
           <DialogDescription>{t('accounts.addBody')}</DialogDescription>
@@ -268,7 +274,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved }: { open: boolean; o
   );
 }
 
-function EditDialog({ login, onOpenChange, onSaved }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onSaved: () => void }) {
+function EditDialog({ login, onOpenChange, onSaved, onReturnFocus }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onSaved: () => void; onReturnFocus: () => void }) {
   const vault = useVault();
   const { db } = useSession();
   const base = useId();
@@ -315,7 +321,13 @@ function EditDialog({ login, onOpenChange, onSaved }: { login: ProviderLogin | n
 
   return (
     <Dialog open={login !== null} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          onReturnFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('accounts.editTitle', { provider: provider?.displayName ?? '' })}</DialogTitle>
           <DialogDescription>{t('accounts.editBody')}</DialogDescription>
@@ -348,7 +360,7 @@ function EditDialog({ login, onOpenChange, onSaved }: { login: ProviderLogin | n
   );
 }
 
-function DeleteDialog({ login, onOpenChange, onDeleted }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onDeleted: () => void }) {
+function DeleteDialog({ login, onOpenChange, onDeleted, onReturnFocus }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onDeleted: () => void; onReturnFocus: () => void }) {
   const { db } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -368,7 +380,12 @@ function DeleteDialog({ login, onOpenChange, onDeleted }: { login: ProviderLogin
   const name = login ? `${providerById(login.provider)?.displayName ?? login.provider}, ${login.label}` : '';
   return (
     <Dialog open={login !== null} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          onReturnFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('accounts.deleteTitle', { login: name })}</DialogTitle>
           <DialogDescription>{t('accounts.deleteBody')}</DialogDescription>
@@ -442,9 +459,21 @@ export function AccountsSettings() {
   const [adding, setAddingState] = useState(false);
   // A new key each time the add dialog opens starts it empty.
   const [addKey, setAddKey] = useState(0);
+  // A new key on close as well drops typed secrets as soon as the dialog shuts.
   const setAdding = (open: boolean) => {
-    if (open) setAddKey((k) => k + 1);
+    if (open) rememberOpener();
+    setAddKey((k) => k + 1);
     setAddingState(open);
+  };
+  // Focus goes back to what opened a dialog, or to Add login when that is gone (a deleted login).
+  const openerRef = useRef<HTMLElement | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const rememberOpener = () => {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  };
+  const returnFocus = () => {
+    const opener = openerRef.current;
+    (opener?.isConnected ? opener : addButtonRef.current)?.focus();
   };
   const [editing, setEditing] = useState<ProviderLogin | null>(null);
   const [deleting, setDeleting] = useState<ProviderLogin | null>(null);
@@ -453,7 +482,8 @@ export function AccountsSettings() {
   const load = useCallback(async () => {
     if (!db || !user) return;
     const gen = ++loadGen.current;
-    setList({ kind: 'loading' });
+    // A reload after a save keeps the list on screen, so focus can go back to it.
+    setList((prev) => (prev.kind === 'ready' ? prev : { kind: 'loading' }));
     const result = await listProviderLogins(db, user.id);
     if (gen !== loadGen.current) return;
     setList(result.ok ? { kind: 'ready', logins: result.value } : { kind: 'error' });
@@ -471,6 +501,7 @@ export function AccountsSettings() {
     setSeenStatus(vault.status);
     if (seenStatus === 'unlocked') {
       setAddingState(false);
+      setAddKey((k) => k + 1);
       setEditing(null);
     }
   }
@@ -498,18 +529,18 @@ export function AccountsSettings() {
             </Link>
           </p>
         </div>
-        <Button onClick={() => setAdding(true)} disabled={!memberId || list.kind !== 'ready'}>
+        <Button ref={addButtonRef} onClick={() => setAdding(true)} disabled={!memberId || list.kind !== 'ready'}>
           <PlusCircle aria-hidden="true" />
           {t('accounts.add')}
         </Button>
       </div>
-      {list.kind === 'loading' ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('common.loading')}
-        </p>
-      ) : list.kind === 'error' ? (
+      {/* Always mounted, so "Loading" is read out. */}
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">
+        {list.kind === 'loading' ? t('common.loading') : null}
+      </p>
+      {list.kind === 'loading' ? null : list.kind === 'error' ? (
         <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive-text">
             {t('accounts.loadFailed')}
           </p>
           <Button variant="outline" onClick={() => void load()}>
@@ -527,7 +558,13 @@ export function AccountsSettings() {
               </h2>
               <ul className="space-y-2">
                 {g.logins.map((l) => (
-                  <LoginCard key={l.id} login={l} onEdit={() => setEditing(l)} onDelete={() => setDeleting(l)} />
+                  <LoginCard key={l.id} login={l} onEdit={() => {
+                      rememberOpener();
+                      setEditing(l);
+                    }} onDelete={() => {
+                      rememberOpener();
+                      setDeleting(l);
+                    }} />
                 ))}
               </ul>
             </section>
@@ -539,16 +576,22 @@ export function AccountsSettings() {
               </h2>
               <ul className="space-y-2">
                 {unknown.map((l) => (
-                  <LoginCard key={l.id} login={l} onEdit={() => setEditing(l)} onDelete={() => setDeleting(l)} />
+                  <LoginCard key={l.id} login={l} onEdit={() => {
+                      rememberOpener();
+                      setEditing(l);
+                    }} onDelete={() => {
+                      rememberOpener();
+                      setDeleting(l);
+                    }} />
                 ))}
               </ul>
             </section>
           ) : null}
         </div>
       )}
-      {memberId ? <AddDialog key={addKey} open={adding} onOpenChange={setAdding} memberId={memberId} onSaved={() => void load()} /> : null}
-      <EditDialog key={`edit-${editing?.id ?? 'none'}`} login={editing} onOpenChange={(o) => (o ? undefined : setEditing(null))} onSaved={() => void load()} />
-      <DeleteDialog key={`delete-${deleting?.id ?? 'none'}`} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={() => void load()} />
+      {memberId ? <AddDialog key={addKey} open={adding} onOpenChange={setAdding} memberId={memberId} onSaved={() => void load()} onReturnFocus={returnFocus} /> : null}
+      <EditDialog key={`edit-${editing?.id ?? 'none'}`} login={editing} onOpenChange={(o) => (o ? undefined : setEditing(null))} onSaved={() => void load()} onReturnFocus={returnFocus} />
+      <DeleteDialog key={`delete-${deleting?.id ?? 'none'}`} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={() => void load()} onReturnFocus={returnFocus} />
     </div>
   );
 }

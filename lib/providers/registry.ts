@@ -38,7 +38,7 @@ export interface SecretFieldSpec {
   label: MessageKey;
   /** The kind of input: a password field is never shown back. */
   input: 'text' | 'password';
-  autoComplete: 'username' | 'current-password' | 'off';
+  autoComplete: 'off' | 'new-password';
 }
 
 /** 'ported': origins and limits are known and checked. 'planned': listed and savable, nothing loads yet. */
@@ -89,7 +89,7 @@ export const PROVIDER_CATEGORIES: readonly ProviderCategory[] = [
 ];
 
 const USERNAME: SecretFieldSpec = { field: 'username', label: 'providers.field.userId', input: 'text', autoComplete: 'off' };
-const PASSWORD: SecretFieldSpec = { field: 'password', label: 'providers.field.password', input: 'password', autoComplete: 'off' };
+const PASSWORD: SecretFieldSpec = { field: 'password', label: 'providers.field.password', input: 'password', autoComplete: 'new-password' };
 
 const field = (base: SecretFieldSpec, label: MessageKey): SecretFieldSpec => ({ ...base, label });
 

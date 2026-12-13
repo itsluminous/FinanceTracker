@@ -99,8 +99,9 @@ export async function createProviderLogin(db: Db, login: NewLogin): Promise<DbRe
     if (inserted.error) return fail(toErrorCode(inserted.error));
     const secrets = await db.from('provider_login_secrets').insert(login.secrets.map((s) => ({ ...s })));
     if (secrets.error) {
-      await db.from('provider_logins').delete().eq('id', login.id);
-      return fail(toErrorCode(secrets.error));
+      // The delete runs as the owner and cascades to any fields that did land.
+      const undone = await db.from('provider_logins').delete().eq('id', login.id);
+      return fail(undone.error ? 'unknown' : toErrorCode(secrets.error));
     }
     return ok(null);
   } catch (e) {

@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useVault, VaultActionFailed, type VaultActionError } from '@/components/vault/vault-provider';
+import { MIN_PASSPHRASE_CODE_POINTS } from '@/lib/vault';
 import { t, type MessageKey } from '@/lib/i18n';
 
 const ERROR_TEXT: Record<VaultActionError, MessageKey> = {
@@ -15,6 +16,8 @@ const ERROR_TEXT: Record<VaultActionError, MessageKey> = {
   passphrase_mismatch: 'vault.error.mismatch',
   login_password_required: 'vault.error.loginPasswordRequired',
   same_as_login: 'vault.error.sameAsLogin',
+  login_wrong: 'vault.error.loginWrong',
+  interrupted: 'vault.error.interrupted',
   conflict: 'vault.error.conflict',
   missing: 'vault.error.missing',
   save_failed: 'vault.error.saveFailed',
@@ -24,13 +27,13 @@ const ERROR_TEXT: Record<VaultActionError, MessageKey> = {
 
 /** The sentence for a failed vault action. Anything unexpected reads as a save failure. */
 export function vaultErrorText(e: unknown): string {
-  return t(ERROR_TEXT[e instanceof VaultActionFailed ? e.code : 'save_failed']);
+  return t(ERROR_TEXT[e instanceof VaultActionFailed ? e.code : 'save_failed'], { min: String(MIN_PASSPHRASE_CODE_POINTS) });
 }
 
 export function FormError({ id, text }: { id?: string; text: string | null }) {
   if (!text) return null;
   return (
-    <p id={id} role="alert" className="text-sm font-medium text-destructive">
+    <p id={id} role="alert" className="text-sm font-medium text-destructive-text">
       {text}
     </p>
   );
@@ -83,10 +86,12 @@ export function SecretInput({
 export function KeepUnlocked({ id, checked, onChange, disabled }: { id: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <div className="flex items-start gap-2">
-      <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} className="mt-0.5" />
+      <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} className="mt-0.5" aria-describedby={`${id}-hint`} />
       <div>
         <Label htmlFor={id}>{t('vault.keepUnlocked')}</Label>
-        <p className="text-xs text-muted-foreground">{t('vault.keepUnlockedHint')}</p>
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {t('vault.keepUnlockedHint')}
+        </p>
       </div>
     </div>
   );

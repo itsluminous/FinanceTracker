@@ -15,6 +15,8 @@ vi.mock('@/components/auth-handler', () => ({ useSession: () => session }));
 import { SettingsShell } from '@/components/settings/settings-shell';
 import { AccountsSettings } from '@/components/settings/accounts-settings';
 import { VaultSettings } from '@/components/settings/vault-settings';
+import { AppLockProvider } from '@/components/app-lock/app-lock-provider';
+import { APP_LOCK_STORAGE_KEY } from '@/lib/app-lock/settings';
 import { AUTO_LOCK_LONG_MS, AUTO_LOCK_SHORT_MS, VaultProvider, useVault } from '@/components/vault/vault-provider';
 import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
 import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
@@ -33,6 +35,9 @@ const ALL_POISON = Object.values(POISON).concat(PREVIEW_PASSWORD);
 
 let fake: FakeSupabase;
 let logs: string[];
+
+/** The real check against the fake's accounts, as SecureProviders passes it. */
+const verify = (password: string) => Promise.resolve(fake.checkPassword(session.user!.email, password));
 
 async function signIn(email = 'asha@example.com') {
   fake = new FakeSupabase(memoryStorage(), previewSeed);
@@ -93,7 +98,7 @@ describe('the leak check', () => {
 
 function Shell({ page }: { page: 'vault' | 'accounts' }) {
   return (
-    <VaultProvider db={session.db as Db} userId={session.user?.id ?? null}>
+    <VaultProvider db={session.db as Db} userId={session.user?.id ?? null} verifyPassword={verify}>
       <SettingsShell selected={page}>{page === 'vault' ? <VaultSettings /> : <AccountsSettings />}</SettingsShell>
     </VaultProvider>
   );
@@ -107,7 +112,7 @@ async function createVaultInUi() {
   await screen.findByRole('form', { name: 'Set up the vault' });
   type('New passphrase', POISON.passphrase);
   type('Type it again', POISON.passphrase);
-  type('Your sign-in password', 'not-the-passphrase');
+  type('Your sign-in password', PREVIEW_PASSWORD);
   fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
   await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
 }
@@ -129,6 +134,17 @@ describe('Settings > Vault', () => {
     await screen.findByText('Use at least 14 characters.');
   });
 
+  it('refuses setup when the typed sign-in password is not the real one', async () => {
+    render(<Shell page="vault" />);
+    await screen.findByRole('form', { name: 'Set up the vault' });
+    type('New passphrase', POISON.passphrase);
+    type('Type it again', POISON.passphrase);
+    type('Your sign-in password', 'POISON-not-my-password');
+    fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+    await screen.findByText('That sign-in password is not right. Type the password you sign in with.');
+    expect(fake.snapshot().vault_keys ?? []).toHaveLength(0);
+  });
+
   it('creates, locks, refuses a wrong passphrase, unlocks and changes it', async () => {
     await createVaultInUi();
     const rows = fake.snapshot().vault_keys ?? [];
@@ -145,7 +161,7 @@ describe('Settings > Vault', () => {
     type('Current passphrase', POISON.passphrase);
     type('New passphrase', POISON.next);
     type('Type it again', POISON.next);
-    type('Your sign-in password', 'not-the-passphrase');
+    type('Your sign-in password', PREVIEW_PASSWORD);
     fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
     await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
     const record = fromVaultKeysRow((fake.snapshot().vault_keys ?? [])[0] as never);
@@ -160,8 +176,17 @@ describe('vault auto-lock (wall clock)', () => {
     return (
       <div>
         <p data-testid="status">{v.status}</p>
-        <button onClick={() => void v.setup(POISON.passphrase, POISON.passphrase, 'other-password', false)}>setup short</button>
-        <button onClick={() => void v.unlock(POISON.passphrase, true)}>unlock long</button>
+        <button onClick={() => void v.setup(POISON.passphrase, POISON.passphrase, PREVIEW_PASSWORD, false).catch(() => undefined)}>setup short</button>
+        <p data-testid="keep">{String(v.keepUnlocked)}</p>
+        <button onClick={() => void v.unlock(POISON.passphrase, true).catch(() => undefined)}>unlock long</button>
+        <button
+          onClick={() => {
+            v.unlock(POISON.passphrase, false).catch((e: { code?: string }) => (document.title = e.code ?? 'error'));
+            v.lock();
+          }}
+        >
+          unlock then lock
+        </button>
       </div>
     );
   }
@@ -171,13 +196,13 @@ describe('vault auto-lock (wall clock)', () => {
     let hidden = false;
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
     render(
-      <VaultProvider db={session.db as Db} userId={session.user!.id} now={() => clock}>
+      <VaultProvider db={session.db as Db} userId={session.user!.id} now={() => clock} verifyPassword={verify}>
         <Probe />
       </VaultProvider>,
     );
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('absent'));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^absent$/));
     fireEvent.click(screen.getByRole('button', { name: 'setup short' }));
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unlocked'), { timeout: 10_000 });
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/), { timeout: 10_000 });
     const show = () => act(() => {
       hidden = false;
       document.dispatchEvent(new Event('visibilitychange'));
@@ -187,42 +212,116 @@ describe('vault auto-lock (wall clock)', () => {
     await act(() => {
       window.dispatchEvent(new Event('focus'));
     });
-    expect(screen.getByTestId('status')).toHaveTextContent('locked');
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'unlock long' }));
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unlocked'), { timeout: 10_000 });
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/), { timeout: 10_000 });
     await act(() => {
       hidden = true;
       document.dispatchEvent(new Event('visibilitychange'));
     });
     clock += AUTO_LOCK_LONG_MS - 1000;
     await show();
-    expect(screen.getByTestId('status')).toHaveTextContent('unlocked');
+    expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/);
     await act(() => {
       hidden = true;
       document.dispatchEvent(new Event('visibilitychange'));
     });
     clock += 1000;
     await show();
-    expect(screen.getByTestId('status')).toHaveTextContent('locked');
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
   }, 60_000);
+
+  it('locks on the first keypress after the idle limit passed with no timer firing', async () => {
+    let clock = 5_000_000;
+    render(
+      <VaultProvider db={session.db as Db} userId={session.user!.id} now={() => clock} verifyPassword={verify}>
+        <Probe />
+      </VaultProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^absent$/));
+    fireEvent.click(screen.getByRole('button', { name: 'setup short' }));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/), { timeout: 10_000 });
+    clock += AUTO_LOCK_SHORT_MS;
+    await act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    });
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
+  }, 30_000);
+
+  it('a lock during an unlock wins: the vault stays locked', async () => {
+    render(
+      <VaultProvider db={session.db as Db} userId={session.user!.id} verifyPassword={verify}>
+        <Probe />
+      </VaultProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^absent$/));
+    fireEvent.click(screen.getByRole('button', { name: 'setup short' }));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/), { timeout: 10_000 });
+    fireEvent.click(screen.getByRole('button', { name: 'unlock then lock' }));
+    await waitFor(() => expect(document.title).toBe('interrupted'), { timeout: 10_000 });
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
+    document.title = '';
+  }, 30_000);
+
+  it('locks when the app lock closes over the app, and the app lock opening does not unlock it', async () => {
+    const storage = new Map<string, string>([[APP_LOCK_STORAGE_KEY, JSON.stringify({ enabled: true, timeoutMs: 60_000, desktop: true })]]);
+    const store = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v) } as unknown as Storage;
+    let clock = 9_000_000;
+    let hidden = false;
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+    const auth = { isAvailable: async () => ({ available: true as const }), authenticate: vi.fn(async () => ({ ok: true as const })), setSecureWindow: async () => true };
+    render(
+      <AppLockProvider userId={session.user!.id} onSignOut={async () => {}} authenticator={auth} storage={store} native={false} now={() => clock}>
+        <VaultProvider db={session.db as Db} userId={session.user!.id} now={() => clock} verifyPassword={verify}>
+          <Probe />
+        </VaultProvider>
+      </AppLockProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^absent$/));
+    fireEvent.click(screen.getByRole('button', { name: 'setup short' }));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/), { timeout: 10_000 });
+    fireEvent.click(screen.getByRole('button', { name: 'unlock long' }));
+    await waitFor(() => expect(screen.getByTestId('keep')).toHaveTextContent(/^true$/), { timeout: 10_000 });
+    // Keep unlocked survives a hide, but the app lock timing out on return locks the vault too.
+    auth.authenticate.mockImplementation(async () => ({ ok: false, reason: 'CANCELLED' }) as never);
+    await act(() => {
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    clock += 60_000;
+    await act(() => {
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByTestId('app-lock-screen')).not.toBeNull();
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
+    auth.authenticate.mockImplementation(async () => ({ ok: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await waitFor(() => expect(screen.queryByTestId('app-lock-screen')).toBeNull());
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
+  }, 30_000);
 
   it('locks at once when hidden without Keep unlocked', async () => {
     let hidden = false;
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
     render(
-      <VaultProvider db={session.db as Db} userId={session.user!.id}>
+      <VaultProvider db={session.db as Db} userId={session.user!.id} verifyPassword={verify}>
         <Probe />
       </VaultProvider>,
     );
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('absent'));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^absent$/));
     fireEvent.click(screen.getByRole('button', { name: 'setup short' }));
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unlocked'), { timeout: 10_000 });
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/), { timeout: 10_000 });
     await act(() => {
       hidden = true;
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(screen.getByTestId('status')).toHaveTextContent('locked');
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
   }, 30_000);
 });
 

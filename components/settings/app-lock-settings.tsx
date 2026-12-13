@@ -38,7 +38,7 @@ function Switch({ id, checked, disabled, onToggle, describedBy }: { id: string; 
       onClick={onToggle}
       className={cn(
         'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-transparent transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50',
-        checked ? 'bg-brand' : 'bg-muted-foreground/40',
+        checked ? 'bg-brand' : 'border-muted-foreground bg-muted',
       )}
     >
       <span className={cn('inline-block h-6 w-6 rounded-full bg-background shadow transition-transform', checked ? 'translate-x-5' : 'translate-x-0')} />
@@ -92,11 +92,15 @@ export function AppLockSettings() {
         </div>
         <Switch id={`${base}-switch`} checked={on} disabled={busy || (!on && unavailable)} onToggle={() => void toggle()} describedBy={`${base}-help`} />
       </div>
-      {message ? (
-        <p role={message.error ? 'alert' : 'status'} className={cn('text-sm font-medium', message.error ? 'text-destructive' : 'text-brand')}>
+      {message?.error ? (
+        <p role="alert" className="text-sm font-medium text-destructive-text">
           {message.text}
         </p>
       ) : null}
+      {/* Always mounted, so a new success message is read out. */}
+      <p role="status" className="text-sm font-medium text-brand empty:hidden">
+        {message && !message.error ? message.text : null}
+      </p>
       <fieldset className="space-y-2" disabled={!on || busy}>
         <legend className="text-base font-semibold">{t('appLock.timeoutTitle')}</legend>
         <p className="text-sm text-muted-foreground">{t('appLock.timeoutBody')}</p>

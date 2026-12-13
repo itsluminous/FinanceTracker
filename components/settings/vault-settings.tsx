@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { KeyRound, Lock, LockOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -126,15 +126,11 @@ function ChangeForm() {
         disabled={busy}
         describedBy={message ? messageId : undefined}
       />
-      {message ? (
-        message.error ? (
-          <FormError id={messageId} text={message.text} />
-        ) : (
-          <p id={messageId} role="status" className="text-sm font-medium text-brand">
-            {message.text}
-          </p>
-        )
-      ) : null}
+      {message?.error ? <FormError id={messageId} text={message.text} /> : null}
+      {/* Always mounted, so "Passphrase changed" is read out. */}
+      <p id={message && !message.error ? messageId : undefined} role="status" className="text-sm font-medium text-brand empty:hidden">
+        {message && !message.error ? message.text : null}
+      </p>
       <Button type="submit" variant="outline" disabled={busy || !current || !next || !confirm || !loginPassword}>
         {busy ? t('vault.changing') : t('vault.change')}
       </Button>
@@ -142,7 +138,7 @@ function ChangeForm() {
   );
 }
 
-function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function ResetDialog({ open, onOpenChange, onReturnFocus }: { open: boolean; onOpenChange: (open: boolean) => void; onReturnFocus: () => void }) {
   const vault = useVault();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,7 +156,12 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
   };
   return (
     <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          onReturnFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('vault.resetTitle')}</DialogTitle>
           <DialogDescription>{t('vault.resetBody')}</DialogDescription>
@@ -186,6 +187,18 @@ export function VaultSettings() {
   const status = vault.status;
   // The dialog shows only while the vault is locked, so it never acts on a vault that changed state.
   const resetOpen = resetWanted && status === 'locked';
+  // Unlock, create, lock now and start over each remove the control that had focus. Focus
+  // then goes to the status line, so a keyboard or screen reader user keeps their place.
+  const statusRef = useRef<HTMLDivElement>(null);
+  const forgotRef = useRef<HTMLButtonElement>(null);
+  const returnFromReset = () => (forgotRef.current?.isConnected ? forgotRef.current : statusRef.current)?.focus();
+  const shownStatus = useRef(status);
+  useEffect(() => {
+    if (shownStatus.current === status) return;
+    shownStatus.current = status;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost) statusRef.current?.focus();
+  }, [status]);
 
   return (
     <div className="space-y-5">
@@ -193,7 +206,7 @@ export function VaultSettings() {
         <h1 className="text-[22px] font-bold">{t('settings.vault')}</h1>
         <p className="text-muted-foreground">{t('vault.intro')}</p>
       </div>
-      <div role="status" className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium">
+      <div ref={statusRef} tabIndex={-1} role="status" className="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring border border-border bg-muted/40 px-3 py-2 text-sm font-medium">
         {status === 'unlocked' ? <LockOpen className="h-4 w-4 text-brand" aria-hidden="true" /> : status === 'locked' ? <Lock className="h-4 w-4" aria-hidden="true" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />}
         <span>{t(`vault.status.${status}`)}</span>
       </div>
@@ -215,10 +228,10 @@ export function VaultSettings() {
             {t('vault.unlockTitle')}
           </h2>
           <UnlockForm />
-          <Button variant="link" className="h-auto px-0 text-muted-foreground" onClick={() => setResetOpen(true)}>
+          <Button ref={forgotRef} variant="link" className="h-auto px-0 text-muted-foreground" onClick={() => setResetOpen(true)}>
             {t('vault.forgot')}
           </Button>
-          <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
+          <ResetDialog open={resetOpen} onOpenChange={setResetOpen} onReturnFocus={returnFromReset} />
         </section>
       ) : (
         <>

@@ -36,6 +36,8 @@ export type VaultActionError =
   | 'passphrase_mismatch'
   | 'login_password_required'
   | 'same_as_login'
+  | 'login_wrong'
+  | 'interrupted'
   | 'conflict'
   | 'missing'
   | 'save_failed'
@@ -105,6 +107,11 @@ export interface VaultProviderProps {
   /** The signed-in user, null when signed out. A change locks the vault. */
   userId: string | null;
   now?: () => number;
+  /**
+   * Checks the typed sign-in password against the account, so "not your sign-in password" is
+   * checked against the real one. Missing, false or throwing refuses setup and change.
+   */
+  verifyPassword?: (password: string) => Promise<boolean>;
   children: ReactNode;
 }
 
@@ -116,7 +123,7 @@ export interface VaultProviderProps {
  * user, or the app lock closing over the app locks it too. Ported from
  * BankrollTracker (src/components/vault/vault-provider.tsx at 1d44ecd).
  */
-export function VaultProvider({ db, userId, now, children }: VaultProviderProps) {
+export function VaultProvider({ db, userId, now, verifyPassword, children }: VaultProviderProps) {
   const [status, setStatusState] = useState<VaultStatus>(userId && db ? 'loading' : 'signed_out');
   const [keepUnlocked, setKeepUnlocked] = useState(false);
   const [loginsEpoch, setLoginsEpoch] = useState(0);
@@ -124,11 +131,17 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
   const recordRef = useRef<VaultKeyRecord | null>(null);
   const vaultRef = useRef<UnlockedVault | null>(null);
   const genRef = useRef(0);
+  /** Bumped by every lock and reset, so an unlock still deriving its key cannot land after one. */
+  const lockEpochRef = useRef(0);
   const clock = useRef(now ?? Date.now);
+  const verifyRef = useRef(verifyPassword);
+  const appLockStatus = useAppLockStatus();
+  const appLockRef = useRef(appLockStatus);
   useEffect(() => {
     clock.current = now ?? Date.now;
+    verifyRef.current = verifyPassword;
+    appLockRef.current = appLockStatus;
   });
-  const appLockStatus = useAppLockStatus();
 
   const setStatus = useCallback((s: VaultStatus) => {
     statusRef.current = s;
@@ -179,6 +192,7 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
   }, [load, dropVault]);
 
   const lock = useCallback(() => {
+    lockEpochRef.current++;
     dropVault();
     if (statusRef.current === 'unlocked') setStatus(recordRef.current ? 'locked' : 'absent');
   }, [dropVault, setStatus]);
@@ -199,6 +213,11 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
     };
     let timer = setTimeout(lock, ms);
     const bump = () => {
+      // A sleeping laptop can wake to a keypress with no focus or visibility event first.
+      if (clock.current() - lastActivity >= ms) {
+        lock();
+        return;
+      }
       lastActivity = clock.current();
       clearTimeout(timer);
       timer = setTimeout(lock, ms);
@@ -229,10 +248,14 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
   }, [db, userId]);
 
   const accept = useCallback(
-    (gen: number, vault: UnlockedVault, keep: boolean) => {
-      if (gen !== genRef.current) {
+    (gen: number, epoch: number, vault: UnlockedVault, keep: boolean) => {
+      const stale = gen !== genRef.current || epoch !== lockEpochRef.current;
+      // Never open under a closed app lock, or in the background without Keep unlocked.
+      const blocked = appLockRef.current === 'locked' || (!keep && typeof document !== 'undefined' && document.visibilityState === 'hidden');
+      if (stale || blocked) {
         vault.lock();
-        throw new VaultActionFailed('conflict');
+        if (recordRef.current && statusRef.current === 'absent') setStatus('locked');
+        throw new VaultActionFailed(gen !== genRef.current ? 'conflict' : 'interrupted');
       }
       dropVault();
       vaultRef.current = vault;
@@ -246,6 +269,7 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
     async (passphrase: string, keep: boolean) => {
       const { userId: uid } = requireUser();
       const gen = genRef.current;
+      const epoch = lockEpochRef.current;
       const record = recordRef.current;
       if (!record) throw new VaultActionFailed('missing');
       let vault: UnlockedVault;
@@ -254,10 +278,21 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
       } catch (e) {
         throw fromVaultError(e);
       }
-      accept(gen, vault, keep);
+      accept(gen, epoch, vault, keep);
     },
     [requireUser, accept],
   );
+
+  const checkLoginPassword = useCallback(async (loginPassword: string) => {
+    const verify = verifyRef.current;
+    let ok = false;
+    try {
+      ok = verify ? await verify(loginPassword) : false;
+    } catch {
+      ok = false;
+    }
+    if (!ok) throw new VaultActionFailed('login_wrong');
+  }, []);
 
   const setup = useCallback(
     async (passphrase: string, confirm: string, loginPassword: string, keep: boolean) => {
@@ -266,6 +301,8 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
       if (problem) throw new VaultActionFailed(problem);
       if (recordRef.current) throw new VaultActionFailed('conflict');
       const gen = genRef.current;
+      const epoch = lockEpochRef.current;
+      await checkLoginPassword(loginPassword);
       let created: Awaited<ReturnType<typeof createVault>>;
       try {
         created = await createVault(uid, passphrase);
@@ -284,9 +321,9 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
         throw new VaultActionFailed(saved.error === 'duplicate' ? 'conflict' : 'save_failed');
       }
       recordRef.current = created.record;
-      accept(gen, created.vault, keep);
+      accept(gen, epoch, created.vault, keep);
     },
-    [requireUser, accept, load],
+    [requireUser, accept, load, checkLoginPassword],
   );
 
   const changePassphrase = useCallback(
@@ -296,6 +333,7 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
       if (problem) throw new VaultActionFailed(problem);
       const record = recordRef.current;
       if (!record) throw new VaultActionFailed('missing');
+      await checkLoginPassword(loginPassword);
       let nextRecord: VaultKeyRecord;
       try {
         nextRecord = await rewrapPassphrase(uid, record, current, next);
@@ -313,7 +351,7 @@ export function VaultProvider({ db, userId, now, children }: VaultProviderProps)
       // The data key is the same, so an unlocked vault stays unlocked.
       recordRef.current = nextRecord;
     },
-    [requireUser, load],
+    [requireUser, load, checkLoginPassword],
   );
 
   const reset = useCallback(async () => {

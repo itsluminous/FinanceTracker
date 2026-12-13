@@ -113,7 +113,7 @@ describe('AppLockProvider', () => {
     await waitFor(() => expect(auth.authenticate).toHaveBeenCalledTimes(1));
     await act(async () => {});
     expect(lockScreen()).not.toBeNull();
-    expect(screen.getByTestId('status')).toHaveTextContent('locked');
+    expect(screen.getByTestId('status')).toHaveTextContent(/^locked$/);
     const unlock = screen.queryByRole('button', { name: 'Unlock' });
     if (unlock) {
       fireEvent.click(unlock);
@@ -136,7 +136,7 @@ describe('AppLockProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open the app' }));
     // The password opens the app and offers to turn the lock off.
     await screen.findByRole('button', { name: 'Turn off app lock' });
-    expect(screen.getByTestId('status')).toHaveTextContent('unlocked');
+    expect(screen.getByTestId('status')).toHaveTextContent(/^unlocked$/);
   });
 
   it('locks after the timeout on the wall clock, measured from the hide', async () => {
@@ -171,7 +171,7 @@ describe('AppLockProvider', () => {
     renderLock({ auth, storage: memStorage({ [APP_LOCK_STORAGE_KEY]: JSON.stringify({ enabled: true, timeoutMs: 0, desktop: true }) }), now: () => clock });
     await waitFor(() => expect(lockScreen()).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'show' }));
-    await waitFor(() => expect(screen.getByTestId('amount')).toHaveTextContent('shown'));
+    await waitFor(() => expect(screen.getByTestId('amount')).toHaveTextContent(/^shown$/));
     auth.authenticate.mockImplementation(async () => ({ ok: false, reason: 'CANCELLED' }));
     await act(async () => {
       hidden = true;
@@ -181,7 +181,7 @@ describe('AppLockProvider', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(lockScreen()).not.toBeNull();
-    expect(screen.getByTestId('amount')).toHaveTextContent('hidden');
+    expect(screen.getByTestId('amount')).toHaveTextContent(/^hidden$/);
   });
 
   it('in the Android app, sets FLAG_SECURE before saving the lock on, and clears it when off', async () => {
@@ -211,5 +211,48 @@ describe('AppLockProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'toggle' }));
     await waitFor(() => expect(document.title).toBe('SAVE_FAILED'));
     expect(storage.getItem(APP_LOCK_STORAGE_KEY)).toBeNull();
+  });
+  it('counts a hide during a Settings prompt, so the timeout still applies on return', async () => {
+    let clock = 1_000_000;
+    let hidden = false;
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
+    const auth = fakeAuth(async () => ({ ok: true }));
+    renderLock({ auth, storage: memStorage({ [APP_LOCK_STORAGE_KEY]: ON }), now: () => clock });
+    await waitFor(() => expect(lockScreen()).toBeNull());
+    let settle: (r: AuthResult) => void = () => undefined;
+    auth.authenticate.mockImplementation(() => new Promise<AuthResult>((r) => (settle = r)));
+    // Turning the lock off opens a prompt while unlocked. The app goes to the background meanwhile.
+    fireEvent.click(screen.getByRole('button', { name: 'toggle' }));
+    await waitFor(() => expect(auth.authenticate).toHaveBeenCalledTimes(2));
+    await act(() => {
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await act(async () => settle({ ok: false, reason: 'CANCELLED' }));
+    expect(screen.queryByTestId('app-lock-cover')).not.toBeNull();
+    clock += 300_000;
+    auth.authenticate.mockImplementation(async () => ({ ok: false, reason: 'CANCELLED' }));
+    await act(() => {
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(lockScreen()).not.toBeNull();
+  });
+
+  it('starts locked when the browser blocks storage', async () => {
+    const auth = fakeAuth(async () => ({ ok: false, reason: 'CANCELLED' }));
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    render(
+      <BalanceVisibilityProvider check={async () => ({ ok: true })}>
+        <AppLockProvider userId={USER} onSignOut={async () => {}} authenticator={auth} native={false}>
+          <Probe />
+        </AppLockProvider>
+      </BalanceVisibilityProvider>,
+    );
+    expect(lockScreen()).not.toBeNull();
+    await act(async () => {});
+    expect(lockScreen()).not.toBeNull();
   });
 });
