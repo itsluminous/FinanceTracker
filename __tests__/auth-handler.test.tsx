@@ -13,6 +13,8 @@ vi.mock('next/navigation', () => ({
 const getUser = vi.fn();
 const probeBackend = vi.fn();
 let configured = true;
+let native = false;
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => native } }));
 vi.mock('@/lib/db/browser-client', () => ({
   BACKEND_KIND: 'supabase',
   createBrowserDb: () =>
@@ -42,6 +44,7 @@ describe('AuthHandler', () => {
     vi.clearAllMocks();
     pathname = '/';
     configured = true;
+    native = false;
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -58,12 +61,15 @@ describe('AuthHandler', () => {
 
   it('goes to the page a full load in the app asked for, without checking the server', async () => {
     // The offline sign out inside the Android app loads / and keeps /auth/login (lib/native/full-load.ts).
+    native = true;
     window.sessionStorage.setItem('pf-full-load-target', '/auth/login');
     getUser.mockRejectedValue(new TypeError('Failed to fetch'));
     probeBackend.mockResolvedValue(false);
     await renderHandler();
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
-    expect(screen.queryByText('We cannot reach the database')).not.toBeInTheDocument();
+    expect(getUser).not.toHaveBeenCalled();
+    expect(probeBackend).not.toHaveBeenCalled();
+    expect(screen.queryByText('protected content')).not.toBeInTheDocument();
     expect(window.sessionStorage.getItem('pf-full-load-target')).toBeNull();
   });
 

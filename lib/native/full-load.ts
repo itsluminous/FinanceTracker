@@ -46,6 +46,7 @@ export function replaceWithFullLoad(path: string, target: Location = window.loca
  * routes is ever returned, so a stored value cannot send the person anywhere else.
  */
 export function takeFullLoadTarget(storage?: Storage): string | null {
+  if (!inNativeApp()) return null;
   try {
     const s = storage ?? window.sessionStorage;
     const value = s.getItem(TARGET_KEY);

@@ -50,7 +50,8 @@ export function AuthHandler({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // A full load inside the Android app always lands on / (lib/native/full-load.ts). Go on to the
-    // page it asked for first, so an offline sign out reaches Sign in instead of the database note.
+    // page it asked for first. An offline sign out then reaches Sign in at once, without a server
+    // check that would flash the database note first.
     const asked = takeFullLoadTarget();
     if (asked && asked !== pathname) {
       router.replace(asked);

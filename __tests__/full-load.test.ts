@@ -62,7 +62,26 @@ describe('the asked page survives the load to / inside the app', () => {
     expect(takeFullLoadTarget(storage)).toBeNull();
   });
 
-  it('is not kept on the website', () => {
+  it('still loads / when storage throws, and keeps nothing for /', () => {
+    state.native = true;
+    const broken = {
+      getItem: () => { throw new Error('blocked'); },
+      setItem: () => { throw new Error('blocked'); },
+      removeItem: () => { throw new Error('blocked'); },
+    } as unknown as Storage;
+    const loc = fakeLocation();
+    replaceWithFullLoad('/auth/login', loc, broken);
+    expect(loc.replace).toHaveBeenCalledWith('/');
+    expect(takeFullLoadTarget(broken)).toBeNull();
+    const store = new Map<string, string>();
+    const storage = { setItem: (k: string, v: string) => void store.set(k, v) } as unknown as Storage;
+    replaceWithFullLoad('/', fakeLocation(), storage);
+    expect(store.size).toBe(0);
+  });
+
+  it('is not kept or read on the website', () => {
+    const planted = { getItem: () => '/auth/login', removeItem: () => {} } as unknown as Storage;
+    expect(takeFullLoadTarget(planted)).toBeNull();
     const store = new Map<string, string>();
     const storage = { setItem: (k: string, v: string) => void store.set(k, v) } as unknown as Storage;
     replaceWithFullLoad('/auth/login', fakeLocation(), storage);
