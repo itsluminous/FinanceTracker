@@ -96,7 +96,7 @@ select f.id, f.name, f.created_at,
 from public.families f order by f.created_at;
 ```
 
-If kupraki agrees that nothing in them is needed, remove every family. Everything under them goes too: members, values, holdings, provider logins with their encrypted secrets, and refresh steps tied to those logins.
+If kupraki agrees that nothing in them is needed, remove every family. Everything under them goes too: members, values, holdings, provider logins with their encrypted secrets, and refresh steps tied to those logins or holdings.
 
 ```sql
 begin;

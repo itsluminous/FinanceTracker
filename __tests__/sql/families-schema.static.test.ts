@@ -248,7 +248,11 @@ describe('families schema: only the invitee can make a membership active', () =>
     expect(insertGuard).toContain('or new.accepted_user_id is not null then raise exception');
     const link = body('link_family_member');
     expect(link).toContain("if new.status = 'active' then new.accepted_user_id := new.user_id; end if;");
-    // Every other mention, by exact text: the two guard reads and nothing else.
+    // The check runs before the admin branch, so an admin cannot clear it either.
+    const check = updateGuard.indexOf('if new.accepted_user_id is distinct from old.accepted_user_id then raise exception');
+    expect(check).toBeGreaterThan(updateGuard.indexOf('if v_uid is null then return new; end if;'));
+    expect(check).toBeLessThan(updateGuard.indexOf('if public.is_family_admin(old.family_id) then'));
+    // Every other mention, by exact text: the three guard reads and nothing else.
     const allowed: Record<string, string[]> = {
       guard_family_member_insert: ['or new.accepted_user_id is not null then'],
       guard_family_member_update: [
