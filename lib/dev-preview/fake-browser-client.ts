@@ -29,7 +29,7 @@ const sessionStore: FakeStorage = {
 let fake: FakeSupabase | null = null;
 
 export function previewFake(): FakeSupabase {
-  fake ??= new FakeSupabase(sessionStore, previewSeed);
+  fake ??= new FakeSupabase(sessionStore, () => previewSeed({ history: true }));
   return fake;
 }
 

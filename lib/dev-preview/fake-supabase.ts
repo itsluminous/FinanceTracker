@@ -61,6 +61,10 @@ export interface FakeState {
   category_values: ValueRow[];
   /** When true, every call fails as if the network were down. */
   offline: boolean;
+  /** Preview only: every answer waits this long, to show loading states. */
+  latencyMs?: number;
+  /** Preview only: these RPCs fail with a server error, to show error states. */
+  failRpc?: string[];
   seq: number;
 }
 
@@ -176,7 +180,8 @@ class FakeQuery implements PromiseLike<Result> {
     onFulfilled?: ((value: Result) => A | PromiseLike<A>) | null,
     onRejected?: ((reason: unknown) => B | PromiseLike<B>) | null,
   ): PromiseLike<A | B> {
-    return Promise.resolve()
+    return this.fake
+      .wait()
       .then(() => this.fake.runQuery(this.table, this.op, this.payload, this.filters, {
         order: this.orderBy,
         limit: this.max,
@@ -212,6 +217,18 @@ export class FakeSupabase {
   }
   snapshot(): FakeState {
     return this.read();
+  }
+  /** The preview's slow answers: resolves after latencyMs, at once when it is not set. */
+  wait(): Promise<void> {
+    const ms = this.read().latencyMs ?? 0;
+    return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+  }
+  /** Change the preview knobs without touching the data or the session. */
+  configure(knobs: Pick<FakeState, 'latencyMs' | 'failRpc'>) {
+    const state = this.read();
+    state.latencyMs = knobs.latencyMs;
+    state.failRpc = knobs.failRpc;
+    this.write(state);
   }
   reset(state: FakeState) {
     this.write(structuredClone(state));
@@ -544,6 +561,8 @@ export class FakeSupabase {
 
   // ---------------------------------------------------------------- RPCs
   async rpc(name: string, args: Record<string, unknown>): Promise<Result> {
+    await this.wait();
+    if (this.read().failRpc?.includes(name)) return { data: null, error: pgError('XX000', 'preview failure') };
     try {
       const data = this.transact((state) => {
         const uid = state.sessionUserId;

@@ -22,6 +22,10 @@
   --input: 0 0% 55%;
   --ring: 0 0% 9%;
   --radius: 0.5rem;
+  /* The one accent colour (Look 2). Text on it and it on the page pass 4.5:1. */
+  --brand: 173 80% 26%;
+  --brand-foreground: 0 0% 100%;
+  --brand-soft: 173 55% 94%;
   --chart-1: 12 76% 61%;
   --chart-2: 173 58% 39%;
   --chart-3: 197 37% 24%;
@@ -50,6 +54,9 @@
   --border: 0 0% 15%;
   --input: 0 0% 45%;
   --ring: 0 0% 83%;
+  --brand: 168 55% 50%;
+  --brand-foreground: 0 0% 6%;
+  --brand-soft: 170 40% 13%;
   --chart-1: 220 70% 50%;
   --chart-2: 160 60% 45%;
   --chart-3: 30 80% 55%;
@@ -78,6 +85,9 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
+  --color-brand-soft: hsl(var(--brand-soft));
   --color-chart-1: hsl(var(--chart-1));
   --color-chart-2: hsl(var(--chart-2));
   --color-chart-3: hsl(var(--chart-3));

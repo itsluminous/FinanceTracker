@@ -96,12 +96,17 @@ describe('no person picker', () => {
 });
 
 describe('no amounts kept in localStorage', () => {
-  it('writes nothing to localStorage in app code', () => {
-    const hits = sourceFiles
+  it('writes to storage only in the member ticks store and the balance timer', () => {
+    // Every setItem in app code. The ticks store writes member ids to
+    // localStorage, and the balance timer writes an expiry to sessionStorage.
+    const setters = sourceFiles
       .filter(({ file }) => !file.startsWith('lib/dev-preview/'))
-      .filter(({ text }) => /localStorage\.setItem/.test(text))
-      .map((f) => f.file);
-    expect(hits).toEqual([]);
+      .filter(({ text }) => /\.setItem\(/.test(text))
+      .map((f) => f.file)
+      .sort();
+    expect(setters).toEqual(['components/balance-visibility.tsx', 'lib/member-ticks.ts']);
+    const timer = readFileSync(path.join(ROOT, 'components/balance-visibility.tsx'), 'utf8');
+    expect(timer).not.toMatch(/localStorage\.setItem/);
   });
 });
 

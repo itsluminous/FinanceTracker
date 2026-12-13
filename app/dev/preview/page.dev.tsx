@@ -7,8 +7,8 @@
  * in-memory fake Supabase with made-up families. This page resets that data,
  * can make the fake "go offline", and lists the accounts to sign in with.
  */
-import { useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -21,7 +21,49 @@ import type { Db } from '@/lib/db/types';
 const noSubscribe = () => () => {};
 
 export default function DevPreviewPage() {
+  return (
+    <Suspense fallback={null}>
+      <DevPreview />
+    </Suspense>
+  );
+}
+
+/**
+ * Shortcuts for scripted checks: /dev/preview?reset=1&as=asha&next=/settings
+ * resets the made-up data, signs in as asha and opens /settings. slow=1 and
+ * fail=1 turn on the two switches below.
+ */
+function useShortcuts(signInAs: (email: string, next?: string) => Promise<void>) {
+  const params = useSearchParams();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || BACKEND_KIND !== 'preview') return;
+    const as = params.get('as');
+    if (!as && !params.get('reset')) return;
+    done.current = true;
+    if (params.get('reset')) previewFake().reset(previewSeed({ history: true }));
+    previewFake().configure({
+      latencyMs: params.get('slow') ? 1500 : 0,
+      failRpc: params.get('fail') ? ['family_daily_totals'] : [],
+    });
+    if (as) void signInAs(`${as}@example.com`, params.get('next') ?? undefined);
+  }, [params, signInAs]);
+}
+
+function DevPreview() {
   const router = useRouter();
+  // Bumped after a knob changes, so the snapshot below is read again.
+  const [, setKnobVersion] = useState(0);
+  const knobText = useSyncExternalStore(
+    noSubscribe,
+    () => {
+      if (BACKEND_KIND !== 'preview') return '0,0';
+      const state = previewFake().snapshot();
+      return `${(state.latencyMs ?? 0) > 0 ? 1 : 0},${(state.failRpc ?? []).includes('family_daily_totals') ? 1 : 0}`;
+    },
+    () => '0,0',
+  );
+  const knobs = { slow: knobText[0] === '1', failTotals: knobText[2] === '1' };
   // The fake keeps its state in sessionStorage, which the server render cannot
   // see, so the server and the first browser render both say online.
   const offline = useSyncExternalStore(
@@ -29,6 +71,24 @@ export default function DevPreviewPage() {
     () => BACKEND_KIND === 'preview' && previewFake().snapshot().offline,
     () => false,
   );
+
+  const start = (goOffline: boolean) => {
+    const seed = previewSeed({ history: true });
+    seed.offline = goOffline;
+    previewFake().reset(seed);
+    router.push('/auth/login');
+  };
+
+  // Browser automation may not type into a password field, so this signs in
+  // with the made-up password through the same Supabase call and landing
+  // rule the sign-in form uses.
+  const signInAs = async (email: string, next?: string) => {
+    const fake = previewFake();
+    const { error } = await fake.auth.signInWithPassword({ email, password: PREVIEW_PASSWORD });
+    if (error) return;
+    router.push(next && next.startsWith('/') && !next.startsWith('//') ? next : await resolveLanding(fake as unknown as Db));
+  };
+  useShortcuts(signInAs);
 
   if (BACKEND_KIND !== 'preview') {
     return (
@@ -38,21 +98,10 @@ export default function DevPreviewPage() {
     );
   }
 
-  const start = (goOffline: boolean) => {
-    const seed = previewSeed();
-    seed.offline = goOffline;
-    previewFake().reset(seed);
-    router.push('/auth/login');
-  };
 
-  // Browser automation may not type into a password field, so this signs in
-  // with the made-up password through the same Supabase call and landing
-  // rule the sign-in form uses.
-  const signInAs = async (email: string) => {
-    const fake = previewFake();
-    const { error } = await fake.auth.signInWithPassword({ email, password: PREVIEW_PASSWORD });
-    if (error) return;
-    router.push(await resolveLanding(fake as unknown as Db));
+  const setKnobs = (next: { slow: boolean; failTotals: boolean }) => {
+    previewFake().configure({ latencyMs: next.slow ? 1500 : 0, failRpc: next.failTotals ? ['family_daily_totals'] : [] });
+    setKnobVersion((v) => v + 1);
   };
 
   const signUpAs = async (email: string) => {
@@ -94,6 +143,26 @@ export default function DevPreviewPage() {
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">Now: {offline ? 'offline' : 'online'}</p>
+          <div className="space-y-2 text-sm">
+            <h2 className="font-semibold">Screens to try</h2>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Home with three members and three years of values: sign in as asha. Tick and untick members, change the range, zoom.</li>
+              <li>Member detail: tap a member on Home. Asha edits her own, Ravi and Meera are read only.</li>
+              <li>Add or edit my values: Add or edit my values on Home.</li>
+              <li>Settings and Family as an admin: asha. As a member: ravi.</li>
+              <li>Invitations, accept and decline: kabir. Sign up with an invite: neha.</li>
+              <li>Empty home: leela. No family: dev.</li>
+              <li>Loading and error: turn on the switches below, then open Home.</li>
+            </ul>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" aria-pressed={knobs.slow} onClick={() => setKnobs({ ...knobs, slow: !knobs.slow })}>
+              Slow answers: {knobs.slow ? 'on' : 'off'}
+            </Button>
+            <Button variant="outline" aria-pressed={knobs.failTotals} onClick={() => setKnobs({ ...knobs, failTotals: !knobs.failTotals })}>
+              Totals fail: {knobs.failTotals ? 'on' : 'off'}
+            </Button>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => start(false)}>Reset and start</Button>
             <Button variant="outline" onClick={() => start(true)}>
