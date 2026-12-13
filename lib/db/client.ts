@@ -1,4 +1,4 @@
-import { createBrowserDb, probeBackend } from '@/lib/db/browser-client';
+import { createBrowserDb, probeBackend, verifyAccountPassword } from '@/lib/db/browser-client';
 import type { Db } from '@/lib/db/types';
 
 let instance: Db | null | undefined;
@@ -11,7 +11,7 @@ export function getDb(): Db | null {
   return instance;
 }
 
-export { probeBackend };
+export { probeBackend, verifyAccountPassword };
 
 export interface SignedInUser {
   id: string;

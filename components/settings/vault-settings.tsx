@@ -1,0 +1,237 @@
+'use client';
+
+import { useId, useState, type FormEvent } from 'react';
+import { KeyRound, Lock, LockOpen } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormError, KeepUnlocked, SecretInput, UnlockForm, vaultErrorText } from '@/components/vault/vault-forms';
+import { useVault } from '@/components/vault/vault-provider';
+import { t } from '@/lib/i18n';
+import { MIN_PASSPHRASE_CODE_POINTS } from '@/lib/vault';
+
+const MIN = String(MIN_PASSPHRASE_CODE_POINTS);
+
+function SetupForm() {
+  const vault = useVault();
+  const base = useId();
+  const [passphrase, setPassphrase] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [keep, setKeep] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = `${base}-error`;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await vault.setup(passphrase, confirm, loginPassword, keep);
+    } catch (err) {
+      setLoginPassword('');
+      setError(vaultErrorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4" aria-label={t('vault.setupTitle')}>
+      <SecretInput
+        id={`${base}-new`}
+        label={t('vault.newPassphrase')}
+        value={passphrase}
+        onChange={setPassphrase}
+        autoComplete="new-password"
+        hint={t('vault.passphraseRule', { min: MIN })}
+        disabled={busy}
+      />
+      <SecretInput id={`${base}-confirm`} label={t('vault.confirmPassphrase')} value={confirm} onChange={setConfirm} autoComplete="new-password" disabled={busy} />
+      <SecretInput
+        id={`${base}-login`}
+        label={t('vault.loginPassword')}
+        value={loginPassword}
+        onChange={setLoginPassword}
+        autoComplete="current-password"
+        hint={t('vault.loginPasswordHint')}
+        disabled={busy}
+        describedBy={error ? errorId : undefined}
+      />
+      <KeepUnlocked id={`${base}-keep`} checked={keep} onChange={setKeep} disabled={busy} />
+      <FormError id={errorId} text={error} />
+      <Button type="submit" disabled={busy || !passphrase || !confirm || !loginPassword}>
+        {busy ? t('vault.creating') : t('vault.create')}
+      </Button>
+    </form>
+  );
+}
+
+function ChangeForm() {
+  const vault = useVault();
+  const base = useId();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const messageId = `${base}-message`;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await vault.changePassphrase(current, next, confirm, loginPassword);
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      setLoginPassword('');
+      setMessage({ text: t('vault.changed'), error: false });
+    } catch (err) {
+      setCurrent('');
+      setLoginPassword('');
+      setMessage({ text: vaultErrorText(err), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4" aria-labelledby={`${base}-title`}>
+      <h2 id={`${base}-title`} className="text-base font-semibold">
+        {t('vault.changeTitle')}
+      </h2>
+      <SecretInput id={`${base}-current`} label={t('vault.currentPassphrase')} value={current} onChange={setCurrent} autoComplete="current-password" disabled={busy} />
+      <SecretInput
+        id={`${base}-new`}
+        label={t('vault.newPassphrase')}
+        value={next}
+        onChange={setNext}
+        autoComplete="new-password"
+        hint={t('vault.passphraseRule', { min: MIN })}
+        disabled={busy}
+      />
+      <SecretInput id={`${base}-confirm`} label={t('vault.confirmPassphrase')} value={confirm} onChange={setConfirm} autoComplete="new-password" disabled={busy} />
+      <SecretInput
+        id={`${base}-login`}
+        label={t('vault.loginPassword')}
+        value={loginPassword}
+        onChange={setLoginPassword}
+        autoComplete="off"
+        hint={t('vault.loginPasswordHint')}
+        disabled={busy}
+        describedBy={message ? messageId : undefined}
+      />
+      {message ? (
+        message.error ? (
+          <FormError id={messageId} text={message.text} />
+        ) : (
+          <p id={messageId} role="status" className="text-sm font-medium text-brand">
+            {message.text}
+          </p>
+        )
+      ) : null}
+      <Button type="submit" variant="outline" disabled={busy || !current || !next || !confirm || !loginPassword}>
+        {busy ? t('vault.changing') : t('vault.change')}
+      </Button>
+    </form>
+  );
+}
+
+function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const vault = useVault();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reset = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await vault.reset();
+      onOpenChange(false);
+    } catch (err) {
+      setError(vaultErrorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('vault.resetTitle')}</DialogTitle>
+          <DialogDescription>{t('vault.resetBody')}</DialogDescription>
+        </DialogHeader>
+        <FormError text={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="destructive" onClick={() => void reset()} disabled={busy}>
+            {busy ? t('vault.resetting') : t('vault.resetConfirm')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Settings > Vault: set up, unlock, lock, change the passphrase, or start over. */
+export function VaultSettings() {
+  const vault = useVault();
+  const [resetWanted, setResetOpen] = useState(false);
+  const status = vault.status;
+  // The dialog shows only while the vault is locked, so it never acts on a vault that changed state.
+  const resetOpen = resetWanted && status === 'locked';
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <h1 className="text-[22px] font-bold">{t('settings.vault')}</h1>
+        <p className="text-muted-foreground">{t('vault.intro')}</p>
+      </div>
+      <div role="status" className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium">
+        {status === 'unlocked' ? <LockOpen className="h-4 w-4 text-brand" aria-hidden="true" /> : status === 'locked' ? <Lock className="h-4 w-4" aria-hidden="true" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />}
+        <span>{t(`vault.status.${status}`)}</span>
+      </div>
+      {status === 'loading' || status === 'signed_out' ? null : status === 'error' ? (
+        <Button variant="outline" onClick={() => void vault.reload()}>
+          {t('common.tryAgain')}
+        </Button>
+      ) : status === 'absent' ? (
+        <section className="space-y-3" aria-labelledby="vault-setup-title">
+          <h2 id="vault-setup-title" className="text-base font-semibold">
+            {t('vault.setupTitle')}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t('vault.setupBody')}</p>
+          <SetupForm />
+        </section>
+      ) : status === 'locked' ? (
+        <section className="space-y-3" aria-labelledby="vault-unlock-title">
+          <h2 id="vault-unlock-title" className="text-base font-semibold">
+            {t('vault.unlockTitle')}
+          </h2>
+          <UnlockForm />
+          <Button variant="link" className="h-auto px-0 text-muted-foreground" onClick={() => setResetOpen(true)}>
+            {t('vault.forgot')}
+          </Button>
+          <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
+        </section>
+      ) : (
+        <>
+          <section className="space-y-2">
+            <p className="text-sm text-muted-foreground">{vault.keepUnlocked ? t('vault.autoLockLong') : t('vault.autoLockShort')}</p>
+            <Button variant="outline" onClick={vault.lock}>
+              <Lock className="mr-2 h-4 w-4" aria-hidden="true" />
+              {t('vault.lockNow')}
+            </Button>
+          </section>
+          <ChangeForm />
+        </>
+      )}
+    </div>
+  );
+}

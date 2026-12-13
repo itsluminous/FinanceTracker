@@ -1,15 +1,16 @@
 'use client';
 
-import { ComingSoon, SettingsShell } from '@/components/settings/settings-shell';
+import { AccountsSettings } from '@/components/settings/accounts-settings';
+import { SettingsShell } from '@/components/settings/settings-shell';
 import { t } from '@/lib/i18n';
 import { useDocumentTitle } from '@/lib/use-document-title';
 
-/** Settings > Accounts. The vault and app lock task fills this page in. */
-export default function AccountsPage() {
+/** Settings > Accounts: your provider logins, grouped by category. */
+export default function Page() {
   useDocumentTitle(t('settings.accounts'));
   return (
     <SettingsShell selected="accounts">
-      <ComingSoon page="settings.accounts" body="settings.soon.accounts" />
+      <AccountsSettings />
     </SettingsShell>
   );
 }

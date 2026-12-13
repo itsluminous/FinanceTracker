@@ -1,0 +1,339 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useAppLockStatus } from '@/components/app-lock/app-lock-provider';
+import { getVaultKey, insertVaultKey, replaceVaultKey, resetVault as resetVaultRows } from '@/lib/db/vault-keys';
+import type { Db } from '@/lib/db/types';
+import {
+  changePassphrase as rewrapPassphrase,
+  createVault,
+  fromVaultKeysRow,
+  toVaultKeysRow,
+  unlockVault,
+  VaultError,
+  type ExtraKeyWrap,
+  type UnlockedVault,
+  type VaultKeyRecord,
+} from '@/lib/vault';
+import { checkNewPassphrase } from '@/lib/vault/passphrase-rules';
+
+/** Idle time before an unlocked vault locks itself, with "Keep unlocked for 15 minutes". */
+export const AUTO_LOCK_LONG_MS = 15 * 60 * 1000;
+/** Idle time without it. It also locks when the app goes to the background. */
+export const AUTO_LOCK_SHORT_MS = 2 * 60 * 1000;
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+
+export type VaultStatus = 'signed_out' | 'loading' | 'error' | 'absent' | 'locked' | 'unlocked';
+
+/**
+ * What a vault action came to, as a closed list. Each maps to a sentence in
+ * the translation file (vault.error.<code>). Nothing from the cause is kept.
+ */
+export type VaultActionError =
+  | 'signed_out'
+  | 'wrong_passphrase'
+  | 'weak_passphrase'
+  | 'passphrase_mismatch'
+  | 'login_password_required'
+  | 'same_as_login'
+  | 'conflict'
+  | 'missing'
+  | 'save_failed'
+  | 'reset_failed'
+  | 'crypto_failed';
+
+export class VaultActionFailed extends Error {
+  constructor(readonly code: VaultActionError) {
+    super(`vault action failed: ${code}`);
+    this.name = 'VaultActionFailed';
+    Object.setPrototypeOf(this, VaultActionFailed.prototype);
+  }
+}
+
+function fromVaultError(e: unknown): VaultActionFailed {
+  if (e instanceof VaultActionFailed) return e;
+  if (e instanceof VaultError) {
+    if (e.code === 'unlock_failed') return new VaultActionFailed('wrong_passphrase');
+    if (e.code === 'weak_passphrase') return new VaultActionFailed('weak_passphrase');
+  }
+  return new VaultActionFailed('crypto_failed');
+}
+
+/**
+ * Seam for a fingerprint unlock of the vault on Android. Not built: nothing
+ * passes one, and the provider does not read it. It stays separate from the
+ * app lock: passing the app lock never unlocks the vault.
+ */
+export interface DeviceUnlock {
+  extra: ExtraKeyWrap;
+  loadBlob(userId: string): Promise<Uint8Array | null>;
+  saveBlob(userId: string, blob: Uint8Array): Promise<void>;
+  clearBlob(userId: string): Promise<void>;
+}
+
+export interface VaultContextValue {
+  status: VaultStatus;
+  keepUnlocked: boolean;
+  /** The vault if it is unlocked now, else null. */
+  getVault(): UnlockedVault | null;
+  lock(): void;
+  unlock(passphrase: string, keepUnlocked: boolean): Promise<void>;
+  setup(passphrase: string, confirm: string, loginPassword: string, keepUnlocked: boolean): Promise<void>;
+  changePassphrase(current: string, next: string, confirm: string, loginPassword: string): Promise<void>;
+  /** Forgotten passphrase: removes every login, then the vault key. Values stay. */
+  reset(): Promise<void>;
+  reload(): Promise<void>;
+  /** Bumped when logins may have changed underneath (a reset). */
+  loginsEpoch: number;
+}
+
+const VaultContext = createContext<VaultContextValue | null>(null);
+
+export function useVault(): VaultContextValue {
+  const v = useContext(VaultContext);
+  if (!v) throw new Error('useVault is used outside VaultProvider');
+  return v;
+}
+
+/** The vault for code that may sit outside the provider (tests, previews): null there. */
+export function useVaultOptional(): VaultContextValue | null {
+  return useContext(VaultContext);
+}
+
+export interface VaultProviderProps {
+  db: Db | null;
+  /** The signed-in user, null when signed out. A change locks the vault. */
+  userId: string | null;
+  now?: () => number;
+  children: ReactNode;
+}
+
+/**
+ * One vault for the signed-in user, kept unlocked across pages until it
+ * auto-locks: 15 minutes idle with "Keep unlocked", else 2 minutes idle and as
+ * soon as the app goes to the background. Timers freeze in the background, so
+ * the idle time is checked on the wall clock on return. Signing out, another
+ * user, or the app lock closing over the app locks it too. Ported from
+ * BankrollTracker (src/components/vault/vault-provider.tsx at 1d44ecd).
+ */
+export function VaultProvider({ db, userId, now, children }: VaultProviderProps) {
+  const [status, setStatusState] = useState<VaultStatus>(userId && db ? 'loading' : 'signed_out');
+  const [keepUnlocked, setKeepUnlocked] = useState(false);
+  const [loginsEpoch, setLoginsEpoch] = useState(0);
+  const statusRef = useRef(status);
+  const recordRef = useRef<VaultKeyRecord | null>(null);
+  const vaultRef = useRef<UnlockedVault | null>(null);
+  const genRef = useRef(0);
+  const clock = useRef(now ?? Date.now);
+  useEffect(() => {
+    clock.current = now ?? Date.now;
+  });
+  const appLockStatus = useAppLockStatus();
+
+  const setStatus = useCallback((s: VaultStatus) => {
+    statusRef.current = s;
+    setStatusState(s);
+  }, []);
+
+  const dropVault = useCallback(() => {
+    vaultRef.current?.lock();
+    vaultRef.current = null;
+  }, []);
+
+  const load = useCallback(async () => {
+    const gen = ++genRef.current;
+    dropVault();
+    recordRef.current = null;
+    if (!db || !userId) {
+      setStatus('signed_out');
+      return;
+    }
+    setStatus('loading');
+    const row = await getVaultKey(db, userId);
+    if (gen !== genRef.current) return;
+    if (!row.ok) {
+      setStatus('error');
+      return;
+    }
+    if (row.value === null) {
+      setStatus('absent');
+      return;
+    }
+    try {
+      recordRef.current = fromVaultKeysRow(row.value);
+      setStatus('locked');
+    } catch {
+      setStatus('error');
+    }
+  }, [db, userId, dropVault, setStatus]);
+
+  useEffect(() => {
+    // Reading the key row from Supabase is the external system this effect syncs with.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+    const gen = genRef;
+    return () => {
+      gen.current++;
+      dropVault();
+    };
+  }, [load, dropVault]);
+
+  const lock = useCallback(() => {
+    dropVault();
+    if (statusRef.current === 'unlocked') setStatus(recordRef.current ? 'locked' : 'absent');
+  }, [dropVault, setStatus]);
+
+  // The app lock closing over the app locks the vault. Opening the app lock does nothing here.
+  useEffect(() => {
+    // The app lock is the outside state this follows. lock() drops the key, then updates status.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (appLockStatus === 'locked') lock();
+  }, [appLockStatus, lock]);
+
+  useEffect(() => {
+    if (status !== 'unlocked') return;
+    const ms = keepUnlocked ? AUTO_LOCK_LONG_MS : AUTO_LOCK_SHORT_MS;
+    let lastActivity = clock.current();
+    const lockIfIdle = () => {
+      if (clock.current() - lastActivity >= ms) lock();
+    };
+    let timer = setTimeout(lock, ms);
+    const bump = () => {
+      lastActivity = clock.current();
+      clearTimeout(timer);
+      timer = setTimeout(lock, ms);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (!keepUnlocked) lock();
+      } else {
+        lockIfIdle();
+      }
+    };
+    for (const ev of ACTIVITY_EVENTS) window.addEventListener(ev, bump, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', lockIfIdle);
+    window.addEventListener('pageshow', lockIfIdle);
+    return () => {
+      clearTimeout(timer);
+      for (const ev of ACTIVITY_EVENTS) window.removeEventListener(ev, bump);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', lockIfIdle);
+      window.removeEventListener('pageshow', lockIfIdle);
+    };
+  }, [status, keepUnlocked, lock]);
+
+  const requireUser = useCallback((): { db: Db; userId: string } => {
+    if (!db || !userId) throw new VaultActionFailed('signed_out');
+    return { db, userId };
+  }, [db, userId]);
+
+  const accept = useCallback(
+    (gen: number, vault: UnlockedVault, keep: boolean) => {
+      if (gen !== genRef.current) {
+        vault.lock();
+        throw new VaultActionFailed('conflict');
+      }
+      dropVault();
+      vaultRef.current = vault;
+      setKeepUnlocked(keep);
+      setStatus('unlocked');
+    },
+    [dropVault, setStatus],
+  );
+
+  const unlock = useCallback(
+    async (passphrase: string, keep: boolean) => {
+      const { userId: uid } = requireUser();
+      const gen = genRef.current;
+      const record = recordRef.current;
+      if (!record) throw new VaultActionFailed('missing');
+      let vault: UnlockedVault;
+      try {
+        vault = await unlockVault(uid, record, passphrase);
+      } catch (e) {
+        throw fromVaultError(e);
+      }
+      accept(gen, vault, keep);
+    },
+    [requireUser, accept],
+  );
+
+  const setup = useCallback(
+    async (passphrase: string, confirm: string, loginPassword: string, keep: boolean) => {
+      const { db: client, userId: uid } = requireUser();
+      const problem = checkNewPassphrase(passphrase, confirm, loginPassword);
+      if (problem) throw new VaultActionFailed(problem);
+      if (recordRef.current) throw new VaultActionFailed('conflict');
+      const gen = genRef.current;
+      let created: Awaited<ReturnType<typeof createVault>>;
+      try {
+        created = await createVault(uid, passphrase);
+      } catch (e) {
+        throw fromVaultError(e);
+      }
+      if (gen !== genRef.current) {
+        created.vault.lock();
+        throw new VaultActionFailed('conflict');
+      }
+      const saved = await insertVaultKey(client, toVaultKeysRow(created.record));
+      if (!saved.ok) {
+        created.vault.lock();
+        // Another device may have made a vault meanwhile: show what is stored.
+        await load();
+        throw new VaultActionFailed(saved.error === 'duplicate' ? 'conflict' : 'save_failed');
+      }
+      recordRef.current = created.record;
+      accept(gen, created.vault, keep);
+    },
+    [requireUser, accept, load],
+  );
+
+  const changePassphrase = useCallback(
+    async (current: string, next: string, confirm: string, loginPassword: string) => {
+      const { db: client, userId: uid } = requireUser();
+      const problem = checkNewPassphrase(next, confirm, loginPassword);
+      if (problem) throw new VaultActionFailed(problem);
+      const record = recordRef.current;
+      if (!record) throw new VaultActionFailed('missing');
+      let nextRecord: VaultKeyRecord;
+      try {
+        nextRecord = await rewrapPassphrase(uid, record, current, next);
+      } catch (e) {
+        throw fromVaultError(e);
+      }
+      const saved = await replaceVaultKey(client, uid, toVaultKeysRow(record).wrapped_dek, toVaultKeysRow(nextRecord));
+      if (!saved.ok) {
+        if (saved.error === 'not_found') {
+          await load();
+          throw new VaultActionFailed('conflict');
+        }
+        throw new VaultActionFailed('save_failed');
+      }
+      // The data key is the same, so an unlocked vault stays unlocked.
+      recordRef.current = nextRecord;
+    },
+    [requireUser, load],
+  );
+
+  const reset = useCallback(async () => {
+    const { db: client, userId: uid } = requireUser();
+    lock();
+    const done = await resetVaultRows(client, uid);
+    setLoginsEpoch((n) => n + 1);
+    if (!done.ok) throw new VaultActionFailed('reset_failed');
+    recordRef.current = null;
+    setStatus('absent');
+  }, [requireUser, lock, setStatus]);
+
+  const getVault = useCallback((): UnlockedVault | null => {
+    const v = vaultRef.current;
+    return v && !v.isLocked() ? v : null;
+  }, []);
+
+  const value = useMemo<VaultContextValue>(
+    () => ({ status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload: load, loginsEpoch }),
+    [status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, load, loginsEpoch],
+  );
+  return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
+}

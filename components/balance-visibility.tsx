@@ -1,6 +1,10 @@
 'use client';
 
-import { t } from '@/lib/i18n';
+import { toast } from '@/hooks/use-toast';
+import { nativeAuthenticator, type AppLockAuthenticator, type AuthResult } from '@/lib/app-lock/authenticator';
+import { webAuthenticator } from '@/lib/app-lock/web-authenticator';
+import { t, type MessageKey } from '@/lib/i18n';
+import { hasNativeAppLock } from '@/lib/native/app-lock';
 import {
   createContext,
   useCallback,
@@ -25,7 +29,7 @@ export const MASKED_BALANCE_COMPACT = '₹••';
 
 interface BalanceVisibilityContextValue {
   balancesVisible: boolean;
-  /** Reveals balances (after device-owner check on touch devices). Resolves true if revealed. */
+  /** Reveals balances after the device check (verifyDeviceOwner). Resolves true if revealed. */
   showBalances: () => Promise<boolean>;
   hideBalances: () => void;
   toggleBalances: () => Promise<boolean>;
@@ -50,69 +54,65 @@ function readStoredExpiry(): number | null {
   }
 }
 
+/** Why a reveal was refused. Every one keeps balances hidden. */
+export type RevealRefusal = 'cancelled' | 'no-check' | 'error';
+export type RevealCheck = { ok: true } | { ok: false; reason: RevealRefusal };
+
+export interface RevealEnv {
+  /** Inside the Android app, where the AppLock plugin exists. */
+  native: boolean;
+  /** A phone or tablet browser (coarse pointer). */
+  touch: boolean;
+  phone: AppLockAuthenticator;
+  browser: AppLockAuthenticator;
+}
+
+function defaultEnv(): RevealEnv {
+  const touch = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)')?.matches ?? false);
+  return { native: hasNativeAppLock(), touch, phone: nativeAuthenticator, browser: webAuthenticator() };
+}
+
 /**
- * On touch devices, ask the OS to verify the device owner (biometric, falling
- * back to the device pattern/PIN) via the WebAuthn platform authenticator
- * before revealing balances.
- *
- * Best effort by design:
- * - Device/browser cannot perform the check (no secure context, no platform
- *   authenticator, no screen lock set up) → allow the reveal.
- * - User cancels or fails the screen-lock prompt → keep balances hidden.
+ * The device check before balances show. It fails closed: only a passed
+ * check, or a desktop browser, reveals them.
+ * - Android app: the AppLock plugin's prompt (fingerprint, face or screen
+ *   lock). Any answer but `{ ok: true }` keeps them hidden.
+ * - Phone browser: the platform authenticator with user verification. No
+ *   authenticator means no reveal (kupraki's default call).
+ * - Desktop browser: no check, as before.
  */
-async function verifyDeviceOwner(): Promise<boolean> {
-  if (typeof window === 'undefined') return true;
-
-  const isTouchDevice = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
-  if (!isTouchDevice) return true;
-
-  if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.create) {
-    return true;
-  }
-
+export async function verifyDeviceOwner(env: RevealEnv = defaultEnv()): Promise<RevealCheck> {
+  const text = { title: t('balance.check.title'), subtitle: t('balance.check.subtitle') };
+  const outcome = (r: AuthResult | undefined | null): RevealCheck => {
+    if (r && r.ok === true) return { ok: true };
+    const reason = r && r.ok === false ? r.reason : 'ERROR';
+    if (reason === 'CANCELLED') return { ok: false, reason: 'cancelled' };
+    if (reason === 'NO_SCREEN_LOCK') return { ok: false, reason: 'no-check' };
+    return { ok: false, reason: 'error' };
+  };
   try {
-    const available =
-      await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-    if (!available) return true;
-
-    // Creating a throwaway, non-resident platform credential forces the OS
-    // screen-lock prompt (Face ID / fingerprint, with PIN/pattern fallback).
-    // The credential is never stored or used for anything else.
-    await navigator.credentials.create({
-      publicKey: {
-        challenge: crypto.getRandomValues(new Uint8Array(32)),
-        rp: { name: t('balance.check.siteName') },
-        user: {
-          id: crypto.getRandomValues(new Uint8Array(16)),
-          name: t('balance.check.userName'),
-          displayName: t('balance.check.userName'),
-        },
-        pubKeyCredParams: [
-          { type: 'public-key', alg: -7 }, // ES256
-          { type: 'public-key', alg: -257 }, // RS256
-        ],
-        authenticatorSelection: {
-          authenticatorAttachment: 'platform',
-          userVerification: 'required',
-          residentKey: 'discouraged',
-        },
-        timeout: 60_000,
-        attestation: 'none',
-      },
-    });
-    return true;
-  } catch (error) {
-    // NotAllowedError = the user cancelled or failed the screen-lock check.
-    if (error instanceof DOMException && error.name === 'NotAllowedError') {
-      return false;
-    }
-    // Anything else (unsupported API, quirks) — don't lock the user out.
-    return true;
+    if (env.native) return outcome(await env.phone.authenticate(text));
+    if (!env.touch) return { ok: true };
+    const available = await env.browser.isAvailable();
+    if (!available || available.available !== true) return { ok: false, reason: 'no-check' };
+    return outcome(await env.browser.authenticate(text));
+  } catch {
+    return { ok: false, reason: 'error' };
   }
 }
 
-export function BalanceVisibilityProvider({ children }: { children: ReactNode }) {
+const REFUSAL_TEXT: Record<RevealRefusal, MessageKey> = {
+  cancelled: 'balance.refused.cancelled',
+  'no-check': 'balance.refused.noCheck',
+  error: 'balance.refused.error',
+};
+
+export function BalanceVisibilityProvider({ children, check }: { children: ReactNode; check?: () => Promise<RevealCheck> }) {
   const [balancesVisible, setBalancesVisible] = useState(false);
+  const checkRef = useRef(check);
+  useEffect(() => {
+    checkRef.current = check;
+  });
   const expiryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hideBalances = useCallback(() => {
@@ -181,8 +181,12 @@ export function BalanceVisibilityProvider({ children }: { children: ReactNode })
   }, [hideBalances]);
 
   const showBalances = useCallback(async () => {
-    const verified = await verifyDeviceOwner();
-    if (!verified) return false;
+    const verified = await (checkRef.current ?? verifyDeviceOwner)();
+    if (!verified.ok) {
+      // A cancel needs no message: the person chose it.
+      if (verified.reason !== 'cancelled') toast({ title: t(REFUSAL_TEXT[verified.reason]) });
+      return false;
+    }
 
     const expiresAt = Date.now() + BALANCE_VISIBILITY_DURATION_MS;
     try {

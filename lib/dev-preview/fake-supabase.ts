@@ -4,6 +4,10 @@
  * families, family_members and category_values, and the schema's RPCs. It
  * makes no network call and holds only made-up data.
  *
+ * The owner-only tables (vault_keys, provider_logins, provider_login_secrets)
+ * and holdings are held too, with their owner rules and column checks, so the
+ * vault and Accounts screens can be driven with made-up logins.
+ *
  * It copies the schema's rules closely enough to drive every screen: what a
  * user may read, the membership guards (accept, decline, leave, admin
  * changes), one active family per user, at least one admin, and linking an
@@ -15,6 +19,8 @@
  */
 import type { CategoryKey, MemberLevel, MemberStatus, ValueSource } from '@/lib/database.types';
 import { CATEGORIES } from '@/lib/categories';
+
+type Row = Record<string, unknown>;
 
 export interface FakeUser {
   id: string;
@@ -59,6 +65,11 @@ export interface FakeState {
   families: FamilyRow[];
   family_members: MemberRow[];
   category_values: ValueRow[];
+  /** Owner-only rows. Optional, so a seed from before they existed still loads. */
+  vault_keys?: Row[];
+  provider_logins?: Row[];
+  provider_login_secrets?: Row[];
+  holdings?: Row[];
   /** When true, every call fails as if the network were down. */
   offline: boolean;
   /** Preview only: every answer waits this long, to show loading states. */
@@ -83,7 +94,6 @@ export function memoryStorage(initial?: FakeState): FakeStorage {
   };
 }
 
-type Row = Record<string, unknown>;
 type PgError = { code: string; message: string; details: null; hint: null };
 type Result = { data: unknown; error: PgError | null };
 
@@ -106,6 +116,13 @@ function networkError(): TypeError {
 }
 
 type Filter = (row: Row) => boolean;
+type QueryOp = 'select' | 'insert' | 'update' | 'delete' | 'upsert';
+
+/** The tables only their owner may read or write (RLS: auth.uid() = user_id). */
+const OWNER_TABLES = ['vault_keys', 'provider_logins', 'provider_login_secrets'] as const;
+const isOwnerTable = (table: string) => (OWNER_TABLES as readonly string[]).includes(table);
+const HEX_RE = /^\\x([0-9a-f]{2})*$/i;
+const byteLength = (v: unknown) => (typeof v === 'string' && HEX_RE.test(v) ? (v.length - 2) / 2 : -1);
 
 /** A thenable query in the shape supabase-js returns. */
 class FakeQuery implements PromiseLike<Result> {
@@ -119,8 +136,8 @@ class FakeQuery implements PromiseLike<Result> {
   constructor(
     private readonly fake: FakeSupabase,
     private readonly table: string,
-    private readonly op: 'select' | 'insert' | 'update',
-    private readonly payload: Row | null,
+    private readonly op: QueryOp,
+    private readonly payload: Row | Row[] | null,
     columns: string | null,
   ) {
     if (op === 'select') this.returning = columns ?? '*';
@@ -371,10 +388,11 @@ export class FakeSupabase {
     if (table === 'family_members') {
       return (uid !== null && row.user_id === uid) || this.isMember(state, uid, row.family_id as string);
     }
-    if (table === 'category_values') {
+    if (table === 'category_values' || table === 'holdings') {
       const target = state.family_members.find((m) => m.id === row.member_id && m.deleted_at === null);
       return !!target && this.isMember(state, uid, target.family_id);
     }
+    if (isOwnerTable(table)) return uid !== null && row.user_id === uid;
     return false;
   }
   private linkByEmail(state: FakeState, row: MemberRow) {
@@ -439,9 +457,19 @@ export class FakeSupabase {
   from(table: string) {
     return {
       select: (columns?: string) => new FakeQuery(this, table, 'select', null, columns ?? '*'),
-      insert: (row: Row) => new FakeQuery(this, table, 'insert', row, null),
+      insert: (row: Row | Row[]) => new FakeQuery(this, table, 'insert', row, null),
       update: (changes: Row) => new FakeQuery(this, table, 'update', changes, null),
+      delete: () => new FakeQuery(this, table, 'delete', null, null),
+      upsert: (rows: Row | Row[]) => new FakeQuery(this, table, 'upsert', rows, null),
     };
+  }
+
+  /** Checks an account password without touching this tab's session (the app lock's fallback). */
+  checkPassword(email: string, password: string): boolean {
+    const state = this.read();
+    if (state.offline) throw networkError();
+    const user = state.users.find((u) => u.email === email.trim().toLowerCase());
+    return !!user && user.confirmed && user.password === password;
   }
 
   private project(state: FakeState, uid: string | null, row: Row, columns: string): Row {
@@ -463,8 +491,8 @@ export class FakeSupabase {
 
   runQuery(
     table: string,
-    op: 'select' | 'insert' | 'update',
-    payload: Row | null,
+    op: QueryOp,
+    payload: Row | Row[] | null,
     filters: Filter[],
     options: { order: { column: string; ascending: boolean } | null; limit: number | null; offset?: number; returning: string | null; single: 'maybe' | 'one' | null },
   ): Result {
@@ -472,17 +500,25 @@ export class FakeSupabase {
       return this.transact((state) => {
         const uid = state.sessionUserId;
         if (!uid) throw new Rejected(pgError('42501', 'permission denied'));
-        // The preview has no holdings yet, so their values read as none.
+        if (isOwnerTable(table) || table === 'holdings') {
+          const store = state as unknown as Record<string, Row[] | undefined>;
+          store[table] ??= [];
+        }
+        // The preview has no holding values yet, so they read as none.
         const rows =
           (state as unknown as Record<string, Row[]>)[table] ?? (table === 'holding_values' && op === 'select' ? [] : undefined);
         if (!rows) throw new Rejected(pgError('42P01', 'unknown table'));
         let touched: Row[];
         if (op === 'select') {
           touched = rows.filter((r) => this.canSee(state, uid, table, r) && filters.every((f) => f(r)));
-        } else if (op === 'insert') {
+        } else if (isOwnerTable(table)) {
+          touched = this.ownerWrite(state, uid, table, op, payload, filters);
+        } else if (op === 'insert' && !Array.isArray(payload)) {
           touched = [this.insert(state, uid, table, payload as Row)];
-        } else {
+        } else if (op === 'update') {
           touched = this.update(state, uid, table, payload as Row, filters);
+        } else {
+          throw new Rejected(pgError('42501', 'permission denied'));
         }
         if (options.order) {
           const { column, ascending } = options.order;
@@ -566,6 +602,81 @@ export class FakeSupabase {
     }
     this.checkCounts(state);
     return updated;
+  }
+
+  /**
+   * Writes to an owner-only table: RLS (only your own rows), the owner triggers and the column
+   * checks of supabase/DB_Setup.sql, in short. Deleting a login removes its secrets, and unlinks
+   * its holdings, as the foreign keys do.
+   */
+  private ownerWrite(state: FakeState, uid: string, table: string, op: QueryOp, payload: Row | Row[] | null, filters: Filter[]): Row[] {
+    const store = state as unknown as Record<string, Row[]>;
+    const rows = store[table];
+    const deny = (code: string, message: string): never => {
+      throw new Rejected(pgError(code, message));
+    };
+    const mine = (r: Row) => r.user_id === uid && filters.every((f) => f(r));
+    if (op === 'delete') {
+      const gone = rows.filter(mine);
+      store[table] = rows.filter((r) => !gone.includes(r));
+      if (table === 'provider_logins') {
+        const ids = new Set(gone.map((r) => r.id));
+        store.provider_login_secrets = (store.provider_login_secrets ?? []).filter((r) => !ids.has(r.login_id));
+        for (const h of store.holdings ?? []) if (ids.has(h.provider_login_id)) h.provider_login_id = null;
+      }
+      return gone;
+    }
+    const check = (row: Row) => {
+      if (row.user_id !== uid) deny('42501', 'new row violates row-level security policy');
+      if (table === 'vault_keys') {
+        const salt = byteLength(row.salt);
+        const wrapped = byteLength(row.wrapped_dek);
+        if (row.kdf !== 'pbkdf2-sha256' || typeof row.iterations !== 'number' || row.iterations < 600000) deny('23514', 'check');
+        if (salt < 16 || salt > 64 || wrapped < 17 || wrapped > 256 || byteLength(row.wrap_iv) !== 12) deny('23514', 'check');
+      }
+      if (table === 'provider_logins') {
+        if (typeof row.provider !== 'string' || !/^[a-z][a-z0-9_]{1,39}$/.test(row.provider)) deny('23514', 'check');
+        const label = typeof row.label === 'string' ? row.label.trim() : '';
+        if (label.length < 1 || label.length > 100) deny('23514', 'check');
+        const member = state.family_members.find((m) => m.id === row.member_id);
+        if (!member || member.user_id !== uid || member.status !== 'active' || member.deleted_at) deny('23503', 'owner');
+      }
+      if (table === 'provider_login_secrets') {
+        if (typeof row.field !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(row.field)) deny('23514', 'check');
+        const ct = byteLength(row.ct);
+        if (ct < 17 || ct > 1024 || byteLength(row.iv) !== 12) deny('23514', 'check');
+        if (!(store.provider_logins ?? []).some((l) => l.id === row.login_id && l.user_id === uid)) deny('23503', 'owner');
+      }
+    };
+    const key = (r: Row) => (table === 'vault_keys' ? String(r.user_id) : table === 'provider_login_secrets' ? `${r.login_id}/${r.field}` : String(r.id));
+    if (op === 'update') {
+      const targets = rows.filter(mine);
+      for (const row of targets) {
+        const after = { ...row, ...(payload as Row), user_id: row.user_id };
+        check(after);
+        Object.assign(row, after);
+      }
+      return targets;
+    }
+    const incoming = (Array.isArray(payload) ? payload : [payload as Row]).map((p) => ({ ...p }));
+    const out: Row[] = [];
+    for (const p of incoming) {
+      const row: Row = { created_at: NOW, ...p, user_id: p.user_id ?? uid };
+      if (table !== 'vault_keys') row.id ??= uuid(state);
+      check(row);
+      const existing = rows.find((r) => key(r) === key(row));
+      if (existing && op === 'upsert') {
+        if (existing.user_id !== uid) deny('42501', 'new row violates row-level security policy');
+        Object.assign(existing, row, { id: existing.id, updated_at: NOW });
+        out.push(existing);
+        continue;
+      }
+      if (existing) deny('23505', 'duplicate key value violates unique constraint');
+      if (table === 'provider_login_secrets' && rows.some((r) => r.login_id === row.login_id && r.iv === row.iv)) deny('23505', 'duplicate iv');
+      rows.push(row);
+      out.push(row);
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- RPCs

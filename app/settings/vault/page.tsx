@@ -1,15 +1,16 @@
 'use client';
 
-import { ComingSoon, SettingsShell } from '@/components/settings/settings-shell';
+import { VaultSettings } from '@/components/settings/vault-settings';
+import { SettingsShell } from '@/components/settings/settings-shell';
 import { t } from '@/lib/i18n';
 import { useDocumentTitle } from '@/lib/use-document-title';
 
-/** Settings > Vault. The vault and app lock task fills this page in. */
-export default function VaultPage() {
+/** Settings > Vault: the passphrase that locks your provider logins. */
+export default function Page() {
   useDocumentTitle(t('settings.vault'));
   return (
     <SettingsShell selected="vault">
-      <ComingSoon page="settings.vault" body="settings.soon.vault" />
+      <VaultSettings />
     </SettingsShell>
   );
 }

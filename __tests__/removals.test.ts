@@ -96,15 +96,23 @@ describe('no person picker', () => {
 });
 
 describe('no amounts kept in localStorage', () => {
-  it('writes to storage only in the member ticks store and the balance timer', () => {
+  it('writes to storage only in the stores that hold no amount', () => {
     // Every setItem in app code. The ticks store writes member ids to
-    // localStorage, and the balance timer writes an expiry to sessionStorage.
+    // localStorage, the balance timer writes an expiry to sessionStorage, the
+    // app lock writes its on, off and timeout setting to localStorage, and a
+    // full load in the Android app writes one of the app's routes to
+    // sessionStorage. None of them holds an amount or a secret.
     const setters = sourceFiles
       .filter(({ file }) => !file.startsWith('lib/dev-preview/'))
       .filter(({ text }) => /\.setItem\(/.test(text))
       .map((f) => f.file)
       .sort();
-    expect(setters).toEqual(['components/balance-visibility.tsx', 'lib/member-ticks.ts']);
+    expect(setters).toEqual([
+      'components/balance-visibility.tsx',
+      'lib/app-lock/settings.ts',
+      'lib/member-ticks.ts',
+      'lib/native/full-load.ts',
+    ]);
     const timer = readFileSync(path.join(ROOT, 'components/balance-visibility.tsx'), 'utf8');
     expect(timer).not.toMatch(/localStorage\.setItem/);
   });

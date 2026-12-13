@@ -40,3 +40,11 @@ export function createBrowserDb(): Db | null {
 export async function probeBackend(): Promise<boolean> {
   return !previewFake().snapshot().offline;
 }
+
+export async function verifyAccountPassword(email: string, password: string): Promise<boolean> {
+  try {
+    return previewFake().checkPassword(email, password);
+  } catch {
+    return false;
+  }
+}

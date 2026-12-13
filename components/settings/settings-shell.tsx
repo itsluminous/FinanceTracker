@@ -4,6 +4,8 @@ import { createContext, useContext, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, FileText, KeyRound, Landmark, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { AppHeader } from '@/components/app-header';
+import { useAppLockOptional } from '@/components/app-lock/app-lock-provider';
+import { useVaultOptional } from '@/components/vault/vault-provider';
 import { useFamilyMembers, type FamilyMembers } from '@/hooks/use-family-members';
 import { t, type MessageKey } from '@/lib/i18n';
 import { PAGES } from '@/lib/routes';
@@ -52,10 +54,12 @@ function familyStatus(family: FamilyMembers): string {
  */
 export function SettingsShell({ selected, children }: { selected: SettingsPageKey | null; children: ReactNode }) {
   const { data, reload, refresh } = useFamilyMembers();
+  const vault = useVaultOptional();
+  const appLock = useAppLockOptional();
   const status: Record<SettingsPageKey, string> = {
-    accounts: t('common.comingSoon'),
-    appLock: t('common.comingSoon'),
-    vault: t('common.comingSoon'),
+    accounts: t('settings.status.accounts'),
+    appLock: appLock ? (appLock.active ? t('settings.status.appLockOn') : t('settings.status.appLockOff')) : t('settings.loading'),
+    vault: vault ? t(`vault.status.${vault.status}`) : t('settings.loading'),
     refreshLogs: t('common.comingSoon'),
     family: familyStatus(data),
   };

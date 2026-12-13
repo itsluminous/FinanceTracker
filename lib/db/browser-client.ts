@@ -53,3 +53,23 @@ export async function probeBackend(timeoutMs = 8000): Promise<boolean> {
     clearTimeout(timer);
   }
 }
+
+/**
+ * The app lock's fallback when the phone's screen lock is gone: checks the
+ * account password with a throwaway client that keeps no session, so the
+ * app's own session is untouched. The password is never stored or logged.
+ */
+export async function verifyAccountPassword(email: string, password: string): Promise<boolean> {
+  if (!supabaseUrl || !supabaseAnonKey) return false;
+  try {
+    const check = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'pf-app-lock-check' },
+    });
+    const { data, error } = await check.auth.signInWithPassword({ email, password });
+    const ok = !error && Boolean(data?.user);
+    if (ok) await check.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    return ok;
+  } catch {
+    return false;
+  }
+}

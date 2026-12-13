@@ -1,0 +1,546 @@
+'use client';
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { Pencil, PlusCircle, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useSession } from '@/components/auth-handler';
+import { useSettingsFamily } from '@/components/settings/settings-shell';
+import { FormError, UnlockForm } from '@/components/vault/vault-forms';
+import { useVault } from '@/components/vault/vault-provider';
+import {
+  createProviderLogin,
+  deleteProviderLogin,
+  listProviderLogins,
+  updateProviderLogin,
+  type ProviderLogin,
+} from '@/lib/db/provider-logins';
+import type { DbErrorCode } from '@/lib/db/types';
+import { t, type MessageKey } from '@/lib/i18n';
+import {
+  PROVIDER_CATEGORIES,
+  categoryById,
+  pickableCategories,
+  providerById,
+  providersIn,
+  type ProviderEntry,
+  type ProviderYield,
+  type SecretField,
+} from '@/lib/providers/registry';
+import { PAGES } from '@/lib/routes';
+import { MAX_FIELD_BYTES, toSecretRow, type SecretRowColumns, type UnlockedVault } from '@/lib/vault';
+
+const LABEL_MAX = 100;
+
+const YIELD_TEXT: Record<ProviderYield, MessageKey> = {
+  bank_balance: 'providers.yield.bankBalance',
+  fixed_deposit: 'providers.yield.fixedDeposit',
+  holding_value: 'providers.yield.holdingValue',
+  units: 'providers.yield.units',
+  nav: 'providers.yield.nav',
+  maturity: 'providers.yield.maturity',
+};
+
+function dbErrorText(error: DbErrorCode): string {
+  if (error === 'network') return t('accounts.error.network');
+  if (error === 'not_found') return t('accounts.error.gone');
+  return t('accounts.error.saveFailed');
+}
+
+function newLoginId(): string {
+  return crypto.randomUUID();
+}
+
+/** Encrypts each typed field, bound to this login and field. The values leave only as ciphertext. */
+async function encryptFields(vault: UnlockedVault, loginId: string, values: Partial<Record<SecretField, string>>): Promise<SecretRowColumns[]> {
+  const rows: SecretRowColumns[] = [];
+  for (const [field, value] of Object.entries(values) as [SecretField, string][]) {
+    if (!value) continue;
+    rows.push(toSecretRow(loginId, field, await vault.encryptField(loginId, field, value)));
+  }
+  return rows;
+}
+
+function fieldProblem(provider: ProviderEntry, values: Partial<Record<SecretField, string>>, requireAll: boolean): string | null {
+  for (const spec of provider.secretFields) {
+    const v = values[spec.field] ?? '';
+    if (requireAll && v.length === 0) return t('accounts.error.fieldMissing', { field: t(spec.label) });
+    if (new TextEncoder().encode(v).length > MAX_FIELD_BYTES) return t('accounts.error.fieldLong', { field: t(spec.label) });
+  }
+  return null;
+}
+
+function labelProblem(label: string): string | null {
+  const n = label.trim().length;
+  if (n === 0) return t('accounts.error.labelMissing');
+  if (n > LABEL_MAX) return t('accounts.error.labelLong', { max: String(LABEL_MAX) });
+  return null;
+}
+
+/** Inside a dialog: the vault must be open before a field can be encrypted. */
+function VaultGate({ children }: { children: React.ReactNode }) {
+  const vault = useVault();
+  if (vault.status === 'unlocked') return <>{children}</>;
+  if (vault.status === 'absent') {
+    return (
+      <div className="space-y-2 rounded-lg border border-dashed border-border p-3 text-sm">
+        <p>{t('accounts.needVault')}</p>
+        <Link href={PAGES.settingsVault} className="font-medium text-brand underline underline-offset-4">
+          {t('accounts.openVault')}
+        </Link>
+      </div>
+    );
+  }
+  if (vault.status === 'locked') {
+    return (
+      <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
+        <p className="text-sm">{t('accounts.unlockFirst')}</p>
+        <UnlockForm />
+      </div>
+    );
+  }
+  return <p className="text-sm text-muted-foreground">{t('accounts.vaultUnavailable')}</p>;
+}
+
+function SecretFields({
+  provider,
+  values,
+  onChange,
+  keepHint,
+  disabled,
+  idBase,
+}: {
+  provider: ProviderEntry;
+  values: Partial<Record<SecretField, string>>;
+  onChange: (field: SecretField, value: string) => void;
+  keepHint: boolean;
+  disabled: boolean;
+  idBase: string;
+}) {
+  return (
+    <>
+      {provider.secretFields.map((spec) => {
+        const id = `${idBase}-${spec.field}`;
+        return (
+          <div key={spec.field} className="space-y-1.5">
+            <Label htmlFor={id}>{t(spec.label)}</Label>
+            <Input
+              id={id}
+              type="password"
+              autoComplete={spec.autoComplete}
+              spellCheck={false}
+              value={values[spec.field] ?? ''}
+              disabled={disabled}
+              aria-describedby={keepHint ? `${id}-hint` : undefined}
+              onChange={(e) => onChange(spec.field, e.target.value)}
+            />
+            {keepHint ? (
+              <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+                {t('accounts.keepBlank')}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function AddDialog({ open, onOpenChange, memberId, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; memberId: string; onSaved: () => void }) {
+  const vault = useVault();
+  const { db } = useSession();
+  const base = useId();
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [providerId, setProviderId] = useState<string | null>(null);
+  const [label, setLabel] = useState('');
+  const [values, setValues] = useState<Partial<Record<SecretField, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const categories = pickableCategories();
+  const provider = providerById(providerId);
+
+  const pickCategory = (id: string) => {
+    setCategoryId(id);
+    setProviderId(null);
+    setValues({});
+  };
+  const pickProvider = (id: string) => {
+    setProviderId(id);
+    setValues({});
+    setLabel(providerById(id)?.displayName ?? '');
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const v = vault.getVault();
+    if (busy || !db || !provider || !v) return;
+    const problem = labelProblem(label) ?? fieldProblem(provider, values, true);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const id = newLoginId();
+      let secrets: SecretRowColumns[];
+      try {
+        secrets = await encryptFields(v, id, values);
+      } catch {
+        setError(t('accounts.error.encrypt'));
+        return;
+      }
+      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), secrets });
+      if (!saved.ok) {
+        setError(dbErrorText(saved.error));
+        return;
+      }
+      onSaved();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('accounts.addTitle')}</DialogTitle>
+          <DialogDescription>{t('accounts.addBody')}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <fieldset className="space-y-2" disabled={busy}>
+            <legend className="text-sm font-semibold">{t('accounts.pickCategory')}</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {categories.map((c) => (
+                <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+                  <input type="radio" name={`${base}-category`} value={c.id} checked={categoryId === c.id} onChange={() => pickCategory(c.id)} className="h-4 w-4 accent-[hsl(var(--brand))]" />
+                  {t(c.title)}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{t('accounts.moreLater')}</p>
+          </fieldset>
+          {categoryId ? (
+            <fieldset className="space-y-2" disabled={busy}>
+              <legend className="text-sm font-semibold">{t('accounts.pickProvider')}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {providersIn(categoryId).map((p) => (
+                  <label key={p.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+                    <input type="radio" name={`${base}-provider`} value={p.id} checked={providerId === p.id} onChange={() => pickProvider(p.id)} className="h-4 w-4 accent-[hsl(var(--brand))]" />
+                    {p.displayName}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          {provider && vault.status !== 'unlocked' ? <VaultGate>{null}</VaultGate> : null}
+          {provider && vault.status === 'unlocked' ? (
+            <form id={`${base}-form`} onSubmit={submit} className="space-y-3" aria-label={t('accounts.addTitle')}>
+                <div className="space-y-1.5">
+                  <Label htmlFor={`${base}-label`}>{t('accounts.label')}</Label>
+                  <Input id={`${base}-label`} value={label} maxLength={LABEL_MAX} disabled={busy} onChange={(e) => setLabel(e.target.value)} aria-describedby={`${base}-label-hint`} />
+                  <p id={`${base}-label-hint`} className="text-xs text-muted-foreground">
+                    {t('accounts.labelHint')}
+                  </p>
+                </div>
+                <SecretFields provider={provider} values={values} onChange={(f, v) => setValues((old) => ({ ...old, [f]: v }))} keepHint={false} disabled={busy} idBase={base} />
+                <p className="text-xs text-muted-foreground">{t('accounts.encryptedNote')}</p>
+            </form>
+          ) : null}
+          <FormError text={error} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" form={`${base}-form`} disabled={busy || !provider || vault.status !== 'unlocked'}>
+              {busy ? t('common.saving') : t('accounts.save')}
+            </Button>
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditDialog({ login, onOpenChange, onSaved }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onSaved: () => void }) {
+  const vault = useVault();
+  const { db } = useSession();
+  const base = useId();
+  const provider = providerById(login?.provider);
+  const [label, setLabel] = useState(login?.label ?? '');
+  const [values, setValues] = useState<Partial<Record<SecretField, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changing = Object.values(values).some((v) => v && v.length > 0);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !db || !login || !provider) return;
+    const problem = labelProblem(label) ?? fieldProblem(provider, values, false);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    const v = changing ? vault.getVault() : null;
+    if (changing && !v) return;
+    setBusy(true);
+    setError(null);
+    try {
+      let secrets: SecretRowColumns[] = [];
+      if (v) {
+        try {
+          secrets = await encryptFields(v, login.id, values);
+        } catch {
+          setError(t('accounts.error.encrypt'));
+          return;
+        }
+      }
+      const saved = await updateProviderLogin(db, login.id, label.trim(), secrets);
+      if (!saved.ok) {
+        setError(dbErrorText(saved.error));
+        return;
+      }
+      onSaved();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={login !== null} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('accounts.editTitle', { provider: provider?.displayName ?? '' })}</DialogTitle>
+          <DialogDescription>{t('accounts.editBody')}</DialogDescription>
+        </DialogHeader>
+        {provider ? (
+          <div className="space-y-4">
+          <form id={`${base}-form`} onSubmit={submit} className="space-y-4" aria-label={t('accounts.editTitle', { provider: provider.displayName })}>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${base}-label`}>{t('accounts.label')}</Label>
+              <Input id={`${base}-label`} value={label} maxLength={LABEL_MAX} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
+            </div>
+            <SecretFields provider={provider} values={values} onChange={(f, val) => setValues((old) => ({ ...old, [f]: val }))} keepHint disabled={busy} idBase={base} />
+          </form>
+            {changing ? <VaultGate>{null}</VaultGate> : null}
+            <FormError text={error} />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" form={`${base}-form`} disabled={busy || (changing && vault.status !== 'unlocked')}>
+                {busy ? t('common.saving') : t('common.save')}
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          <p className="text-sm">{t('accounts.unknownProvider')}</p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteDialog({ login, onOpenChange, onDeleted }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onDeleted: () => void }) {
+  const { db } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async () => {
+    if (!db || !login) return;
+    setBusy(true);
+    setError(null);
+    const done = await deleteProviderLogin(db, login.id);
+    setBusy(false);
+    if (!done.ok) {
+      setError(t('accounts.error.deleteFailed'));
+      return;
+    }
+    onDeleted();
+    onOpenChange(false);
+  };
+  const name = login ? `${providerById(login.provider)?.displayName ?? login.provider}, ${login.label}` : '';
+  return (
+    <Dialog open={login !== null} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('accounts.deleteTitle', { login: name })}</DialogTitle>
+          <DialogDescription>{t('accounts.deleteBody')}</DialogDescription>
+        </DialogHeader>
+        <FormError text={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="destructive" onClick={() => void remove()} disabled={busy}>
+            {busy ? t('accounts.deleting') : t('accounts.deleteConfirm')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function savedLine(login: ProviderLogin, provider: ProviderEntry | null): string {
+  if (!provider) return t('accounts.unknownProvider');
+  const missing = provider.secretFields.filter((s) => !login.savedFields.includes(s.field));
+  if (missing.length === 0) return t('accounts.allSaved');
+  return t('accounts.missingFields', { fields: missing.map((s) => t(s.label)).join(', ') });
+}
+
+function readsLine(login: ProviderLogin, provider: ProviderEntry | null): string {
+  if (login.holdings.length > 0) {
+    return t('accounts.reads', { items: login.holdings.map((h) => (h.ref ? `${h.label} (${h.ref})` : h.label)).join(', ') });
+  }
+  if (!provider) return t('accounts.readsNothing');
+  return t('accounts.willRead', { items: provider.yields.map((y) => t(YIELD_TEXT[y])).join(', ') });
+}
+
+function LoginCard({ login, onEdit, onDelete }: { login: ProviderLogin; onEdit: () => void; onDelete: () => void }) {
+  const provider = providerById(login.provider);
+  const name = provider?.displayName ?? login.provider;
+  return (
+    <li className="rounded-lg border border-border bg-background p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="font-semibold leading-tight">
+            {name} <span className="font-normal text-muted-foreground">{login.label}</span>
+          </p>
+          <p className="text-sm text-muted-foreground">{savedLine(login, provider)}</p>
+          <p className="text-sm text-muted-foreground">{readsLine(login, provider)}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={onEdit} aria-label={t('accounts.editAria', { login: `${name}, ${login.label}` })}>
+            <Pencil aria-hidden="true" />
+            {t('accounts.edit')}
+          </Button>
+          <Button variant="outline" size="sm" onClick={onDelete} aria-label={t('accounts.deleteAria', { login: `${name}, ${login.label}` })}>
+            <Trash2 aria-hidden="true" />
+            {t('accounts.delete')}
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+type ListState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; logins: ProviderLogin[] };
+
+/** Settings > Accounts: your provider logins, grouped by category. */
+export function AccountsSettings() {
+  const { db, user } = useSession();
+  const { family } = useSettingsFamily();
+  const vault = useVault();
+  const [list, setList] = useState<ListState>({ kind: 'loading' });
+  const [adding, setAddingState] = useState(false);
+  // A new key each time the add dialog opens starts it empty.
+  const [addKey, setAddKey] = useState(0);
+  const setAdding = (open: boolean) => {
+    if (open) setAddKey((k) => k + 1);
+    setAddingState(open);
+  };
+  const [editing, setEditing] = useState<ProviderLogin | null>(null);
+  const [deleting, setDeleting] = useState<ProviderLogin | null>(null);
+  const loadGen = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!db || !user) return;
+    const gen = ++loadGen.current;
+    setList({ kind: 'loading' });
+    const result = await listProviderLogins(db, user.id);
+    if (gen !== loadGen.current) return;
+    setList(result.ok ? { kind: 'ready', logins: result.value } : { kind: 'error' });
+  }, [db, user]);
+
+  useEffect(() => {
+    // Loading from Supabase is the external system this effect syncs with.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load, vault.loginsEpoch]);
+
+  // A vault that locks while a dialog holds typed secrets closes the dialog, which drops them.
+  const [seenStatus, setSeenStatus] = useState(vault.status);
+  if (seenStatus !== vault.status) {
+    setSeenStatus(vault.status);
+    if (seenStatus === 'unlocked') {
+      setAddingState(false);
+      setEditing(null);
+    }
+  }
+
+  const groups = useMemo(() => {
+    if (list.kind !== 'ready') return [];
+    return PROVIDER_CATEGORIES.map((c) => ({
+      category: c,
+      logins: list.logins.filter((l) => providerById(l.provider)?.category === c.id),
+    })).filter((g) => g.logins.length > 0);
+  }, [list]);
+  const unknown = list.kind === 'ready' ? list.logins.filter((l) => !categoryById(providerById(l.provider)?.category)) : [];
+  const memberId = family.kind === 'ready' ? family.membership.memberId : null;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-prose flex-1 space-y-2">
+          <h1 className="text-[22px] font-bold">{t('settings.accounts')}</h1>
+          <p className="text-muted-foreground">{t('accounts.intro')}</p>
+        </div>
+        <Button onClick={() => setAdding(true)} disabled={!memberId || list.kind !== 'ready'}>
+          <PlusCircle aria-hidden="true" />
+          {t('accounts.add')}
+        </Button>
+      </div>
+      {list.kind === 'loading' ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('common.loading')}
+        </p>
+      ) : list.kind === 'error' ? (
+        <div className="space-y-2">
+          <p role="alert" className="text-sm text-destructive">
+            {t('accounts.loadFailed')}
+          </p>
+          <Button variant="outline" onClick={() => void load()}>
+            {t('common.tryAgain')}
+          </Button>
+        </div>
+      ) : groups.length === 0 && unknown.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t('accounts.empty')}</p>
+      ) : (
+        <div className="space-y-5">
+          {groups.map((g) => (
+            <section key={g.category.id} aria-labelledby={`accounts-${g.category.id}`} className="space-y-2">
+              <h2 id={`accounts-${g.category.id}`} className="text-base font-semibold">
+                {t(g.category.title)}
+              </h2>
+              <ul className="space-y-2">
+                {g.logins.map((l) => (
+                  <LoginCard key={l.id} login={l} onEdit={() => setEditing(l)} onDelete={() => setDeleting(l)} />
+                ))}
+              </ul>
+            </section>
+          ))}
+          {unknown.length > 0 ? (
+            <section aria-labelledby="accounts-unknown" className="space-y-2">
+              <h2 id="accounts-unknown" className="text-base font-semibold">
+                {t('providers.category.unknown')}
+              </h2>
+              <ul className="space-y-2">
+                {unknown.map((l) => (
+                  <LoginCard key={l.id} login={l} onEdit={() => setEditing(l)} onDelete={() => setDeleting(l)} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      )}
+      {memberId ? <AddDialog key={addKey} open={adding} onOpenChange={setAdding} memberId={memberId} onSaved={() => void load()} /> : null}
+      <EditDialog key={editing?.id ?? 'none'} login={editing} onOpenChange={(o) => (o ? undefined : setEditing(null))} onSaved={() => void load()} />
+      <DeleteDialog key={deleting?.id ?? 'none'} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={() => void load()} />
+    </div>
+  );
+}

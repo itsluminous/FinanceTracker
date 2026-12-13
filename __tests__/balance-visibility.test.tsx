@@ -176,13 +176,20 @@ describe('Balance Visibility', () => {
       expect(sessionStorage.getItem(BALANCE_VISIBILITY_STORAGE_KEY)).toBeNull();
     });
 
-    it('reveals balances when the screen lock check passes', async () => {
+    /** A credential whose authenticator data has the UV (user verified) bit set or not. */
+    const credential = (uv: boolean) => {
+      const data = new Uint8Array(37);
+      data[32] = uv ? 0x05 : 0x01;
+      return { type: 'public-key', response: { getAuthenticatorData: () => data.buffer } };
+    };
+
+    it('reveals balances when the screen lock check passes with user verification', async () => {
       stubTouchDevice();
       vi.stubGlobal('isSecureContext', true);
       vi.stubGlobal('PublicKeyCredential', {
         isUserVerifyingPlatformAuthenticatorAvailable: vi.fn().mockResolvedValue(true),
       });
-      const create = vi.fn().mockResolvedValue({});
+      const create = vi.fn().mockResolvedValue(credential(true));
       vi.stubGlobal('navigator', { ...window.navigator, credentials: { create } });
 
       renderWithProvider(
@@ -200,7 +207,32 @@ describe('Balance Visibility', () => {
       });
     });
 
-    it('falls back to revealing when no platform authenticator is available', async () => {
+    it.each([
+      ['a credential without the user verified bit', () => credential(false)],
+      ['an empty answer', () => null],
+      ['an answer that is not a credential', () => ({})],
+    ])('keeps balances hidden on %s', async (_name, answer) => {
+      stubTouchDevice();
+      vi.stubGlobal('isSecureContext', true);
+      vi.stubGlobal('PublicKeyCredential', {
+        isUserVerifyingPlatformAuthenticatorAvailable: vi.fn().mockResolvedValue(true),
+      });
+      const create = vi.fn().mockResolvedValue(answer());
+      vi.stubGlobal('navigator', { ...window.navigator, credentials: { create } });
+      renderWithProvider(
+        <>
+          <BalanceVisibilityToggle />
+          <BalanceProbe value={1000} />
+        </>
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Show balances' }));
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.getByTestId('balance')).toHaveTextContent(MASKED_BALANCE);
+      expect(sessionStorage.getItem(BALANCE_VISIBILITY_STORAGE_KEY)).toBeNull();
+    });
+
+    it('keeps balances hidden on a phone browser with no platform authenticator', async () => {
       stubTouchDevice();
       vi.stubGlobal('isSecureContext', true);
       vi.stubGlobal('PublicKeyCredential', {
@@ -215,10 +247,28 @@ describe('Balance Visibility', () => {
       );
 
       fireEvent.click(screen.getByRole('button', { name: 'Show balances' }));
+      await act(async () => {});
+      expect(screen.getByTestId('balance')).toHaveTextContent(MASKED_BALANCE);
+    });
 
-      await waitFor(() =>
-        expect(screen.getByTestId('balance')).toHaveTextContent('₹ 1000.00')
+    it('keeps balances hidden when the browser check throws any error, not only a cancel', async () => {
+      stubTouchDevice();
+      vi.stubGlobal('isSecureContext', true);
+      vi.stubGlobal('PublicKeyCredential', {
+        isUserVerifyingPlatformAuthenticatorAvailable: vi.fn().mockResolvedValue(true),
+      });
+      const create = vi.fn().mockRejectedValue(new TypeError('quirk'));
+      vi.stubGlobal('navigator', { ...window.navigator, credentials: { create } });
+      renderWithProvider(
+        <>
+          <BalanceVisibilityToggle />
+          <BalanceProbe value={1000} />
+        </>
       );
+      fireEvent.click(screen.getByRole('button', { name: 'Show balances' }));
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.getByTestId('balance')).toHaveTextContent(MASKED_BALANCE);
     });
   });
 });
