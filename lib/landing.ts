@@ -1,0 +1,86 @@
+import { currentUser } from '@/lib/db/client';
+import { getMyMembership } from '@/lib/db/families';
+import { fetchPendingInvitations } from '@/lib/db/invitations';
+import type { Db } from '@/lib/db/types';
+
+export const ROUTES = {
+  home: '/',
+  signIn: '/auth/login',
+  invitations: '/invitations',
+  createFamily: '/family/new',
+} as const;
+
+export type LandingRoute = (typeof ROUTES)[keyof typeof ROUTES];
+
+/** Routes that work without signing in. Everything else needs a session. */
+export function isPublicRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return path === ROUTES.signIn || path === '/dev' || path.startsWith('/dev/');
+}
+
+export interface LandingFacts {
+  signedIn: boolean;
+  pendingInvitations: number;
+  /** True or false when known. Null when the membership could not be read. */
+  hasFamily: boolean | null;
+}
+
+/**
+ * Where a person goes after signing in:
+ * signed out to sign in, else pending invitations if any, else create a
+ * family if they have none, else home. When the membership read failed, home
+ * is the safe choice: it shows the error and a way to try again, and it never
+ * offers to create a second family.
+ */
+export function landingFor(facts: LandingFacts): LandingRoute {
+  if (!facts.signedIn) return ROUTES.signIn;
+  if (facts.pendingInvitations > 0) return ROUTES.invitations;
+  if (facts.hasFamily === false) return ROUTES.createFamily;
+  return ROUTES.home;
+}
+
+/** Read the facts for landingFor from Supabase. Any failure reads as "unknown", never as "no family". */
+export async function resolveLanding(db: Db): Promise<LandingRoute> {
+  let user;
+  try {
+    user = await currentUser(db);
+  } catch {
+    user = null;
+  }
+  if (!user) return landingFor({ signedIn: false, pendingInvitations: 0, hasFamily: null });
+  const [pending, membership] = await Promise.all([
+    fetchPendingInvitations(db, user.id),
+    getMyMembership(db, user.id),
+  ]);
+  return landingFor({
+    signedIn: true,
+    pendingInvitations: pending.length,
+    hasFamily: membership.ok ? membership.value !== null : null,
+  });
+}
+
+/**
+ * Keys the old app kept in localStorage. Some held amounts in plain text
+ * (form drafts, the chat session, the data cache), and one held the whole
+ * user object for 30 days. The new app stores none of them, so they are
+ * removed on start. Supabase keeps its own session under its own key.
+ */
+const LEGACY_KEYS = ['auth-state-cache', 'finance-assistant-session'];
+const LEGACY_PREFIXES = ['financial-entry-draft-', 'pft_cache_'];
+
+export function clearLegacyStorage(storage: Storage | undefined = globalThis.localStorage): void {
+  if (!storage) return;
+  try {
+    const doomed: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key && (LEGACY_KEYS.includes(key) || LEGACY_PREFIXES.some((p) => key.startsWith(p)))) {
+        doomed.push(key);
+      }
+    }
+    doomed.forEach((key) => storage.removeItem(key));
+  } catch {
+    // Storage is blocked. There is nothing to clean then.
+  }
+}

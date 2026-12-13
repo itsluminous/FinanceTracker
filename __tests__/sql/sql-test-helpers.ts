@@ -187,17 +187,18 @@ export function raiseMessages(sql: string): string[] {
 }
 
 /**
- * The asset categories, read from lib/types.ts (HighMediumRiskAssets then
- * LowRiskAssets, in declaration order).
+ * The asset categories, read from lib/categories.ts
+ * (HIGH_MEDIUM_RISK_CATEGORIES then LOW_RISK_CATEGORIES, in order). They are
+ * the old lib/types.ts interfaces, in the same order.
  */
 export function categoriesFromTypes(): string[] {
-  const src = readRepoFile('lib/types.ts');
-  const keys = (iface: string): string[] => {
-    const m = new RegExp(`export interface ${iface} \\{([^}]*)\\}`).exec(src);
-    if (!m) throw new Error(`interface ${iface} not found in lib/types.ts`);
-    return [...m[1].matchAll(/^\s*(\w+):\s*number;/gm)].map((k) => k[1]);
+  const src = readRepoFile('lib/categories.ts');
+  const keys = (name: string): string[] => {
+    const m = new RegExp(`export const ${name} = \\[([^\\]]*)\\]`).exec(src);
+    if (!m) throw new Error(`list ${name} not found in lib/categories.ts`);
+    return [...m[1].matchAll(/'(\w+)'/g)].map((k) => k[1]);
   };
-  return [...keys('HighMediumRiskAssets'), ...keys('LowRiskAssets')];
+  return [...keys('HIGH_MEDIUM_RISK_CATEGORIES'), ...keys('LOW_RISK_CATEGORIES')];
 }
 
 /** Quoted names in a normalized `x in('a','b',...)` list that follows `prefix`. */

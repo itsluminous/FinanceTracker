@@ -5,9 +5,10 @@
   "scripts": {
     "dev": "TURBOPACK=0 next dev",
     "dev:turbo": "next dev --turbo",
+    "dev:preview": "PF_DEV_PREVIEW=1 next dev",
     "build": "next build",
-    "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "test": "vitest --run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",

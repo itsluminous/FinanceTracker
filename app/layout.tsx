@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme-provider";
 import { BalanceVisibilityProvider } from "@/components/balance-visibility";
 import { DebugConsole } from "@/components/debug-console";
+import { t } from "@/lib/i18n";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -18,8 +19,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Finance Tracker",
-  description: "Track and manage your personal finances",
+  title: t("app.title"),
+  description: t("app.description"),
 };
 
 export default function RootLayout({

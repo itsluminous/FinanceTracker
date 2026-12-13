@@ -5,20 +5,16 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-green?logo=supabase)](https://supabase.com/)
 
-A responsive web application for tracking and visualizing financial assets across multiple profiles with role-based access control.
+A web app for tracking a family's savings and investments. It is a static site: the browser talks straight to Supabase, and the database's row level security decides who sees what.
 
 ## Features
 
-- 🔐 **Secure Authentication** - Supabase Auth with automatic admin assignment for first user
-- 👥 **Multi-User Access Control** - Admin approval workflow with read-only, edit, and admin roles
-- 📊 **Profile Management** - Track finances for multiple family members independently
-- 💰 **Financial Data Entry** - Comprehensive asset tracking across risk categories
-- 🤖 **Guided Chat Assistant** - Step-by-step data entry with auto-calculations and expression support
-- 📈 **Visual Analytics** - Interactive charts showing risk distribution and asset trends
-- 🙈 **Balance Privacy** - Balances hidden by default; eye toggle with 15-minute auto-hide and biometric/screen-lock check on phones
-- 🎯 **Combined Portfolio View** - Aggregate view across all profiles
-- 📱 **Responsive Design** - Optimized for mobile, tablet, and desktop
-- 🔒 **Row Level Security** - Database-level access control via Supabase RLS
+- 🔐 **Sign in and sign up** with email and password (Supabase Auth)
+- 👪 **Families.** Create a family, or accept an invitation to one. An invitation does nothing until you tap Accept
+- 🛡️ **Row level security.** Every read and write is checked in the database. There is no server code and no service key
+- 🙈 **Balance privacy.** Balances are hidden by default. The eye button shows them for 15 minutes
+
+The new home page, charts and entry screens are being rebuilt.
 
 ## Quick Start
 
@@ -50,8 +46,8 @@ A responsive web application for tracking and visualizing financial assets acros
 4. Set up the database:
    - Go to your Supabase project dashboard
    - Navigate to SQL Editor
-   - Run the SQL script from `sql/database-setup.sql`
-   - **Upgrading an existing database?** Run the scripts in `sql/migrations/` in date order instead (e.g. `sql/migrations/2026-10-02-add-bonds-us-stocks.sql` adds the Bonds and US Stocks columns and rebuilds the generated totals)
+   - For a new project, run `supabase/DB_Setup.sql`
+   - For the existing project, run the files in `supabase/migrations/` in name order, then the matching `supabase/verify_*.sql`. Each migration has a `supabase/ROLLBACK_*.md` beside it
 
 5. Run the development server:
    ```bash
@@ -65,18 +61,19 @@ A responsive web application for tracking and visualizing financial assets acros
 ```bash
 # Development
 npm run dev          # Start development server
+npm run dev:preview  # Run the app against made-up families, no Supabase needed. Open /dev/preview
 
 # Testing
 npm test             # Run all tests once
 npm run test:watch   # Run tests in watch mode
 npm run test:ui      # Run tests with UI
 
-# Linting
+# Checks
 npm run lint         # Run ESLint
+npm run typecheck    # Run the TypeScript checker
 
 # Building
-npm run build        # Build for production
-npm start            # Start production server
+npm run build        # Build the static site into out/
 ```
 
 ## Technology Stack
@@ -91,13 +88,6 @@ npm start            # Start production server
 
 ## Testing
 
-The application has comprehensive test coverage:
-
-- ✅ Unit tests for all core functionality
-- ✅ Integration tests for component interactions  
-- ✅ Property-based tests for universal correctness properties
-- ✅ Component tests for UI behavior
-
 ### Running Tests
 
 ```bash
@@ -111,12 +101,12 @@ npm run test:watch
 npm run test:ui
 ```
 
-### Test Coverage
+### What the tests cover
 
-- **Test files** covering all features
-- **Property-based tests** validating correctness properties
-- All authentication, authorization, and data management flows tested
-- Responsive design and error handling verified
+- The data layer calls the right tables and RPCs, and saves only the caller's own values
+- Where a person lands after sign-in
+- No server route, service key or person picker comes back
+- Static checks of the SQL schema and history migration
 
 ## Deployment
 
@@ -169,103 +159,42 @@ npm run build
 
 After deployment, verify:
 
-1. ✅ Authentication works (sign up and log in)
-2. ✅ First user gets admin role automatically
-3. ✅ Subsequent users require admin approval
-4. ✅ Profile creation and management works
-5. ✅ Financial data entry and calculations work
-6. ✅ Analytics charts display correctly
-7. ✅ Responsive design works on mobile, tablet, and desktop
-8. ✅ RLS policies enforce proper access control
+1. Sign up and sign in work
+2. A new account with an invitation lands on Your invitations, and Accept joins the family
+3. A new account with no invitation lands on Start your family
+4. A member lands on the home page and sees the family's members
+5. The site works on a phone and a desktop, in light and dark
 
 ## CI/CD
 
-GitHub Actions workflow (`.github/workflows/ci.yml`) automatically:
-- Runs on push to `main` and `develop` branches
-- Runs on pull requests
-- Executes linting checks
-- Runs all tests
-- Builds the application
-
-### Setting up GitHub Secrets (Optional)
-
-The CI workflow will use placeholder values for environment variables if secrets are not configured. However, for a complete build verification, you can add these secrets to your GitHub repository:
-
-1. Go to repository Settings → Secrets and variables → Actions
-2. Add the following secrets (optional):
-   - `NEXT_PUBLIC_SUPABASE_URL` - Your Supabase project URL
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Your Supabase anonymous key
-
-**Note**: The build will succeed even without these secrets, using placeholder values during the build process. The actual environment variables are only required at runtime when the application is deployed.
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main` and `develop`. It runs lint, typecheck, tests and the static build, then checks that `out/index.html` exists and that the build holds no dev preview. Every action is pinned to a commit. The build uses placeholder Supabase values, so it needs no secrets.
 
 ## Project Structure
 
 ```
 personal-finance-tracker/
-├── app/                    # Next.js app directory
-│   ├── api/               # API routes
-│   ├── auth/              # Authentication pages
-│   ├── admin/             # Admin panel
-│   ├── analytics/         # Analytics page
-│   └── profiles/          # Profile management
+├── app/                    # Pages: sign in, invitations, create a family, home
+│   └── dev/                # Dev-only preview pages (page.dev.tsx), never built
 ├── components/            # React components
-│   ├── ui/               # Reusable UI components
-│   └── ...               # Feature components
-├── lib/                   # Utility functions and types
+│   └── ui/               # Reusable UI components
+├── lib/
+│   ├── db/               # Data layer over supabase-js (families, members, invitations, values)
+│   └── dev-preview/      # Fake Supabase with made-up families, for npm run dev:preview
+├── locales/en/            # Every string the app shows
 ├── __tests__/            # Test files
-├── sql/                   # Database scripts (run in the Supabase SQL Editor)
-│   ├── database-setup.sql # Full schema, triggers, and RLS policies for fresh installs
-│   ├── migrations/        # Dated, incremental changes for existing databases
-│   └── maintenance/       # Operational scripts: reset database, delete a user, re-create signup trigger
-└── .github/workflows/    # CI/CD configuration
+├── supabase/              # New schema, migrations, rollback notes and verify scripts
+├── sql/                   # Old schema, kept until the history check is done
+└── .github/workflows/    # CI
 ```
 
 ## Key Features
 
-### Authentication & Authorization
-- First user automatically becomes admin
-- Subsequent users require admin approval
-- Three permission levels: read-only, edit, admin
-- Row Level Security enforces access at database level
-
-### Profile Management
-- Create multiple profiles for family members
-- Profiles can exist independently
-- Admin can link existing profiles to users
-- Cascade deletion of profile data
-
-### Financial Data Entry
-- Track 20 different asset categories:
-  - **High/Medium Risk**: Direct Equity, ESOPs, Equity PMS, ULIP, Real Estate, Real Estate Funds, Private Equity, Equity Mutual Funds, Structured Products - Equity, US Stocks
-  - **Low Risk**: Bank Balance, Debt Mutual Funds, Endowment Plans, Fixed Deposits, NPS, EPF, PPF, Structured Products - Debt, Gold ETFs/Funds, Bonds
-- Automatic calculation of totals
-- Decimal precision preservation (2 decimal places)
-- Pre-fill with most recent data
-- Historical record keeping
-
-### Guided Chat Assistant
-- Floating chat button on the Financial Entry page for quick, guided data entry
-- Step-by-step conversation flow:
-  1. Select profile → Pick date → Enter stock values (incl. US Stocks) → Mutual funds → Bank accounts → Other assets (ending with Bonds) → Review & save
-- **Auto-calculations** — No manual math needed:
-  - Direct Equity = Total Stocks − Gold − Silver
-  - Gold ETFs/Funds = Gold + Silver
-  - Equity MF = Total MF − Arbitrage/Debt Funds
-  - Bank Balance & FDs = Sum across all banks
-- **Expression support** — Enter `12,89,502 + 8,64,670` and it computes automatically
-- **Indian-style commas** — Understands `₹13,67,986` format natively
-- **Smart validation** — Catches negative values, amounts exceeding totals, and invalid input with contextual error messages
-- **Bank loop** — Steps through common banks (HDFC, SBI, ICICI, Canara) and allows adding more
-- **Creates or updates** — Detects if an entry exists for the selected date and updates it
-- **Session persistence** — Conversation survives page reloads for 24 hours (stored in localStorage)
-- **Restart anytime** — Restart button in the header with confirmation to prevent accidental loss
-
-### Analytics & Visualization
-- Risk distribution pie charts
-- Asset trend line graphs
-- Time period filters (30 days, 3 months, 1 year)
-- Combined portfolio view across all profiles
-- Responsive chart rendering
+### Families
+- Anyone can sign up
+- After sign-in you see your invitations first, if you have any. Otherwise you create a family, or go home if you have one
+- The person who creates a family is its first admin
+- One family per person for now
+- History from the old app sits in placeholder members. An admin invites the right email for each one
 
 ### Balance Privacy
 - All monetary values are **hidden by default** on page load, shown as `₹ ••••••`
@@ -295,11 +224,10 @@ If the build fails:
 ### Database Issues
 
 If database operations fail:
-1. Verify Supabase credentials in `.env.local`
-2. Ensure `sql/database-setup.sql` has been run (plus any newer scripts in `sql/migrations/`)
-3. Check RLS policies are enabled in Supabase dashboard
-4. If sign-ups fail to create a `user_profiles` row, re-run `sql/maintenance/fix-user-profile-creation.sql` to recreate the signup trigger
-5. To wipe everything and start over, run `sql/maintenance/reset-database.sql` followed by `sql/database-setup.sql` (**deletes all data and users**)
+1. Check the Supabase address and key in `.env.local`
+2. Check that `supabase/DB_Setup.sql` (new project) or the files in `supabase/migrations/` (existing project) have been run, and that the `supabase/verify_*.sql` results all pass
+3. Check that row level security is on in the Supabase dashboard
+4. Keep "Confirm email" and "Secure email change" on in Supabase Auth. Invitations rely on them
 
 ### Test Failures
 

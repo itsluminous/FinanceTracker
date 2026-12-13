@@ -1,0 +1,648 @@
+/**
+ * DEV AND TEST ONLY. An in-memory stand-in for the parts of supabase-js the
+ * app uses: auth (password sign-in and sign-up), from(...) queries on
+ * families, family_members and category_values, and the schema's RPCs. It
+ * makes no network call and holds only made-up data.
+ *
+ * It copies the schema's rules closely enough to drive every screen: what a
+ * user may read, the membership guards (accept, decline, leave, admin
+ * changes), one active family per user, at least one admin, and linking an
+ * invitation to an account by its confirmed email. It is not the database.
+ * The real rules are in supabase/DB_Setup.sql and its static tests.
+ *
+ * The app reaches it only through lib/dev-preview/fake-browser-client.ts,
+ * which next.config.ts aliases in under `npm run dev:preview`.
+ */
+import type { CategoryKey, MemberLevel, MemberStatus, ValueSource } from '@/lib/database.types';
+import { CATEGORIES } from '@/lib/categories';
+
+export interface FakeUser {
+  id: string;
+  email: string;
+  password: string;
+  confirmed: boolean;
+}
+interface FamilyRow {
+  id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+interface MemberRow {
+  id: string;
+  family_id: string;
+  invited_email: string | null;
+  user_id: string | null;
+  accepted_user_id: string | null;
+  display_name: string;
+  level: MemberLevel;
+  status: MemberStatus;
+  legacy_profile_id: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+interface ValueRow {
+  id: string;
+  member_id: string;
+  value_date: string;
+  category: CategoryKey;
+  value_paise: number;
+  source: ValueSource;
+  created_at: string;
+  updated_at: string;
+}
+export interface FakeState {
+  users: FakeUser[];
+  sessionUserId: string | null;
+  families: FamilyRow[];
+  family_members: MemberRow[];
+  category_values: ValueRow[];
+  /** When true, every call fails as if the network were down. */
+  offline: boolean;
+  seq: number;
+}
+
+export interface FakeStorage {
+  load(): FakeState | null;
+  save(state: FakeState): void;
+}
+
+export function memoryStorage(initial?: FakeState): FakeStorage {
+  let current = initial ? structuredClone(initial) : null;
+  return {
+    load: () => (current ? structuredClone(current) : null),
+    save: (state) => {
+      current = structuredClone(state);
+    },
+  };
+}
+
+type Row = Record<string, unknown>;
+type PgError = { code: string; message: string; details: null; hint: null };
+type Result = { data: unknown; error: PgError | null };
+
+const pgError = (code: string, message: string): PgError => ({ code, message, details: null, hint: null });
+const NOW = '2026-12-13T09:00:00.000Z';
+
+function uuid(state: FakeState): string {
+  state.seq += 1;
+  return `00000000-0000-4000-8000-${state.seq.toString(16).padStart(12, '0')}`;
+}
+
+class Rejected extends Error {
+  constructor(readonly pg: PgError) {
+    super(pg.message);
+  }
+}
+
+function networkError(): TypeError {
+  return new TypeError('Failed to fetch');
+}
+
+type Filter = (row: Row) => boolean;
+
+/** A thenable query in the shape supabase-js returns. */
+class FakeQuery implements PromiseLike<Result> {
+  private filters: Filter[] = [];
+  private orderBy: { column: string; ascending: boolean } | null = null;
+  private max: number | null = null;
+  private returning: string | null = null;
+  private single: 'maybe' | 'one' | null = null;
+
+  constructor(
+    private readonly fake: FakeSupabase,
+    private readonly table: string,
+    private readonly op: 'select' | 'insert' | 'update',
+    private readonly payload: Row | null,
+    columns: string | null,
+  ) {
+    if (op === 'select') this.returning = columns ?? '*';
+  }
+
+  select(columns = '*') {
+    this.returning = columns;
+    return this;
+  }
+  eq(column: string, value: unknown) {
+    this.filters.push((row) => row[column] === value);
+    return this;
+  }
+  neq(column: string, value: unknown) {
+    this.filters.push((row) => row[column] !== value);
+    return this;
+  }
+  is(column: string, value: null | boolean) {
+    this.filters.push((row) => (row[column] ?? null) === value);
+    return this;
+  }
+  in(column: string, values: readonly unknown[]) {
+    this.filters.push((row) => values.includes(row[column]));
+    return this;
+  }
+  gte(column: string, value: string) {
+    this.filters.push((row) => String(row[column]) >= value);
+    return this;
+  }
+  lte(column: string, value: string) {
+    this.filters.push((row) => String(row[column]) <= value);
+    return this;
+  }
+  order(column: string, options?: { ascending?: boolean }) {
+    this.orderBy = { column, ascending: options?.ascending ?? true };
+    return this;
+  }
+  limit(count: number) {
+    this.max = count;
+    return this;
+  }
+  maybeSingle() {
+    this.single = 'maybe';
+    return this;
+  }
+
+  then<A = Result, B = never>(
+    onFulfilled?: ((value: Result) => A | PromiseLike<A>) | null,
+    onRejected?: ((reason: unknown) => B | PromiseLike<B>) | null,
+  ): PromiseLike<A | B> {
+    return Promise.resolve()
+      .then(() => this.fake.runQuery(this.table, this.op, this.payload, this.filters, {
+        order: this.orderBy,
+        limit: this.max,
+        returning: this.returning,
+        single: this.single,
+      }))
+      .then(onFulfilled, onRejected);
+  }
+}
+
+type AuthListener = (event: string, session: unknown) => void;
+
+export class FakeSupabase {
+  private listeners = new Set<AuthListener>();
+
+  constructor(private readonly storage: FakeStorage, private readonly seed: () => FakeState) {}
+
+  // ---------------------------------------------------------------- state
+  private read(): FakeState {
+    return this.storage.load() ?? this.seed();
+  }
+  private write(state: FakeState) {
+    this.storage.save(state);
+  }
+  /** Run a change on a copy. A rejection leaves the stored state as it was, like a rolled back transaction. */
+  private transact<T>(change: (state: FakeState) => T): T {
+    const state = this.read();
+    if (state.offline) throw networkError();
+    const result = change(state);
+    this.write(state);
+    return result;
+  }
+  snapshot(): FakeState {
+    return this.read();
+  }
+  reset(state: FakeState) {
+    this.write(structuredClone(state));
+  }
+
+  // ---------------------------------------------------------------- auth
+  private userObject(user: FakeUser) {
+    return {
+      id: user.id,
+      email: user.email,
+      aud: 'authenticated',
+      role: 'authenticated',
+      app_metadata: {},
+      user_metadata: {},
+      created_at: NOW,
+    };
+  }
+  private sessionFor(user: FakeUser) {
+    return {
+      access_token: `preview-${user.id}`,
+      refresh_token: 'preview',
+      token_type: 'bearer',
+      expires_in: 3600,
+      user: this.userObject(user),
+    };
+  }
+  private emit(event: string, session: unknown) {
+    for (const listener of this.listeners) setTimeout(() => listener(event, session), 0);
+  }
+  private sessionUser(state: FakeState): FakeUser | null {
+    return state.users.find((u) => u.id === state.sessionUserId) ?? null;
+  }
+
+  readonly auth = {
+    getUser: async () => {
+      const state = this.read();
+      if (state.offline) throw networkError();
+      const user = this.sessionUser(state);
+      return user
+        ? { data: { user: this.userObject(user) }, error: null }
+        : { data: { user: null }, error: { name: 'AuthSessionMissingError', message: 'Auth session missing!' } };
+    },
+    getSession: async () => {
+      const state = this.read();
+      const user = this.sessionUser(state);
+      return { data: { session: user ? this.sessionFor(user) : null }, error: null };
+    },
+    signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
+      const state = this.read();
+      if (state.offline) {
+        return { data: { user: null, session: null }, error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch' } };
+      }
+      const user = state.users.find((u) => u.email === email.trim().toLowerCase());
+      if (!user || user.password !== password) {
+        return { data: { user: null, session: null }, error: { name: 'AuthApiError', message: 'Invalid login credentials', status: 400 } };
+      }
+      if (!user.confirmed) {
+        return { data: { user: null, session: null }, error: { name: 'AuthApiError', message: 'Email not confirmed', status: 400 } };
+      }
+      state.sessionUserId = user.id;
+      this.write(state);
+      const session = this.sessionFor(user);
+      this.emit('SIGNED_IN', session);
+      return { data: { user: session.user, session }, error: null };
+    },
+    /**
+     * Confirm email is on, as in the live project: no session comes back. The
+     * preview treats the confirmation link as already opened, so the account
+     * can sign in at once, and the sign-up trigger links its invitations.
+     */
+    signUp: async ({ email, password }: { email: string; password: string }) => {
+      const state = this.read();
+      if (state.offline) {
+        return { data: { user: null, session: null }, error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch' } };
+      }
+      const address = email.trim().toLowerCase();
+      const existing = state.users.find((u) => u.email === address);
+      if (existing) {
+        // Supabase answers the same way for a taken email, so it leaks nothing.
+        return { data: { user: { ...this.userObject(existing), id: uuid(state) }, session: null }, error: null };
+      }
+      const user: FakeUser = { id: uuid(state), email: address, password, confirmed: true };
+      state.users.push(user);
+      for (const row of state.family_members) {
+        if (row.invited_email === address && row.status === 'invited' && row.user_id === null && row.deleted_at === null) {
+          row.user_id = user.id;
+        }
+      }
+      this.write(state);
+      return { data: { user: this.userObject(user), session: null }, error: null };
+    },
+    signOut: async () => {
+      const state = this.read();
+      state.sessionUserId = null;
+      this.write(state);
+      this.emit('SIGNED_OUT', null);
+      return { error: null };
+    },
+    onAuthStateChange: (listener: AuthListener) => {
+      this.listeners.add(listener);
+      const state = this.read();
+      const user = this.sessionUser(state);
+      setTimeout(() => listener('INITIAL_SESSION', user ? this.sessionFor(user) : null), 0);
+      return { data: { subscription: { unsubscribe: () => this.listeners.delete(listener) } } };
+    },
+  };
+
+  // ---------------------------------------------------------------- rules
+  private activeRow(state: FakeState, uid: string | null, familyId?: string): MemberRow | undefined {
+    if (!uid) return undefined;
+    return state.family_members.find(
+      (m) => m.user_id === uid && m.status === 'active' && m.deleted_at === null && (!familyId || m.family_id === familyId),
+    );
+  }
+  private isMember(state: FakeState, uid: string | null, familyId: string) {
+    return this.activeRow(state, uid, familyId) !== undefined;
+  }
+  private isAdmin(state: FakeState, uid: string | null, familyId: string) {
+    return this.activeRow(state, uid, familyId)?.level === 'admin';
+  }
+  private isInvitee(state: FakeState, uid: string | null, familyId: string) {
+    return state.family_members.some(
+      (m) => m.family_id === familyId && m.user_id === uid && uid !== null && m.status === 'invited' && m.deleted_at === null,
+    );
+  }
+  private canSee(state: FakeState, uid: string | null, table: string, row: Row): boolean {
+    if (table === 'families') {
+      const id = row.id as string;
+      return this.isMember(state, uid, id) || this.isInvitee(state, uid, id);
+    }
+    if (table === 'family_members') {
+      return (uid !== null && row.user_id === uid) || this.isMember(state, uid, row.family_id as string);
+    }
+    if (table === 'category_values') {
+      const target = state.family_members.find((m) => m.id === row.member_id && m.deleted_at === null);
+      return !!target && this.isMember(state, uid, target.family_id);
+    }
+    return false;
+  }
+  private linkByEmail(state: FakeState, row: MemberRow) {
+    if (row.status === 'placeholder') {
+      Object.assign(row, { user_id: null, accepted_user_id: null, invited_email: null, level: 'member' });
+      return;
+    }
+    if (row.status === 'active') row.accepted_user_id = row.user_id;
+    if (row.status === 'invited' && row.invited_email) {
+      if (row.accepted_user_id) {
+        row.user_id = row.accepted_user_id;
+      } else {
+        const user = state.users.find((u) => u.email === row.invited_email && u.confirmed);
+        row.user_id = user?.id ?? null;
+      }
+    }
+  }
+  /** The deferred count checks of check_family_member_counts. */
+  private checkCounts(state: FakeState) {
+    const active = state.family_members.filter((m) => m.status === 'active' && m.deleted_at === null && m.user_id);
+    const perUser = new Map<string, number>();
+    for (const m of active) perUser.set(m.user_id as string, (perUser.get(m.user_id as string) ?? 0) + 1);
+    if ([...perUser.values()].some((n) => n > 1)) {
+      throw new Rejected(pgError('23505', 'You are already in a family. Leave it before you join another one.'));
+    }
+    for (const family of state.families) {
+      const members = state.family_members.filter((m) => m.family_id === family.id && m.deleted_at === null);
+      if (members.length > 0 && !members.some((m) => m.status === 'active' && m.level === 'admin')) {
+        throw new Rejected(pgError('23514', 'A family needs at least one admin.'));
+      }
+    }
+  }
+  /** guard_family_member_update, in short. */
+  private guardUpdate(state: FakeState, uid: string, before: MemberRow, after: MemberRow) {
+    const deny = (message: string) => {
+      throw new Rejected(pgError('42501', message));
+    };
+    if (after.family_id !== before.family_id || after.id !== before.id) deny('A membership cannot move to another family.');
+    if (this.isAdmin(state, uid, before.family_id)) {
+      if (after.user_id && after.user_id !== before.user_id) deny('Only the invitee can link a membership to their account.');
+      if (after.status === 'active' && before.status !== 'active' && after.user_id !== uid) {
+        deny('Only the person invited can accept this invitation.');
+      }
+      return;
+    }
+    if (before.user_id !== uid || before.deleted_at) deny('You can only change your own membership.');
+    const sameDetails =
+      after.display_name === before.display_name &&
+      after.level === before.level &&
+      after.invited_email === before.invited_email &&
+      after.deleted_at === null;
+    if (before.status === 'invited' && (after.status === 'active' || after.status === 'declined') && after.user_id === uid && sameDetails) {
+      return;
+    }
+    if (before.status === 'active' && after.status === 'placeholder' && after.user_id === null && after.invited_email === null) {
+      return;
+    }
+    deny('You can accept, decline or leave. Ask an admin for other changes.');
+  }
+
+  // ---------------------------------------------------------------- queries
+  from(table: string) {
+    return {
+      select: (columns?: string) => new FakeQuery(this, table, 'select', null, columns ?? '*'),
+      insert: (row: Row) => new FakeQuery(this, table, 'insert', row, null),
+      update: (changes: Row) => new FakeQuery(this, table, 'update', changes, null),
+    };
+  }
+
+  private project(state: FakeState, uid: string | null, row: Row, columns: string): Row {
+    if (columns.trim() === '*') return { ...row };
+    const out: Row = {};
+    for (const part of columns.split(/,(?![^(]*\))/).map((c) => c.trim()).filter(Boolean)) {
+      const embed = /^(\w+)\(([^)]*)\)$/.exec(part);
+      if (embed && embed[1] === 'families') {
+        const family = state.families.find((f) => f.id === row.family_id);
+        out.families = family && this.canSee(state, uid, 'families', family as unknown as Row)
+          ? this.project(state, uid, family as unknown as Row, embed[2])
+          : null;
+      } else {
+        out[part] = row[part];
+      }
+    }
+    return out;
+  }
+
+  runQuery(
+    table: string,
+    op: 'select' | 'insert' | 'update',
+    payload: Row | null,
+    filters: Filter[],
+    options: { order: { column: string; ascending: boolean } | null; limit: number | null; returning: string | null; single: 'maybe' | 'one' | null },
+  ): Result {
+    try {
+      return this.transact((state) => {
+        const uid = state.sessionUserId;
+        if (!uid) throw new Rejected(pgError('42501', 'permission denied'));
+        const rows = (state as unknown as Record<string, Row[]>)[table];
+        if (!rows) throw new Rejected(pgError('42P01', 'unknown table'));
+        let touched: Row[];
+        if (op === 'select') {
+          touched = rows.filter((r) => this.canSee(state, uid, table, r) && filters.every((f) => f(r)));
+        } else if (op === 'insert') {
+          touched = [this.insert(state, uid, table, payload as Row)];
+        } else {
+          touched = this.update(state, uid, table, payload as Row, filters);
+        }
+        if (options.order) {
+          const { column, ascending } = options.order;
+          touched = [...touched].sort((a, b) => {
+            const x = String(a[column]);
+            const y = String(b[column]);
+            return (x < y ? -1 : x > y ? 1 : 0) * (ascending ? 1 : -1);
+          });
+        }
+        if (options.limit !== null) touched = touched.slice(0, options.limit);
+        if (options.returning === null) return { data: null, error: null };
+        const visible = touched
+          .filter((r) => this.canSee(state, uid, table, r))
+          .map((r) => this.project(state, uid, r, options.returning as string));
+        if (options.single) return { data: visible[0] ?? null, error: null };
+        return { data: visible, error: null };
+      });
+    } catch (error) {
+      if (error instanceof Rejected) return { data: null, error: error.pg };
+      throw error;
+    }
+  }
+
+  private insert(state: FakeState, uid: string, table: string, payload: Row): Row {
+    if (table !== 'family_members') throw new Rejected(pgError('42501', 'permission denied'));
+    const familyId = payload.family_id as string;
+    if (!this.isAdmin(state, uid, familyId)) throw new Rejected(pgError('42501', 'Only a family admin can add members.'));
+    if (payload.user_id) throw new Rejected(pgError('42501', 'Invite people by email.'));
+    const status = (payload.status as MemberStatus) ?? 'invited';
+    if (status !== 'invited' && status !== 'placeholder') throw new Rejected(pgError('42501', 'A new member starts as invited.'));
+    const email = typeof payload.invited_email === 'string' ? payload.invited_email.trim().toLowerCase() : null;
+    if (email && state.family_members.some((m) => m.family_id === familyId && m.invited_email === email && !m.deleted_at)) {
+      throw new Rejected(pgError('23505', 'duplicate key value violates unique constraint'));
+    }
+    const row: MemberRow = {
+      id: uuid(state),
+      family_id: familyId,
+      invited_email: email,
+      user_id: null,
+      accepted_user_id: null,
+      display_name: String(payload.display_name ?? '').trim(),
+      level: (payload.level as MemberLevel) ?? 'member',
+      status,
+      legacy_profile_id: null,
+      created_at: NOW,
+      updated_at: NOW,
+      deleted_at: null,
+    };
+    this.linkByEmail(state, row);
+    state.family_members.push(row);
+    this.checkCounts(state);
+    return row as unknown as Row;
+  }
+
+  private update(state: FakeState, uid: string, table: string, changes: Row, filters: Filter[]): Row[] {
+    if (table === 'families') {
+      const targets = state.families.filter(
+        (f) => this.isAdmin(state, uid, f.id) && filters.every((fn) => fn(f as unknown as Row)),
+      );
+      for (const family of targets) family.name = String(changes.name ?? family.name);
+      return targets as unknown as Row[];
+    }
+    if (table !== 'family_members') throw new Rejected(pgError('42501', 'permission denied'));
+    const targets = state.family_members.filter(
+      (m) =>
+        (this.isAdmin(state, uid, m.family_id) || m.user_id === uid) &&
+        filters.every((fn) => fn(m as unknown as Row)),
+    );
+    const updated: Row[] = [];
+    for (const row of targets) {
+      const before = { ...row };
+      const after: MemberRow = { ...row, ...(changes as Partial<MemberRow>) };
+      if (typeof after.invited_email === 'string') after.invited_email = after.invited_email.trim().toLowerCase();
+      this.guardUpdate(state, uid, before, after);
+      if (after.status === 'active' && !after.user_id) after.status = 'placeholder';
+      this.linkByEmail(state, after);
+      Object.assign(row, after);
+      updated.push(row as unknown as Row);
+    }
+    this.checkCounts(state);
+    return updated;
+  }
+
+  // ---------------------------------------------------------------- RPCs
+  async rpc(name: string, args: Record<string, unknown>): Promise<Result> {
+    try {
+      const data = this.transact((state) => {
+        const uid = state.sessionUserId;
+        if (!uid) throw new Rejected(pgError('28000', 'Sign in first.'));
+        switch (name) {
+          case 'create_family':
+            return this.createFamily(state, uid, args);
+          case 'save_category_values':
+            return this.saveValues(state, uid, args);
+          case 'family_daily_totals':
+            return this.totals(state, uid, args);
+          case 'claim_placeholder':
+            return this.claim(state, uid, args);
+          default:
+            throw new Rejected(pgError('PGRST202', 'function not found'));
+        }
+      });
+      return { data, error: null };
+    } catch (error) {
+      if (error instanceof Rejected) return { data: null, error: error.pg };
+      throw error;
+    }
+  }
+
+  private createFamily(state: FakeState, uid: string, args: Record<string, unknown>): string {
+    const name = String(args.p_name ?? '').trim();
+    const display = String(args.p_display_name ?? '').trim();
+    if (name.length < 1 || name.length > 100 || display.length < 1 || display.length > 200) {
+      throw new Rejected(pgError('22023', 'Give the family a name.'));
+    }
+    if (this.activeRow(state, uid)) {
+      throw new Rejected(pgError('23505', 'You are already in a family. Leave it before you start a new one.'));
+    }
+    const familyId = uuid(state);
+    state.families.push({ id: familyId, name, created_by: uid, created_at: NOW, updated_at: NOW });
+    const email = state.users.find((u) => u.id === uid)?.email ?? null;
+    state.family_members.push({
+      id: uuid(state),
+      family_id: familyId,
+      invited_email: email,
+      user_id: uid,
+      accepted_user_id: uid,
+      display_name: display,
+      level: 'admin',
+      status: 'active',
+      legacy_profile_id: null,
+      created_at: NOW,
+      updated_at: NOW,
+      deleted_at: null,
+    });
+    return familyId;
+  }
+
+  private saveValues(state: FakeState, uid: string, args: Record<string, unknown>): number {
+    const member = state.family_members.find((m) => m.id === args.p_member);
+    if (!member || member.user_id !== uid || member.status !== 'active' || member.deleted_at) {
+      throw new Rejected(pgError('42501', 'You can only save your own values.'));
+    }
+    const values = args.p_values as Record<string, unknown>;
+    let count = 0;
+    for (const [key, value] of Object.entries(values ?? {})) {
+      if (!(CATEGORIES as readonly string[]).includes(key) || typeof value !== 'number' || !Number.isSafeInteger(value)) {
+        throw new Rejected(pgError('22023', 'The values could not be read.'));
+      }
+      const index = state.category_values.findIndex(
+        (v) => v.member_id === member.id && v.value_date === args.p_date && v.category === key,
+      );
+      if (value === 0) {
+        if (index >= 0) state.category_values.splice(index, 1);
+      } else if (index >= 0) {
+        Object.assign(state.category_values[index], { value_paise: value, source: args.p_source ?? 'manual' });
+      } else {
+        state.category_values.push({
+          id: uuid(state),
+          member_id: member.id,
+          value_date: String(args.p_date),
+          category: key as CategoryKey,
+          value_paise: value,
+          source: (args.p_source as ValueSource) ?? 'manual',
+          created_at: NOW,
+          updated_at: NOW,
+        });
+      }
+      count += 1;
+    }
+    return count;
+  }
+
+  private totals(state: FakeState, uid: string, args: Record<string, unknown>) {
+    const familyId = args.p_family as string;
+    const wanted = args.p_members as string[] | null;
+    const memberIds = new Set(
+      state.family_members
+        .filter((m) => m.family_id === familyId && !m.deleted_at && (!wanted || wanted.includes(m.id)))
+        .map((m) => m.id),
+    );
+    return state.category_values
+      .filter((v) => memberIds.has(v.member_id) && this.canSee(state, uid, 'category_values', v as unknown as Row))
+      .filter((v) => (!args.p_from || v.value_date >= String(args.p_from)) && (!args.p_to || v.value_date <= String(args.p_to)))
+      .map((v) => ({ member_id: v.member_id, value_date: v.value_date, category: v.category, value_paise: v.value_paise }));
+  }
+
+  private claim(state: FakeState, uid: string, args: Record<string, unknown>): string {
+    const placeholder = state.family_members.find((m) => m.id === args.p_placeholder && m.status === 'placeholder' && !m.deleted_at);
+    if (!placeholder || !this.isAdmin(state, uid, placeholder.family_id)) {
+      throw new Rejected(pgError('42501', 'Only an admin of this family can take over a placeholder.'));
+    }
+    const mine = this.activeRow(state, uid, placeholder.family_id) as MemberRow;
+    if (state.category_values.some((v) => v.member_id === mine.id)) {
+      throw new Rejected(pgError('42501', 'You already have values of your own.'));
+    }
+    Object.assign(placeholder, { user_id: uid, accepted_user_id: uid, status: 'active', level: mine.level, invited_email: mine.invited_email });
+    Object.assign(mine, { user_id: null, accepted_user_id: null, status: 'placeholder', invited_email: null, level: 'member', deleted_at: NOW });
+    this.checkCounts(state);
+    return placeholder.id;
+  }
+}

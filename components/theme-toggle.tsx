@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Moon, Sun, Monitor } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import {
   Tooltip,
   TooltipContent,
@@ -22,7 +23,8 @@ export function ThemeToggle() {
   if (!mounted) {
     return (
       <Button variant="ghost" size="icon" className="h-10 w-10">
-        <Sun className="h-5 w-5" />
+        <Sun className="h-5 w-5" aria-hidden="true" />
+        <span className="sr-only">{t('theme.toggle', { theme: t('theme.system') })}</span>
       </Button>
     );
   }
@@ -48,13 +50,9 @@ export function ThemeToggle() {
   };
 
   const getTooltipText = () => {
-    if (theme === 'dark') {
-      return 'Dark mode';
-    } else if (theme === 'light') {
-      return 'Light mode';
-    } else {
-      return 'System theme';
-    }
+    if (theme === 'dark') return t('theme.dark');
+    if (theme === 'light') return t('theme.light');
+    return t('theme.system');
   };
 
   return (
@@ -68,7 +66,7 @@ export function ThemeToggle() {
             className="h-10 w-10"
           >
             {getIcon()}
-            <span className="sr-only">Toggle theme</span>
+            <span className="sr-only">{t('theme.toggle', { theme: getTooltipText() })}</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent>

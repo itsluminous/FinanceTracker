@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useBalanceVisibility } from '@/components/balance-visibility';
+import { t } from '@/lib/i18n';
 
 /**
  * Eye toggle for the top nav. Icon-only on mobile, icon + label on desktop.
@@ -23,7 +24,7 @@ export function BalanceVisibilityToggle() {
     }
   };
 
-  const label = balancesVisible ? 'Hide balances' : 'Show balances';
+  const label = balancesVisible ? t('balances.hide') : t('balances.show');
   const Icon = balancesVisible ? EyeOff : Eye;
 
   return (

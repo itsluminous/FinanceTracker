@@ -1,76 +1,119 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCurrentUser, checkSupabaseConnection, withTimeout } from '@/lib/supabase';
-import { Portfolio } from '@/components/portfolio';
-import { MainNav } from '@/components/main-nav';
-import { PageLoadingSkeleton } from '@/components/loading-skeletons';
-import { DatabaseUnavailable } from '@/components/database-unavailable';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useSession } from '@/components/auth-handler';
+import { LoadingScreen } from '@/components/loading-screen';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { useToast } from '@/hooks/use-toast';
+import { getMyMembership, type Membership } from '@/lib/db/families';
+import { listFamilyMembers, type FamilyMember } from '@/lib/db/members';
+import { t, type MessageKey } from '@/lib/i18n';
+import { resolveLanding, ROUTES } from '@/lib/landing';
 
-// How long to wait for the auth check before assuming something is wrong.
-// A paused Supabase project can leave requests hanging indefinitely.
-const AUTH_CHECK_TIMEOUT_MS = 10000;
+type HomeState =
+  | { kind: 'loading' }
+  | { kind: 'error' }
+  | { kind: 'ready'; membership: Membership; members: FamilyMember[] };
 
+/**
+ * A plain placeholder home. The screens task replaces it with the real home
+ * page. It shows the family and its members, and nothing that holds an amount.
+ */
 export default function Home() {
-  const [loading, setLoading] = useState(true);
-  const [dbUnavailable, setDbUnavailable] = useState(false);
   const router = useRouter();
+  const { toast } = useToast();
+  const { db, user } = useSession();
+  const [state, setState] = useState<HomeState>({ kind: 'loading' });
+
+  const load = useCallback(async () => {
+    if (!db || !user) return;
+    setState({ kind: 'loading' });
+    const membership = await getMyMembership(db, user.id);
+    if (!membership.ok) {
+      setState({ kind: 'error' });
+      return;
+    }
+    if (!membership.value) {
+      // No family yet: invitations or create a family.
+      router.replace(await resolveLanding(db));
+      return;
+    }
+    const members = await listFamilyMembers(db, membership.value.familyId);
+    setState(
+      members.ok ? { kind: 'ready', membership: membership.value, members: members.value } : { kind: 'error' },
+    );
+  }, [db, router, user]);
 
   useEffect(() => {
-    let cancelled = false;
+    // Loading from Supabase is the external system this effect syncs with.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
 
-    // A null user can mean "logged out" or "database unreachable" (e.g., a
-    // paused Supabase project). Probe connectivity to tell them apart.
-    const handleNoUser = async () => {
-      const reachable = await checkSupabaseConnection();
-      if (cancelled) return;
-      if (!reachable) {
-        setDbUnavailable(true);
-        setLoading(false);
-        return;
-      }
-      router.push('/auth/login');
-    };
+  const signOut = async () => {
+    if (!db) return;
+    const { error } = await db.auth.signOut();
+    if (error) {
+      toast({ title: t('auth.signOutFailed'), variant: 'destructive' });
+      return;
+    }
+    toast({ title: t('auth.signedOutTitle'), description: t('auth.signedOutBody') });
+    router.replace(ROUTES.signIn);
+  };
 
-    const loadUser = async () => {
-      try {
-        const currentUser = await withTimeout(getCurrentUser(), AUTH_CHECK_TIMEOUT_MS);
-        if (cancelled) return;
-        if (!currentUser) {
-          await handleNoUser();
-          return;
-        }
-        setLoading(false);
-      } catch (error) {
-        console.error('Error loading user:', error);
-        if (cancelled) return;
-        await handleNoUser();
-      }
-    };
-
-    loadUser();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
-
-  if (dbUnavailable) {
-    return <DatabaseUnavailable />;
-  }
-
-  if (loading) {
-    return <PageLoadingSkeleton />;
-  }
+  if (!db || !user || state.kind === 'loading') return <LoadingScreen />;
 
   return (
     <div className="min-h-screen bg-background">
-      <MainNav />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <Portfolio />
-      </div>
+      <header className="mx-auto flex max-w-3xl items-center justify-end gap-2 px-4 py-4">
+        <ThemeToggle />
+        <Button variant="outline" onClick={signOut}>
+          {t('common.signOut')}
+        </Button>
+      </header>
+      <main className="mx-auto max-w-3xl px-4 pb-12">
+        {state.kind === 'error' ? (
+          <Card>
+            <CardContent className="space-y-4 pt-6">
+              <p role="alert">{t('home.loadFailed')}</p>
+              <Button onClick={() => void load()}>{t('common.tryAgain')}</Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h1 className="text-2xl">{t('home.title', { family: state.membership.familyName })}</h1>
+              </CardTitle>
+              <CardDescription>{t('home.signedInAs', { email: user.email ?? '' })}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted-foreground">{t('home.placeholder')}</p>
+              <h2 className="font-medium">{t('home.members')}</h2>
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {state.members.map((member) => (
+                  <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                    <span>
+                      {member.displayName}
+                      {member.id === state.membership.memberId && (
+                        <span className="ml-1 text-muted-foreground">{t('home.you')}</span>
+                      )}
+                    </span>
+                    <span className="text-sm text-muted-foreground">
+                      {t(`member.level.${member.level}` as MessageKey)}
+                      {' · '}
+                      {t(`member.status.${member.status}` as MessageKey)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+      </main>
     </div>
   );
 }

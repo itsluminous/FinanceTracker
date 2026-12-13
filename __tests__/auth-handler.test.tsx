@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+const replace = vi.fn();
+const router = { replace, push: vi.fn() };
+let pathname = '/';
+// Next's router object is stable across renders, so the mock is too.
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => pathname,
+}));
+
+const getUser = vi.fn();
+const probeBackend = vi.fn();
+let configured = true;
+vi.mock('@/lib/db/browser-client', () => ({
+  BACKEND_KIND: 'supabase',
+  createBrowserDb: () =>
+    configured
+      ? {
+          auth: {
+            getUser,
+            onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+          },
+        }
+      : null,
+  probeBackend: (...args: unknown[]) => probeBackend(...args),
+}));
+
+async function renderHandler() {
+  vi.resetModules();
+  const { AuthHandler } = await import('@/components/auth-handler');
+  return render(
+    <AuthHandler>
+      <p>protected content</p>
+    </AuthHandler>,
+  );
+}
+
+describe('AuthHandler', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pathname = '/';
+    configured = true;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the unavailable note when the session check fails and Supabase is unreachable', async () => {
+    getUser.mockRejectedValue(new TypeError('Failed to fetch'));
+    probeBackend.mockResolvedValue(false);
+    await renderHandler();
+    expect(await screen.findByText('We cannot reach the database')).toBeInTheDocument();
+    expect(screen.queryByText('protected content')).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('sends a signed-out visitor to sign in when Supabase is reachable', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing!' } });
+    probeBackend.mockResolvedValue(true);
+    await renderHandler();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
+    expect(screen.queryByText('protected content')).not.toBeInTheDocument();
+  });
+
+  it('renders a protected page only after Supabase confirms the user', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: 'u-1', email: 'a@example.com' } }, error: null });
+    await renderHandler();
+    expect(await screen.findByText('protected content')).toBeInTheDocument();
+    expect(probeBackend).not.toHaveBeenCalled();
+  });
+
+  it('lets the sign-in page render without a session', async () => {
+    pathname = '/auth/login';
+    await renderHandler();
+    expect(screen.getByText('protected content')).toBeInTheDocument();
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('says so when the build has no Supabase settings', async () => {
+    configured = false;
+    await renderHandler();
+    expect(await screen.findByText(/This app is not set up yet/)).toBeInTheDocument();
+  });
+
+  it('reloads on Try again', async () => {
+    getUser.mockRejectedValue(new TypeError('Failed to fetch'));
+    probeBackend.mockResolvedValue(false);
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, writable: true });
+    await renderHandler();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(reload).toHaveBeenCalled();
+  });
+});

@@ -1,219 +1,174 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { signIn, signUp, supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useToast } from '@/hooks/use-toast';
+import { DatabaseUnavailable } from '@/components/database-unavailable';
+import { getDb } from '@/lib/db/client';
+import { t, type MessageKey } from '@/lib/i18n';
+import { resolveLanding } from '@/lib/landing';
+import { authErrorKey } from '@/lib/auth-errors';
 
-// Validation schema
 const authSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  email: z.string().trim().email(t('auth.invalidEmail')),
+  password: z.string().min(6, t('auth.shortPassword')),
 });
 
 type AuthFormData = z.infer<typeof authSchema>;
 
 export default function LoginPage() {
-  const [isSignUp, setIsSignUp] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
-  const { toast } = useToast();
+  const [db] = useState(() => getDb());
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<MessageKey | null>(null);
+  const [notice, setNotice] = useState<MessageKey | null>(null);
 
-  // Clear any stale session on mount
+  // Already signed in: go where sign-in would have sent you.
   useEffect(() => {
-    const clearStaleSession = async () => {
-      try {
-        // Try to get current session
-        const { data: { session }, error } = await supabase.auth.getSession();
-        
-        // If there's an error or session exists, clear it to start fresh
-        if (error || session) {
-          await supabase.auth.signOut();
-        }
-      } catch (error) {
-        console.error('Error clearing stale session:', error);
-        // Force clear local storage if API fails
-        try {
-          await supabase.auth.signOut();
-        } catch {
-          // Ignore errors during cleanup
-        }
-      }
+    if (!db) return;
+    let cancelled = false;
+    db.auth.getSession().then(async ({ data }) => {
+      if (cancelled || !data.session) return;
+      const route = await resolveLanding(db);
+      if (!cancelled && route !== '/auth/login') router.replace(route);
+    });
+    return () => {
+      cancelled = true;
     };
-    
-    clearStaleSession();
-  }, []);
+  }, [db, router]);
 
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<AuthFormData>({
-    resolver: zodResolver(authSchema),
-  });
+  } = useForm<AuthFormData>({ resolver: zodResolver(authSchema) });
 
-  const onSubmit = async (data: AuthFormData) => {
-    setIsLoading(true);
+  if (!db) return <DatabaseUnavailable reason="unconfigured" />;
 
+  const onSubmit = async (form: AuthFormData) => {
+    setBusy(true);
+    setFormError(null);
+    setNotice(null);
     try {
       if (isSignUp) {
-        const { data: signUpData, error } = await signUp(data.email, data.password);
-        
+        const { data, error } = await db.auth.signUp({ email: form.email, password: form.password });
         if (error) {
-          // Handle specific error cases
-          const errorObj = error as { message?: string };
-          let errorMessage = errorObj.message || 'An error occurred during sign up';
-          
-          if (errorMessage.includes('already registered')) {
-            errorMessage = 'This email is already registered. Please sign in instead.';
-          } else if (errorMessage.includes('network')) {
-            errorMessage = 'Network error. Please check your connection and try again.';
-          }
-          
-          toast({
-            title: 'Sign up failed',
-            description: errorMessage,
-            variant: 'destructive',
-          });
-          setIsLoading(false);
+          setFormError(authErrorKey(error));
           return;
         }
-        
-        // Check if email confirmation is required
-        const signUpResult = signUpData as { user?: unknown; session?: unknown };
-        if (signUpResult.user && !signUpResult.session) {
-          toast({
-            title: 'Check your email',
-            description: 'Please check your email to verify your account before signing in.',
-          });
-          setIsLoading(false);
+        if (!data.session) {
+          // Confirm email is on: the account works once the link is opened.
+          setNotice('auth.checkEmailBody');
+          setIsSignUp(false);
           return;
         }
-        
-        // Successful signup with immediate session
-        toast({
-          title: 'Account created',
-          description: 'Your account has been created successfully.',
-        });
-        
-        // Redirect to home page after signup
-        router.push('/');
       } else {
-        const { error } = await signIn(data.email, data.password);
-        
+        const { error } = await db.auth.signInWithPassword({ email: form.email, password: form.password });
         if (error) {
-          // Handle specific error cases
-          const errorObj = error as { message?: string };
-          let errorMessage = errorObj.message || 'An error occurred during sign in';
-          
-          if (errorMessage.includes('Invalid login credentials')) {
-            errorMessage = 'Invalid email or password. Please try again.';
-          } else if (errorMessage.includes('Email not confirmed')) {
-            errorMessage = 'Please verify your email before signing in.';
-          } else if (errorMessage.includes('network')) {
-            errorMessage = 'Network error. Please check your connection and try again.';
-          }
-          
-          toast({
-            title: 'Sign in failed',
-            description: errorMessage,
-            variant: 'destructive',
-          });
-          setIsLoading(false);
+          setFormError(authErrorKey(error));
           return;
         }
-        
-        toast({
-          title: 'Welcome back!',
-          description: 'You have successfully signed in.',
-        });
-        
-        // Redirect to home page after login
-        router.push('/');
       }
+      router.replace(await resolveLanding(db));
     } catch (error) {
-      // Handle network failures with retry suggestion
-      const isNetworkError = error instanceof Error && 
-        (error.message.includes('fetch') || error.message.includes('network'));
-      
-      toast({
-        title: 'Error',
-        description: isNetworkError 
-          ? 'Network error. Please check your connection and try again.'
-          : 'An unexpected error occurred. Please try again.',
-        variant: 'destructive',
-      });
-      setIsLoading(false);
+      setFormError(authErrorKey(error));
+    } finally {
+      setBusy(false);
     }
   };
 
+  const switchMode = () => {
+    setIsSignUp((value) => !value);
+    setFormError(null);
+    setNotice(null);
+  };
+
+  const title = isSignUp ? t('auth.signUp.title') : t('auth.signIn.title');
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>{isSignUp ? 'Create an account' : 'Sign in'}</CardTitle>
-          <CardDescription>
-            {isSignUp
-              ? 'Enter your email and password to create an account'
-              : 'Enter your email and password to sign in'}
-          </CardDescription>
+          <CardTitle>
+            <h1>{title}</h1>
+          </CardTitle>
+          <CardDescription>{isSignUp ? t('auth.signUp.description') : t('auth.signIn.description')}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {notice && (
+            <div role="status" className="mb-4 rounded-md border border-border bg-muted p-3 text-sm">
+              <p className="font-medium">{t('auth.checkEmailTitle')}</p>
+              <p className="text-muted-foreground">{t(notice)}</p>
+            </div>
+          )}
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">{t('auth.email')}</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="you@example.com"
+                autoComplete="email"
+                placeholder={t('auth.emailPlaceholder')}
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? 'email-error' : undefined}
                 {...register('email')}
-                disabled={isLoading}
+                disabled={busy}
               />
               {errors.email && (
-                <p className="text-sm text-red-500">{errors.email.message}</p>
+                <p id="email-error" className="text-sm text-destructive">
+                  {errors.email.message}
+                </p>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">{t('auth.password')}</Label>
               <Input
                 id="password"
                 type="password"
-                placeholder="••••••••"
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? 'password-error' : undefined}
                 {...register('password')}
-                disabled={isLoading}
+                disabled={busy}
               />
               {errors.password && (
-                <p className="text-sm text-red-500">{errors.password.message}</p>
+                <p id="password-error" className="text-sm text-destructive">
+                  {errors.password.message}
+                </p>
               )}
             </div>
 
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? 'Loading...' : isSignUp ? 'Sign up' : 'Sign in'}
+            {formError && (
+              <p role="alert" className="text-sm text-destructive">
+                {t(formError)}
+              </p>
+            )}
+
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? t('auth.working') : isSignUp ? t('auth.signUp.submit') : t('auth.signIn.submit')}
             </Button>
 
             <div className="text-center text-sm">
               <button
                 type="button"
-                onClick={() => setIsSignUp(!isSignUp)}
-                className="text-blue-600 hover:underline"
-                disabled={isLoading}
+                onClick={switchMode}
+                className="text-primary underline-offset-4 hover:underline focus-visible:underline"
+                disabled={busy}
               >
-                {isSignUp
-                  ? 'Already have an account? Sign in'
-                  : "Don't have an account? Sign up"}
+                {isSignUp ? t('auth.signUp.switch') : t('auth.signIn.switch')}
               </button>
             </div>
           </form>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }
