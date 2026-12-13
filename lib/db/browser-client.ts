@@ -81,7 +81,7 @@ export async function verifyAccountPassword(email: string, password: string): Pr
     if (error) {
       // Only a rejected password is an answer. Offline, rate limited or a server error throws,
       // so callers can say they could not check rather than "wrong password".
-      if (error.code === 'invalid_credentials' || error.status === 400) return false;
+      if (error.code === 'invalid_credentials' || (!error.code && error.status === 400)) return false;
       throw new PasswordCheckFailed();
     }
     const ok = Boolean(data?.user);

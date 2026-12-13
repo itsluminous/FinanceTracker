@@ -135,7 +135,10 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
   const [status, setStatusState] = useState<VaultStatus>(userId && db ? 'loading' : 'signed_out');
   const [keepUnlocked, setKeepUnlocked] = useState(false);
   const [loginsEpoch, setLoginsEpoch] = useState(0);
-  const [notice, setNotice] = useState<VaultActionError | null>(null);
+  // Kept with the user it belongs to, so another account never sees it.
+  const [noticeFor, setNoticeFor] = useState<{ userId: string | null; code: VaultActionError } | null>(null);
+  const notice = noticeFor && noticeFor.userId === userId ? noticeFor.code : null;
+  const setNotice = useCallback((code: VaultActionError | null) => setNoticeFor(code ? { userId, code } : null), [userId]);
   const statusRef = useRef(status);
   const recordRef = useRef<VaultKeyRecord | null>(null);
   const vaultRef = useRef<UnlockedVault | null>(null);
@@ -272,12 +275,13 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
       setKeepUnlocked(keep);
       setStatus('unlocked');
     },
-    [dropVault, setStatus],
+    [dropVault, setStatus, setNotice],
   );
 
   const unlock = useCallback(
     async (passphrase: string, keep: boolean) => {
       const { userId: uid } = requireUser();
+      setNotice(null);
       const gen = genRef.current;
       const epoch = lockEpochRef.current;
       const record = recordRef.current;
@@ -290,7 +294,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
       }
       accept(gen, epoch, vault, keep);
     },
-    [requireUser, accept],
+    [requireUser, accept, setNotice],
   );
 
   // A wrong password says so. No check, a throw or no answer in time cannot be told apart from
@@ -323,6 +327,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
   const setup = useCallback(
     async (passphrase: string, confirm: string, loginPassword: string, keep: boolean) => {
       const { db: client, userId: uid } = requireUser();
+      setNotice(null);
       const problem = checkNewPassphrase(passphrase, confirm, loginPassword);
       if (problem) throw new VaultActionFailed(problem);
       if (recordRef.current) throw new VaultActionFailed('conflict');
@@ -351,12 +356,13 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
       recordRef.current = created.record;
       accept(gen, epoch, created.vault, keep);
     },
-    [requireUser, accept, load, checkLoginPassword],
+    [requireUser, accept, load, checkLoginPassword, setNotice],
   );
 
   const changePassphrase = useCallback(
     async (current: string, next: string, confirm: string, loginPassword: string) => {
       const { db: client, userId: uid } = requireUser();
+      setNotice(null);
       const problem = checkNewPassphrase(next, confirm, loginPassword);
       if (problem) throw new VaultActionFailed(problem);
       const record = recordRef.current;
@@ -380,7 +386,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
       // The data key is the same, so an unlocked vault stays unlocked.
       recordRef.current = nextRecord;
     },
-    [requireUser, load, checkLoginPassword],
+    [requireUser, load, checkLoginPassword, setNotice],
   );
 
   const reset = useCallback(async () => {
@@ -392,16 +398,22 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     if (!done.ok) throw new VaultActionFailed('reset_failed');
     recordRef.current = null;
     setStatus('absent');
-  }, [requireUser, lock, setStatus]);
+  }, [requireUser, lock, setStatus, setNotice]);
 
   const getVault = useCallback((): UnlockedVault | null => {
     const v = vaultRef.current;
     return v && !v.isLocked() ? v : null;
   }, []);
 
+  // Try again on the page starts fresh: an old reason no longer applies.
+  const reload = useCallback(() => {
+    setNotice(null);
+    return load();
+  }, [load, setNotice]);
+
   const value = useMemo<VaultContextValue>(
-    () => ({ status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload: load, loginsEpoch, notice }),
-    [status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, load, loginsEpoch, notice],
+    () => ({ status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload, loginsEpoch, notice }),
+    [status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload, loginsEpoch, notice],
   );
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
 }

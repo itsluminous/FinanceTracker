@@ -178,6 +178,48 @@ describe('Settings > Vault', () => {
     expect(fake.snapshot().vault_keys ?? []).toHaveLength(1);
   }, 30_000);
 
+  const CONFLICT = 'The vault changed on another device. Look at it again and retry.';
+  const vaultUi = (userId: string | null) => (
+    <VaultProvider db={session.db as Db} userId={userId} verifyPassword={verify}>
+      <SettingsShell selected="vault">
+        <VaultSettings />
+      </SettingsShell>
+    </VaultProvider>
+  );
+  /** Setup loses to a vault another device made meanwhile, so the page shows the conflict notice. */
+  async function causeConflict() {
+    const view = render(vaultUi(session.user!.id));
+    await screen.findByRole('form', { name: 'Set up the vault' });
+    const other = await createVault(session.user!.id, 'made-up-other-device-passphrase');
+    other.vault.lock();
+    await (session.db as Db).from('vault_keys').insert(toVaultKeysRow(other.record) as never);
+    type('New passphrase', POISON.passphrase);
+    type('Type it again', POISON.passphrase);
+    type('Your sign-in password', PREVIEW_PASSWORD);
+    fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+    await screen.findByText(CONFLICT, {}, { timeout: 10_000 });
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    return view;
+  }
+
+  it('drops that notice when the next action starts', async () => {
+    await causeConflict();
+    type('Passphrase', 'POISON-wrong-but-long-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByText('That passphrase is not right. Try again.', {}, { timeout: 10_000 });
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+  }, 30_000);
+
+  it('never shows that notice after sign-out or to another account', async () => {
+    const view = await causeConflict();
+    view.rerender(vaultUi(null));
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+    const { data } = await fake.auth.signInWithPassword({ email: 'ravi@example.com', password: PREVIEW_PASSWORD });
+    view.rerender(vaultUi((data as { user: { id: string } }).user.id));
+    await screen.findByRole('form', { name: 'Set up the vault' });
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+  }, 30_000);
+
   it('creates, locks, refuses a wrong passphrase, unlocks and changes it', async () => {
     await createVaultInUi();
     const rows = fake.snapshot().vault_keys ?? [];
