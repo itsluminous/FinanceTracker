@@ -59,6 +59,18 @@ describe('invitations page', () => {
     expect(screen.queryByText('Skip for now')).not.toBeInTheDocument();
   });
 
+  it('says so again and keeps focus on Try again when the retry fails too', async () => {
+    fetchPendingInvitations.mockResolvedValue({ ok: false, error: 'network' });
+    getMyMembership.mockResolvedValue({ ok: true, value: null });
+    const { default: InvitationsPage } = await import('@/app/invitations/page');
+    render(<InvitationsPage />);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getAllByRole('alert').length).toBe(2));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try again' }));
+  });
+
   it('keeps focus on the page after Try again', async () => {
     fetchPendingInvitations
       .mockResolvedValueOnce({ ok: false, error: 'network' })

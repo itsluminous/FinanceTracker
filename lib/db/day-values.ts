@@ -1,6 +1,7 @@
 /**
- * Data for the Day-wise page: every date that has an entry, every member's
- * values on one date, and the signed-in person's own edits to a past date.
+ * Reads for the Day-wise page: every date that has an entry, and every
+ * member's values on one date. Saving the person's own values for a day is
+ * saveMyDayValues in lib/db/values.ts.
  *
  * Holdings come first. family_daily_totals counts a category from its holding
  * values when the member has any on that day, and from the category value
@@ -114,6 +115,7 @@ interface CategoryRow {
 }
 
 interface HoldingRow {
+  id: string;
   member_id: string;
   value_paise: number;
   holdings: { category?: string } | { category?: string }[] | null;
@@ -145,7 +147,7 @@ export async function readDayValues(
       readAll<HoldingRow>((from, to) =>
         db
           .from('holding_values')
-          .select('member_id, value_paise, holdings(category)')
+          .select('id, member_id, value_paise, holdings(category)')
           .in('member_id', memberIds)
           .eq('value_date', date)
           .order('id', { ascending: true })
@@ -171,7 +173,11 @@ export async function readDayValues(
       if (!allowed.has(row.member_id) || !isCategory(row.category)) continue;
       slot(row.member_id, row.category).categoryPaise = row.value_paise;
     }
+    // Offset paging can repeat a row when a write lands between pages. Count each once.
+    const seen = new Set<string>();
     for (const row of held.value) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
       const holding = Array.isArray(row.holdings) ? row.holdings[0] : row.holdings;
       const category = holding?.category;
       if (!allowed.has(row.member_id) || !category || !isCategory(category)) continue;

@@ -39,6 +39,7 @@ export default function InvitationsPage() {
     ]);
     setInvitations(pending.ok ? pending.value : 'failed');
     setHasFamily(membership.ok ? membership.value !== null : null);
+    return pending.ok;
   }, [db, user]);
 
   useEffect(() => {
@@ -117,9 +118,16 @@ export default function InvitationsPage() {
                   if (retrying) return;
                   // Keep this card on screen while retrying, so focus stays put.
                   setRetrying(true);
-                  await load();
+                  const loaded = await load();
                   setRetrying(false);
-                  messageRef.current?.focus();
+                  if (loaded) {
+                    // The list replaced this card. Say so and keep focus on the page.
+                    setMessage({ key: 'invitations.loaded', family: '', error: false });
+                    messageRef.current?.focus();
+                  } else {
+                    // Still failing: say it again, and keep focus on Try again.
+                    setMessage({ key: 'invitations.loadFailed', family: '', error: true });
+                  }
                 }}
               >
                 {retrying ? t('common.retrying') : t('common.tryAgain')}

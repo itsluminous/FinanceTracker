@@ -7,6 +7,8 @@ import { acceptInvitation, declineInvitation, fetchPendingInvitations } from '@/
 import { leaveFamily, listFamilyMembers } from '@/lib/db/members';
 import { familyDailyTotals, saveMyCategoryValues } from '@/lib/db/values';
 import { clearLegacyStorage, isPublicRoute, landingFor, resolveLanding } from '@/lib/landing';
+import { listValueDates, readDayValues } from '@/lib/db/day-values';
+import { saveMyDayValues } from '@/lib/db/values';
 
 async function signedInAs(email: string) {
   const fake = new FakeSupabase(memoryStorage(), previewSeed);
@@ -180,7 +182,22 @@ describe('routes and storage', () => {
     localStorage.setItem('pft_cache_entries', '[]');
     localStorage.setItem('finance-tracker-theme', 'dark');
     localStorage.setItem('sb-project-auth-token', '{}');
+    localStorage.setItem('sb-project-auth-token-code-verifier', 'x');
+    localStorage.setItem('pf-auth', '{}');
     clearLegacyStorage(localStorage);
-    expect(Object.keys(localStorage).sort()).toEqual(['finance-tracker-theme', 'sb-project-auth-token']);
+    // The old default-key session goes. The new app's own session stays.
+    expect(Object.keys(localStorage).sort()).toEqual(['finance-tracker-theme', 'pf-auth']);
+  });
+});
+
+describe('day-wise data against made-up families', () => {
+  it('saves a past day, then lists it and reads it back', async () => {
+    const { db } = await signedInAs('ravi@example.com');
+    expect(await saveMyDayValues(db, PREVIEW_IDS.ravi, '2024-01-15', { ppf: 990000 }, '2026-12-13')).toEqual({ ok: true, value: 1 });
+    const listed = await listValueDates(db, [PREVIEW_IDS.raviMember]);
+    expect(listed.ok && listed.value.dates).toContain('2024-01-15');
+    if (listed.ok) expect([...listed.value.dates].sort().reverse()).toEqual(listed.value.dates);
+    const day = await readDayValues(db, [PREVIEW_IDS.raviMember], '2024-01-15');
+    expect(day.ok && day.value[0].categories.ppf).toEqual({ categoryPaise: 990000, holdingsPaise: null, effectivePaise: 990000, editable: true });
   });
 });

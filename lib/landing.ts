@@ -77,14 +77,21 @@ export async function resolveLanding(db: Db): Promise<LandingRoute> {
  */
 const LEGACY_KEYS = ['auth-state-cache', 'finance-assistant-session'];
 const LEGACY_PREFIXES = ['financial-entry-draft-', 'pft_cache_'];
+/**
+ * The old app's Supabase session, under supabase-js's default key. The new
+ * app keeps its session under its own key (lib/db/session-key.ts), so the old
+ * tokens would otherwise stay on the device after sign out.
+ */
+const LEGACY_SESSION = /^sb-.+-auth-token(-code-verifier|-user)?$/;
 
-export function clearLegacyStorage(storage: Storage | undefined = globalThis.localStorage): void {
-  if (!storage) return;
+export function clearLegacyStorage(given?: Storage): void {
   try {
+    const storage = given ?? globalThis.localStorage;
+    if (!storage) return;
     const doomed: string[] = [];
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
-      if (key && (LEGACY_KEYS.includes(key) || LEGACY_PREFIXES.some((p) => key.startsWith(p)))) {
+      if (key && (LEGACY_KEYS.includes(key) || LEGACY_PREFIXES.some((p) => key.startsWith(p)) || LEGACY_SESSION.test(key))) {
         doomed.push(key);
       }
     }

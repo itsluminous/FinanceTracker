@@ -108,6 +108,7 @@ class FakeQuery implements PromiseLike<Result> {
   private filters: Filter[] = [];
   private orderBy: { column: string; ascending: boolean } | null = null;
   private max: number | null = null;
+  private skip = 0;
   private returning: string | null = null;
   private single: 'maybe' | 'one' | null = null;
 
@@ -149,6 +150,15 @@ class FakeQuery implements PromiseLike<Result> {
     this.filters.push((row) => String(row[column]) <= value);
     return this;
   }
+  lt(column: string, value: string) {
+    this.filters.push((row) => String(row[column]) < value);
+    return this;
+  }
+  range(from: number, to: number) {
+    this.skip = from;
+    this.max = to - from + 1;
+    return this;
+  }
   order(column: string, options?: { ascending?: boolean }) {
     this.orderBy = { column, ascending: options?.ascending ?? true };
     return this;
@@ -170,6 +180,7 @@ class FakeQuery implements PromiseLike<Result> {
       .then(() => this.fake.runQuery(this.table, this.op, this.payload, this.filters, {
         order: this.orderBy,
         limit: this.max,
+        offset: this.skip,
         returning: this.returning,
         single: this.single,
       }))
@@ -429,13 +440,15 @@ export class FakeSupabase {
     op: 'select' | 'insert' | 'update',
     payload: Row | null,
     filters: Filter[],
-    options: { order: { column: string; ascending: boolean } | null; limit: number | null; returning: string | null; single: 'maybe' | 'one' | null },
+    options: { order: { column: string; ascending: boolean } | null; limit: number | null; offset?: number; returning: string | null; single: 'maybe' | 'one' | null },
   ): Result {
     try {
       return this.transact((state) => {
         const uid = state.sessionUserId;
         if (!uid) throw new Rejected(pgError('42501', 'permission denied'));
-        const rows = (state as unknown as Record<string, Row[]>)[table];
+        // The preview has no holdings yet, so their values read as none.
+        const rows =
+          (state as unknown as Record<string, Row[]>)[table] ?? (table === 'holding_values' && op === 'select' ? [] : undefined);
         if (!rows) throw new Rejected(pgError('42P01', 'unknown table'));
         let touched: Row[];
         if (op === 'select') {
@@ -453,7 +466,9 @@ export class FakeSupabase {
             return (x < y ? -1 : x > y ? 1 : 0) * (ascending ? 1 : -1);
           });
         }
-        if (options.limit !== null) touched = touched.slice(0, options.limit);
+        const offset = options.offset ?? 0;
+        if (options.limit !== null) touched = touched.slice(offset, offset + options.limit);
+        else if (offset > 0) touched = touched.slice(offset);
         if (options.returning === null) return { data: null, error: null };
         const visible = touched
           .filter((r) => this.canSee(state, uid, table, r))

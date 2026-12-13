@@ -77,7 +77,7 @@ describe('listValueDates', () => {
 });
 
 describe('readDayValues', () => {
-  it('reads one date for every member, with holding totals beside the category values', async () => {
+  it('reads one date for every member, with holding totals beside the category values, each holding once', async () => {
     const { db, queries } = recordingDb([
       {
         data: [
@@ -89,9 +89,10 @@ describe('readDayValues', () => {
       },
       {
         data: [
-          { member_id: 'm-1', value_paise: 30000, holdings: { category: 'epf' } },
-          { member_id: 'm-1', value_paise: 5000, holdings: [{ category: 'epf' }] },
-          { member_id: 'm-2', value_paise: 900, holdings: { category: 'nps' } },
+          { id: 'h-1', member_id: 'm-1', value_paise: 30000, holdings: { category: 'epf' } },
+          { id: 'h-1', member_id: 'm-1', value_paise: 30000, holdings: { category: 'epf' } },
+          { id: 'h-2', member_id: 'm-1', value_paise: 5000, holdings: [{ category: 'epf' }] },
+          { id: 'h-3', member_id: 'm-2', value_paise: 900, holdings: { category: 'nps' } },
         ],
         error: null,
       },
@@ -157,7 +158,7 @@ describe('saveMyDayValues', () => {
     const { db, rpcs } = recordingDb([
       { data: [membershipRow({ id: 'm-mine', userId: ME })], error: null },
       EMPTY,
-      { data: [{ member_id: 'm-mine', value_paise: 500, holdings: { category: 'epf' } }], error: null },
+      { data: [{ id: 'h-9', member_id: 'm-mine', value_paise: 500, holdings: { category: 'epf' } }], error: null },
       EMPTY,
     ]);
     expect(await saveMyDayValues(db, ME, '2025-04-01', { epf: 100 }, '2026-12-13')).toEqual({ ok: false, error: 'not_allowed' });

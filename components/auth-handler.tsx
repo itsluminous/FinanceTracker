@@ -9,6 +9,7 @@ import { clearLegacyStorage, isPublicRoute, ROUTES } from '@/lib/landing';
 import { DatabaseUnavailable } from '@/components/database-unavailable';
 import { LoadingScreen } from '@/components/loading-screen';
 import { useHydrated } from '@/lib/use-hydrated';
+import { SESSION_STORAGE_KEY } from '@/lib/db/session-key';
 
 /** How long to wait for the session check. A paused Supabase project can hang for 30 seconds or more. */
 const AUTH_CHECK_TIMEOUT_MS = 10000;
@@ -96,7 +97,19 @@ export function AuthHandler({ children }: { children: ReactNode }) {
         router.replace(ROUTES.signIn);
       }
     });
-    return () => data.subscription.unsubscribe();
+    // A sign out in another tab that could not reach the server removes the
+    // stored session without telling supabase-js here. Follow it.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== SESSION_STORAGE_KEY || event.newValue !== null) return;
+      verifiedUserId.current = null;
+      setUser(null);
+      if (!isPublicRoute(window.location.pathname)) router.replace(ROUTES.signIn);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      data.subscription.unsubscribe();
+      window.removeEventListener('storage', onStorage);
+    };
   }, [db, router]);
 
   const value: SessionValue = { db, user: isPublic ? null : user };

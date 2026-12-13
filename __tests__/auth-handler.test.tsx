@@ -80,6 +80,17 @@ describe('AuthHandler', () => {
     expect(html).not.toContain('protected content');
   });
 
+  it('follows a sign out in another tab that removed the stored session', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: 'u-1', email: 'a@example.com' } }, error: null });
+    pathname = '/';
+    replace.mockClear();
+    await renderHandler();
+    expect(await screen.findByText('protected content')).toBeInTheDocument();
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pf-auth', newValue: null }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
+    expect(screen.queryByText('protected content')).not.toBeInTheDocument();
+  });
+
   it('renders a protected page only after Supabase confirms the user', async () => {
     getUser.mockResolvedValue({ data: { user: { id: 'u-1', email: 'a@example.com' } }, error: null });
     await renderHandler();

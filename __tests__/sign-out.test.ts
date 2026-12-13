@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { forgetLocalSession, signOutEverywhere } from '@/lib/sign-out';
 import { SESSION_STORAGE_KEY } from '@/lib/db/session-key';
 import type { Db } from '@/lib/db/types';
@@ -39,5 +39,18 @@ describe('signOutEverywhere', () => {
     const blocked = { removeItem: () => { throw new Error('blocked'); }, getItem: () => 'x' } as unknown as Storage;
     expect(forgetLocalSession(blocked)).toBe(false);
     expect(await signOutEverywhere(dbWith(async () => ({ error: { status: 500 } })), blocked)).toBe('failed');
+  });
+
+  it('gives up on a stalled server and still forgets the device session', async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = seeded();
+      const pending = signOutEverywhere(dbWith(() => new Promise(() => {})), storage);
+      await vi.advanceTimersByTimeAsync(8001);
+      expect(await pending).toBe('local');
+      expect(storage.getItem(SESSION_STORAGE_KEY)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

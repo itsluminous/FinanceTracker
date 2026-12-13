@@ -47,6 +47,7 @@
   "invitations.declineFailed": "We could not decline this invitation. Try again.",
   "invitations.none": "You have no invitations right now.",
   "invitations.loadFailed": "We could not load your invitations. Try again.",
+  "invitations.loaded": "Your invitations are below.",
   "invitations.orCreate": "Start your own family instead",
   "family.new.title": "Start your family",
   "family.new.description": "Give your family a name. You will be its first admin, and you can invite others later.",
