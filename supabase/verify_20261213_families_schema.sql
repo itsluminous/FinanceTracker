@@ -121,10 +121,10 @@ checks(check_name, ok) as (
                  where tg.tgrelid = to_regclass('auth.users')
                    and tg.tgname = 'on_auth_user_link_family_invitations')
   union all
-  select 'the old tables are still there',
-         to_regclass('public.user_profiles') is not null and to_regclass('public.profiles') is not null
-         and to_regclass('public.user_profile_links') is not null
-         and to_regclass('public.financial_entries') is not null
+  select 'the old tables are all still there (or none, on a fresh install)',
+         (select count(*) from (values ('public.user_profiles'), ('public.profiles'),
+                                       ('public.user_profile_links'), ('public.financial_entries')) as o(name)
+          where to_regclass(o.name) is not null) in (0, 4)
 )
 select check_name, ok
 from (
