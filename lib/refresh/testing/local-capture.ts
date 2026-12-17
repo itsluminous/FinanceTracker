@@ -19,18 +19,28 @@ export function localCaptureDir(envVar: string): string | null {
   if (!CAPTURE_VAR.test(envVar)) throw new Error('a local capture variable ends in _CAPTURE_DIR');
   const raw = process.env[envVar];
   if (!raw) return null;
-  const dir = path.resolve(raw.replace(/^~(?=\/|$)/, os.homedir()));
-  if (!fs.statSync(dir).isDirectory()) throw new Error(`${envVar} is not a folder`);
-  // Never a folder inside this repo: the capture must stay out of git.
-  const repo = path.resolve(__dirname, '../../..');
-  if (dir === repo || dir.startsWith(repo + path.sep)) throw new Error(`${envVar} must be outside the repository`);
+  const given = path.resolve(raw.replace(/^~(?=\/|$)/, os.homedir()));
+  if (!fs.statSync(given).isDirectory()) throw new Error(`${envVar} is not a folder`);
+  // Never a folder inside this repo or any other git checkout: the capture must stay out of git.
+  // Links are followed first, so a link to a folder inside the repo is refused too.
+  const dir = fs.realpathSync(given);
+  const repo = fs.realpathSync(path.resolve(__dirname, '../../..'));
+  const same = (a: string, b: string) => (process.platform === 'darwin' || process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (same(dir, repo) || same(dir.slice(0, repo.length + 1), repo + path.sep)) throw new Error(`${envVar} must be outside the repository`);
+  for (let d = dir; ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) throw new Error(`${envVar} must be outside the repository`);
+    if (path.dirname(d) === d) break;
+  }
   return dir;
 }
 
-/** Every .html file under `dir`, relative to it, sorted. */
+/** Every .html file under `dir`, relative to it, sorted. A link anywhere in the folder throws: it could lead into a checkout. */
 export function htmlFiles(dir: string): string[] {
   const walk = (d: string): string[] =>
-    fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : []));
+    fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+      if (e.isSymbolicLink()) throw new Error('a capture folder holds no links');
+      return e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : [];
+    });
   return walk(dir)
     .map((f) => path.relative(dir, f))
     .sort();
@@ -46,4 +56,115 @@ export function describeLocalCapture(envVar: string, name: string, body: (dir: s
     return;
   }
   describe(name, () => body(dir));
+}
+
+/** Attributes that carry an element's own name or styling, never page text: kept by the capture's scrub. */
+const NAME_ATTRS = new Set(['id', 'name', 'class', 'for', 'type', 'role', 'maxlength', 'autocomplete', 'style', 'width', 'height', 'colspan', 'rowspan', 'border', 'cellpadding', 'cellspacing', 'align', 'valign', 'size', 'tabindex',
+  'xmlns', 'language', 'charset', 'bgcolor', 'color', 'face', 'hspace', 'vspace', 'frameborder', 'scrolling', 'marginwidth',
+  'marginheight', 'nowrap', 'rel', 'media', 'lang', 'dir', 'http-equiv', 'crossorigin', 'integrity', 'sizes', 'viewbox', 'd',
+  'fill', 'stroke', 'stroke-width', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'version', 'xmlns:xlink']);
+/** URL attributes: their path stays, so only the query is checked. */
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction']);
+
+/** What may stand between the groups of a split number: spaces, a tab, a non-breaking space, a dot, an underscore, a dash or a slash. */
+const SEP = '[ \\t\\u00a0._/-]+';
+/** A number split into groups: a BO ID or Aadhaar in fours, a mobile as 5 and 5, 3, 3 and 4, or 4 and 6. */
+const GROUPED = new RegExp(`(?<![0-9])(?:[0-9]{4,5}${SEP}[0-9]{4,6}(?:${SEP}[0-9]{4})*|[0-9]{3}${SEP}[0-9]{3}${SEP}[0-9]{4})(?![0-9])`);
+
+/** Identifiers that may not show anywhere, not even where digits may: an ISIN, a DP ID, a long number, a PAN. */
+function idLeaks(text: string, out: Set<string>): void {
+  // An ISIN that was not zeroed, with or without letters around it.
+  if (/IN[A-Z0-9]{9}[0-9]/.test(text.replace(/IN[A-Z0]0{9}/g, ''))) out.add('isin');
+  if (/IN[0-9]{6}/.test(text.replace(/IN0{6}/g, ''))) out.add('dpId');
+  // 9 or more digits in a row anywhere, 8 standing alone (a client ID), or a number split into groups.
+  const zeroGroups = text.replace(new RegExp(`(?<![0-9])0{3,6}(?:${SEP}0{3,6})+(?![0-9])`, 'g'), '');
+  if (
+    /(?<![0-9])(?!0+(?![0-9]))[0-9]{9,}(?![0-9])/.test(text) ||
+    /(?<![0-9A-Za-z])(?!0+(?![0-9]))[0-9]{8}(?![0-9A-Za-z])/.test(text) ||
+    GROUPED.test(zeroGroups)
+  ) {
+    out.add('longDigitRun');
+  }
+  // A PAN, also after an underscore or a digit (CAS_<PAN>_0000.pdf).
+  if (/(?<![A-Z])[A-Z]{5}(?!0000)[0-9]{4}[A-Z](?![A-Z])/.test(text)) out.add('pan');
+}
+
+/** The checks page text must pass: no digit 1 to 9 at all, and no identifier. */
+function textLeaks(text: string, out: Set<string>): void {
+  if (/[1-9]/.test(text)) out.add('digits');
+  idLeaks(text, out);
+}
+
+/**
+ * The scrub checks a saved page fails, by name only: digits 1 to 9 in text, in any attribute but
+ * an element's own name or styling, or in a URL's query; an ISIN or NSDL DP ID that was not zeroed;
+ * a script body; an event handler; or a comment. Template content is read too. Never returns page text.
+ */
+export function scrubLeaks(html: string): string[] {
+  // Style bodies are dropped before parsing (captured pages carry megabytes of inline CSS); the
+  // walker below never reads style text either.
+  const doc = new DOMParser().parseFromString(html.replace(/(<style\b[^>]*>)[\s\S]*?(<\/style>)/gi, '$1$2'), 'text/html');
+  const out = new Set<string>();
+  const parts: string[] = [];
+  const kept: string[] = [];
+  // From the document itself, so a comment before <html> (a browser's "saved from" line) is seen.
+  const roots: Node[] = [doc];
+  for (let i = 0; i < roots.length; i += 1) {
+    const root = roots[i];
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT);
+    for (let n: Node | null = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeType === Node.COMMENT_NODE) out.add('comment');
+      else if (n.nodeType === Node.TEXT_NODE) {
+        const parent = n.parentElement?.tagName.toUpperCase();
+        if (parent === 'SCRIPT') {
+          if ((n.textContent ?? '').trim()) out.add('scriptBody');
+        } else if (parent !== 'STYLE') parts.push(n.textContent ?? '');
+      } else if (n.nodeType === Node.ELEMENT_NODE) {
+        const el = n as Element;
+        if (el.tagName.toUpperCase() === 'TEMPLATE') roots.push((el as HTMLTemplateElement).content);
+        for (const name of el.getAttributeNames()) {
+          const a = name.toLowerCase();
+          const v = el.getAttribute(name) ?? '';
+          if (/^on/.test(a)) out.add('eventHandler');
+          else if (URL_ATTRS.has(a)) {
+            // The path stays, so digits may: only the query must be zeroed. Identifiers may not show anywhere.
+            const q = v.indexOf('?');
+            if (q >= 0) parts.push(v.slice(q + 1).replace(/SCRUBBED/g, ''));
+            kept.push(v);
+          } else if (a === 'content' && el.tagName.toUpperCase() === 'META' && (el.getAttribute('http-equiv') || el.getAttribute('name') === 'viewport')) kept.push(v);
+          else if (NAME_ATTRS.has(a)) kept.push(v);
+          else parts.push(v);
+        }
+      }
+    }
+  }
+  // Each part is checked on its own, as the capture's own scrub check does.
+  for (const p of parts) textLeaks(p, out);
+  for (const k of kept) idLeaks(k, out);
+  return [...out];
+}
+
+/**
+ * The same checks on a notes file (md, txt) or a manifest (json). Both may hold sizes, timings, step
+ * numbers and page numbers, so only identifiers are checked: in a manifest, in every key, string and
+ * number. A manifest that does not parse is 'badJson', never the parser's message (it quotes the file).
+ */
+export function notesLeaks(text: string, kind: 'notes' | 'json' = 'notes'): string[] {
+  const out = new Set<string>();
+  if (kind === 'notes') {
+    idLeaks(text, out);
+    return [...out];
+  }
+  // The raw text too, so a value hidden by a repeated key is still seen.
+  idLeaks(text, out);
+  try {
+    JSON.parse(text, (k, v) => {
+      idLeaks(k, out);
+      if (typeof v === 'string' || typeof v === 'number') idLeaks(String(v), out);
+      return v;
+    });
+  } catch {
+    out.add('badJson');
+  }
+  return [...out];
 }

@@ -1,6 +1,6 @@
 import type { HoldingRead, LoginMode, RunMode, RunStatus, StepKind, StepStatus, TargetKind } from '@/lib/refresh';
-import { HOLDING_KINDS } from '@/lib/refresh';
-import { isSecretField, type SecretField } from '@/lib/providers/registry';
+import { CLOSED_WHEN_ABSENT, HOLDING_KINDS, TARGET_HOLDING_KINDS } from '@/lib/refresh';
+import { isSecretField, providerById, PROVIDER_CATEGORIES, type SecretField } from '@/lib/providers/registry';
 import type { Database } from '@/lib/database.types';
 import type { Db } from '@/lib/db/types';
 import { typedAccountsToTakeOver } from '@/lib/db/typed-accounts';
@@ -342,6 +342,82 @@ export function storedRef(provider: string, ref: string): string {
 
 const STORED_REF_RE = /^[A-Za-z0-9._-]{1,40}$/;
 
+/** The value categories a provider is offered under in the registry, or none for an unknown id. */
+function providerCovers(provider: string): Set<string> {
+  const p = providerById(provider);
+  if (!p) return new Set();
+  return new Set(PROVIDER_CATEGORIES.filter((c) => p.categories.includes(c.id)).flatMap((c) => c.covers));
+}
+
+/** Rows asked for per page when listing a login's positions, and the most pages (as lib/db/typed-accounts.ts pages). */
+const PAGE_ROWS = 1000;
+const MAX_PAGES = 20;
+
+/** Ids per `.in()` filter, so a long history of sold securities never makes one request too long. */
+const IN_CHUNK = 100;
+
+function chunks<T>(xs: readonly T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+}
+
+/**
+ * The login's earlier positions (CLOSED_WHEN_ABSENT kinds) that this read does not show and that
+ * are still open: they were sold or matured. Only kinds the target may return and the provider is
+ * offered for, only this login's own holdings, and only when the read saved at least one holding
+ * (an empty read proves nothing, so it closes nothing). Runs before anything is written.
+ *
+ * Every save of a login runs this, and a save for a day before the login's latest saved day (over
+ * all its positions, shown or not) is refused, so a position that is still open has a value on
+ * that latest day: on it the position was either shown (a value) or closed (a 0). Reading only
+ * that day keeps the value reads to one row per position, never a page of history that a row cap
+ * could cut short.
+ */
+async function positionsGone(db: Db, own: string, w: HoldingsWrite, seen: ReadonlySet<string>, covers: ReadonlySet<string>): Promise<string[]> {
+  const kinds = CLOSED_WHEN_ABSENT.filter((k) => TARGET_HOLDING_KINDS[w.target].includes(k) && covers.has(HOLDING_KINDS[k]));
+  if (kinds.length === 0 || w.holdings.length === 0) return [];
+  // Every position this login ever had, a page at a time until a page comes back empty, so a row
+  // cap of any size never cuts the list. Bounded, so a reply that never ends refuses the save.
+  const rows: { id: string; category: string; kind: string; ref: string | null }[] = [];
+  for (let pages = 0; ; pages += 1) {
+    if (pages >= MAX_PAGES) throw new Error('too many earlier positions to check');
+    const { data, error } = await db
+      .from('holdings')
+      .select('id, category, kind, ref')
+      .eq('member_id', own)
+      .eq('provider_login_id', w.loginId)
+      .in('kind', [...kinds])
+      .order('id')
+      .range(rows.length, rows.length + PAGE_ROWS - 1);
+    if (error) throw error;
+    const page = (data ?? []) as typeof rows;
+    if (page.length === 0) break;
+    rows.push(...page);
+  }
+  const mine = rows.filter((r) => (kinds as readonly string[]).includes(r.kind) && typeof r.ref === 'string' && r.ref.startsWith(`${w.provider}.`));
+  if (mine.length === 0) return [];
+  let last = '';
+  for (const part of chunks(mine.map((r) => r.id), IN_CHUNK)) {
+    const r = await db.from('holding_values').select('value_date').eq('member_id', own).in('holding_id', part).order('value_date', { ascending: false }).limit(1);
+    if (r.error) throw r.error;
+    const d = ((r.data ?? []) as { value_date: string }[])[0]?.value_date;
+    if (typeof d === 'string' && d > last) last = d;
+  }
+  // The reasoning above needs this login's days saved in order. A day before one already saved
+  // (another device with its clock behind) is refused, so the order always holds.
+  if (last > w.recordDate) throw new Error('a later day is already saved for this login');
+  const ids = mine.filter((r) => !seen.has(`${r.category}|${r.kind}|${r.ref}`)).map((r) => r.id);
+  if (!last || ids.length === 0) return [];
+  const open: string[] = [];
+  for (const part of chunks(ids, IN_CHUNK)) {
+    const r = await db.from('holding_values').select('holding_id, value_paise').eq('member_id', own).eq('value_date', last).in('holding_id', part);
+    if (r.error) throw r.error;
+    for (const v of (r.data ?? []) as { holding_id: string; value_paise: number }[]) if (Number(v.value_paise) !== 0) open.push(v.holding_id);
+  }
+  return open;
+}
+
 /** The login reads for a member that is not the caller's own active one: nothing was sent. */
 export class NotOwnMemberError extends Error {
   constructor() {
@@ -367,7 +443,9 @@ export interface HoldingsWrite {
  * member, category, kind and ref), then that day's values in one save_holding_values call. The
  * same call saves a 0 for each of the person's typed accounts of this provider in the categories
  * it saved (typedAccountsToTakeOver), so a reader takes them over without changing a day before
- * this one, and either all of it lands or none of it does. There
+ * this one, and a 0 for each of this login's earlier positions the read no longer shows
+ * (positionsGone), and either all of it lands or none of it does. A holding outside the
+ * categories the registry offers the provider for refuses the whole save. There
  * is no member parameter. The member is the caller's own active membership, read here, and a login
  * that reads for anyone else is refused before anything is sent (NotOwnMemberError). RLS and the
  * RPC check it again on the server. Returns the number of values saved.
@@ -379,6 +457,12 @@ export async function saveMyHoldings(db: Db, userId: string, w: HoldingsWrite): 
   const own = await ownMemberId(db, userId);
   if (own === null || own !== w.loginMemberId) throw new NotOwnMemberError();
   if (w.holdings.length === 0) return 0;
+  // Only categories the registry offers this provider for: a reader never saves outside them.
+  const covers = providerCovers(w.provider);
+  if (w.holdings.some((h) => !covers.has(HOLDING_KINDS[h.kind]))) throw new Error('holding outside the provider categories');
+  // Positions this read no longer shows, found before anything is written, so a refusal writes nothing.
+  const seen = new Set(w.holdings.map((h) => `${HOLDING_KINDS[h.kind]}|${h.kind}|${storedRef(w.provider, h.ref)}`));
+  const gone = await positionsGone(db, own, w, seen, covers);
   const rows = w.holdings.map((h) => {
     const ref = storedRef(w.provider, h.ref);
     if (!STORED_REF_RE.test(ref)) throw new Error('holding ref too long');
@@ -412,6 +496,8 @@ export async function saveMyHoldings(db: Db, userId: string, w: HoldingsWrite): 
       price_micros: h.priceMicros ?? null,
     };
   });
+  // A position this login showed before and no longer shows was sold or matured: a 0 on this day.
+  for (const id of gone) values.push({ holding_id: id, value_paise: 0, units: 0, price_micros: null });
   // A typed account of this provider in a category this read saved is taken over: a 0 on this day,
   // in the same save, so it stops counting from today and its earlier days stay as they were.
   const categories = [...new Set(w.holdings.map((h) => HOLDING_KINDS[h.kind]))];

@@ -33,6 +33,9 @@ variable is unset, so CI and every other machine run none of it:
     HDFC_CAPTURE_DIR=~/repo/pf-fixtures-capture/hdfc npx vitest run lib/refresh/__tests__/hdfc-capture.local.test.ts
 
 (and PNB_, EPFO_, SBI_, ICICI_, CANARA_ the same way; NPS_CAPTURE_DIR=~/repo/nps-capture for Protean).
+`cdsl/` and `nsdl/` will hold only hand-written pages once their readers are built; their local tests read
+`CDSL_CAPTURE_DIR` and `NSDL_CAPTURE_DIR`, and `depository-skeletons.test.ts` fails if a `real/` folder or
+`real.json` shows up in them.
 `.gitignore` refuses `__fixtures__/*/real/`, `real.json` and `*-capture/` folders.
 
 ## Before every commit

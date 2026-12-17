@@ -22,6 +22,8 @@ const KIND_LABEL: Readonly<Record<HoldingKind, string>> = {
   fixed_deposit: 'Fixed deposit',
   epf_account: 'EPF account',
   nps_scheme: 'NPS scheme',
+  demat_share: 'Share',
+  demat_bond: 'Bond',
 };
 
 /** A bank account read from a list: its last 4 digits are its ref. `kind` null: the page did not say. */
@@ -121,5 +123,62 @@ export function npsHoldings(rows: readonly NpsSchemeRow[]): HoldingRead[] {
       units: cleanUnits(r.units),
       priceMicros: Number.isSafeInteger(nav) && nav >= 0 ? nav : NaN,
     };
+  });
+}
+
+/**
+ * An Indian ISIN (IN, nine letters or digits, a check digit) whose check digit matches. Letters
+ * count as 10 to 35, and the digits are checked with the Luhn method, as ISO 6166 sets out.
+ */
+export function isIsin(raw: string): boolean {
+  if (!/^IN[A-Z0-9]{9}[0-9]$/.test(raw)) return false;
+  const digits = Array.from(raw.slice(0, 11), (c) => (/[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55))).join('');
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 0) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return (10 - (sum % 10)) % 10 === Number(raw[11]);
+}
+
+export interface DematRow {
+  /** Last 4 digits of the demat account's own number (BO ID or client ID). */
+  account: string;
+  /** The security's ISIN, already checked by the adapter. */
+  isin: string;
+  kind: 'demat_share' | 'demat_bond';
+  units: number;
+  /** Price in rupees per unit, as the page shows it. */
+  priceRupees: number;
+  valueRupees: number;
+  /** ISO YYYY-MM-DD for a bond whose page shows it. Left out otherwise. */
+  maturityDate?: string;
+}
+
+/**
+ * Demat holdings: one per security per demat account, ref `<account last 4>-<ISIN>`, with its
+ * units, price (in millionths of a rupee) and value. The ISIN is a public security code, not a
+ * person's number. A row whose account, ISIN or maturity does not check out gets an empty ref, and an unreadable number
+ * becomes NaN, so the engine refuses both. A list that repeats a ref is refused by the engine too.
+ */
+export function dematHoldings(rows: readonly DematRow[]): HoldingRead[] {
+  return rows.map((r) => {
+    const price = typeof r.priceRupees === 'number' && Number.isFinite(r.priceRupees) ? Math.round(r.priceRupees * 1e6) : NaN;
+    // A maturity date belongs to a bond only: a share with one is refused by an empty ref.
+    const ok = /^[0-9]{4}$/.test(r.account) && isIsin(r.isin) && (r.maturityDate === undefined || r.kind === 'demat_bond');
+    const h: HoldingRead = {
+      ref: ok ? `${r.account}-${r.isin}` : '',
+      kind: r.kind,
+      label: KIND_LABEL[r.kind],
+      valuePaise: rupeesToPaise(r.valueRupees),
+      units: cleanUnits(r.units),
+      priceMicros: Number.isSafeInteger(price) && price >= 0 ? price : NaN,
+    };
+    if (r.maturityDate !== undefined) h.maturityDate = r.maturityDate;
+    return h;
   });
 }

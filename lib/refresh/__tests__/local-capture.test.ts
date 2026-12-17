@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { htmlFiles, localCaptureDir } from '../testing/local-capture';
+import { htmlFiles, localCaptureDir, notesLeaks, scrubLeaks } from '../testing/local-capture';
 
 const VAR = 'PF_TEST_CAPTURE_DIR';
 
@@ -31,8 +31,84 @@ describe('local capture folder', () => {
     fs.writeFileSync(path.join(dir, 'real', 'a.html'), '<p>0</p>');
     fs.writeFileSync(path.join(dir, 'NOTES.md'), 'notes');
     process.env[VAR] = dir;
-    expect(localCaptureDir(VAR)).toBe(path.resolve(dir));
+    expect(localCaptureDir(VAR)).toBe(fs.realpathSync(dir));
     expect(htmlFiles(dir)).toEqual([path.join('real', 'a.html'), path.join('real', 'mobile', 'b.html')]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('local capture guards', () => {
+  it('refuses a link to a folder inside the repository', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-capture-link-'));
+    const link = path.join(tmp, 'capture');
+    fs.symlinkSync(path.resolve(__dirname, '../__fixtures__'), link);
+    process.env[VAR] = link;
+    expect(() => localCaptureDir(VAR)).toThrow('outside the repository');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('refuses a folder inside any git checkout', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-capture-git-'));
+    fs.mkdirSync(path.join(tmp, '.git'));
+    fs.mkdirSync(path.join(tmp, 'capture'));
+    process.env[VAR] = path.join(tmp, 'capture');
+    expect(() => localCaptureDir(VAR)).toThrow('outside the repository');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+});
+
+describe('scrub checks on a saved page', () => {
+  it('passes a zeroed page', () => {
+    expect(scrubLeaks('<table><tr><td>INE000000000</td><td>IN000000</td><td>0,000.00</td></tr></table><input value="">')).toEqual([]);
+  });
+
+  it('names each leak, even with letters around it and in attributes', () => {
+    // Digits zeroed but the issuer letter left: the ISIN still shows which company it is.
+    expect(scrubLeaks('<table><tr><td>NAMEINE000A00000Equity</td></tr></table>')).toEqual(['isin']);
+    expect(scrubLeaks('<p title="0042">x</p>')).toEqual(['digits']);
+    expect(scrubLeaks('<p>IN300000</p>').sort()).toEqual(['digits', 'dpId']);
+    expect(scrubLeaks('<script>var a = 0</script><!-- note -->').sort()).toEqual(['comment', 'scriptBody']);
+    expect(scrubLeaks('<a href="/p?id=42" data-acct="x">x</a>')).toEqual(['digits']);
+    expect(scrubLeaks('<a href="/p" data-acct="0042">x</a>')).toEqual(['digits']);
+    expect(scrubLeaks('<button onclick="go()">x</button>')).toEqual(['eventHandler']);
+    expect(scrubLeaks('<template><td>0042</td></template>')).toEqual(['digits']);
+    expect(scrubLeaks('<table><tr><td id="row12" class="c3" colspan="2">0</td></tr></table>')).toEqual([]);
+    expect(scrubLeaks('<svg viewBox="0 0 24 24"><path d="M12 2L2 22"/></svg>')).toEqual([]);
+    expect(scrubLeaks(`<table><tr id="row_${'INE000' + 'A00000'}"><td>0</td></tr></table>`)).toEqual(['isin']);
+    expect(scrubLeaks(`<a href="/holding/${'12'.repeat(8)}">x</a>`)).toEqual(['longDigitRun']);
+    expect(scrubLeaks('<!-- saved from url=(0000)x --><html><body>0</body></html>')).toEqual(['comment']);
+    expect(scrubLeaks('<svg><script>var a = 0</script></svg>')).toEqual(['scriptBody']);
+  });
+
+  it('checks notes for identifiers but lets sizes and timings through', () => {
+    expect(notesLeaks('viewport 390 x 844, ready after 3 s, row 12')).toEqual([]);
+    // Made up at run time, so no long number or ISIN sits in the source.
+    expect(notesLeaks(`BO ID ${'12'.repeat(8)}`).sort()).toEqual(['longDigitRun']);
+    expect(notesLeaks(`isin ${'INE000' + 'A00000'}`)).toEqual(['isin']);
+    expect(notesLeaks(`client ${'1234'} ${'5678'}`)).toEqual(['longDigitRun']);
+    expect(notesLeaks(`client ${'1234' + '5678'}`)).toEqual(['longDigitRun']);
+    expect(notesLeaks('{"file":"real/a.html","viewport":"390 x 844","at":"10:42:07","page":"holding-01"}', 'json')).toEqual([]);
+    expect(notesLeaks(`{"title":"${'INE000' + 'A00000'}"}`, 'json')).toEqual(['isin']);
+    expect(notesLeaks('build `00ab000c12345678` id')).toEqual([]);
+    expect(notesLeaks(`{"boId": ${'12'.repeat(8)}}`, 'json')).toEqual(['longDigitRun']);
+    expect(notesLeaks(`{"${'INE000' + 'A00000'}": "page"}`, 'json')).toEqual(['isin']);
+    expect(notesLeaks(`file boid${'12'.repeat(8)}.html`)).toEqual(['longDigitRun']);
+    expect(notesLeaks(`CAS_${'ABCDE' + '1234F'}_0000.pdf`)).toEqual(['pan']);
+    for (const n of [`${'98'}0 000 0000`.replace(/0/g, '7'), `${'1234'}\t${'5678'}`, `${'1234'}.${'5678'}`, `${'1234'} 0000 0000 ${'5678'}`]) expect([n.length > 0, notesLeaks(n)]).toEqual([true, ['longDigitRun']]);
+    expect(notesLeaks('0000 0000 0000 0000 and 1366 x 900, 10:42:07, 2026-12-17')).toEqual([]);
+    expect(notesLeaks('{"a": 1,}', 'json')).toEqual(['badJson']);
+    expect(notesLeaks(`boid_${'1234'}_${'5678'}_${'9012'}.html`)).toEqual(['longDigitRun']);
+    expect(notesLeaks(`{"n": "${'12'.repeat(8)}", "n": "x"}`, 'json')).toEqual(['longDigitRun']);
+  });
+
+  it('refuses a link inside the capture folder, to a file or a folder, at any depth', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-capture-'));
+    fs.symlinkSync(path.resolve(__dirname, '../__fixtures__/README.md'), path.join(dir, 'a.html'));
+    expect(() => htmlFiles(dir)).toThrow('no links');
+    fs.rmSync(path.join(dir, 'a.html'));
+    fs.mkdirSync(path.join(dir, 'real'));
+    fs.symlinkSync(path.resolve(__dirname, '../__fixtures__'), path.join(dir, 'real', 'more'));
+    expect(() => htmlFiles(dir)).toThrow('no links');
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -120,14 +120,25 @@ export const HOLDING_KINDS = {
   epf_account: 'epf',
   /** One NPS scheme in one tier (Tier I or Tier II): its units, NAV and value. */
   nps_scheme: 'nps',
+  /** One security held in one demat account at a depository: a share, saved under direct equity. */
+  demat_share: 'direct_equity',
+  /** One bond, debenture or government security held in one demat account at a depository. */
+  demat_bond: 'bonds',
 } as const satisfies Record<string, CategoryKey>;
 export type HoldingKind = keyof typeof HOLDING_KINDS;
+
+/**
+ * Kinds that are positions a read lists in full: a security that no longer shows on a later read
+ * of the same login was sold or matured, so the sink saves a 0 for it on that day (saveMyHoldings).
+ * Other kinds keep their last value when a read does not show them.
+ */
+export const CLOSED_WHEN_ABSENT: readonly HoldingKind[] = ['demat_share', 'demat_bond'];
 
 /** The holding kinds each target may return. */
 export const TARGET_HOLDING_KINDS: Readonly<Record<TargetKind, readonly HoldingKind[]>> = {
   balances: ['savings', 'current', 'account'],
   deposits: ['fixed_deposit'],
-  holdings: ['epf_account', 'nps_scheme'],
+  holdings: ['epf_account', 'nps_scheme', 'demat_share', 'demat_bond'],
 };
 
 export type StepStatus = 'pending' | 'running' | 'needs_user' | 'done' | 'failed' | 'skipped';

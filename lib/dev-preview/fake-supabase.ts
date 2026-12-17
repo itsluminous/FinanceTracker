@@ -69,6 +69,7 @@ interface HoldingRow {
   label: string;
   ref?: string | null;
   provider_login_id?: string | null;
+  maturity_date?: string | null;
   created_at: string;
 }
 interface HoldingValueRow {
@@ -925,6 +926,8 @@ export class FakeSupabase {
       // An upsert on (member, category, kind, ref), as the refresh sink sends it, keeps the row.
       if (clash && op === 'upsert') {
         Object.assign(clash, { label: p.label as string, provider_login_id: (p.provider_login_id as string | null) ?? null });
+        // Postgres sets every column the upsert sends, so a maturity date sent again replaces the old one.
+        if ('maturity_date' in p) clash.maturity_date = (p.maturity_date as string | null) ?? null;
         out.push(clash as unknown as Row);
         continue;
       }
@@ -937,7 +940,7 @@ export class FakeSupabase {
         kind: p.kind,
         label: p.label as string,
         ref,
-        maturity_date: null,
+        maturity_date: (p.maturity_date as string | null | undefined) ?? null,
         created_at: NOW,
       };
       state.holdings.push(row as HoldingRow);

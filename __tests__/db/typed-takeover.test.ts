@@ -27,7 +27,7 @@ async function signIn() {
  * provider that is read, so it is seeded as it would have been saved then).
  */
 let seq = 0;
-function seedTypedSbi(fake: FakeSupabase, category: 'bank_balance' | 'fixed_deposits' | 'ppf' | 'nps', valuePaise: number, date: string, provider = 'sbi'): string {
+function seedTypedSbi(fake: FakeSupabase, category: 'bank_balance' | 'fixed_deposits' | 'ppf' | 'nps' | 'direct_equity' | 'bonds', valuePaise: number, date: string, provider = 'sbi'): string {
   seq += 1;
   const n = String(seq).padStart(4, '0');
   const holdingId = `7a7a7a7a-0000-4000-8000-00000000${n}`;
@@ -246,5 +246,46 @@ describe('the NPS reader taking over typed NPS accounts', () => {
     if (!list.ok) throw new Error('list failed');
     expect(list.value.map((a) => a.id)).not.toContain(protean);
     expect(list.value.map((a) => a.id)).toContain(kfin);
+  });
+});
+
+describe('a depository reader taking over typed demat accounts', () => {
+  // Made-up ISINs (issuer code ZZ0x, as in lib/refresh/__tests__/demat.test.ts).
+  const share = { ref: '0042-INEZZ0A01010', kind: 'demat_share' as const, label: 'Share', valuePaise: 1_234_50, units: 10, priceMicros: 123_450_000 };
+  const bond = { ref: '0042-INEZZ0C07013', kind: 'demat_bond' as const, label: 'Bond', valuePaise: 5_000_00, units: 5, priceMicros: 1_000_000_000, maturityDate: '2030-03-31' };
+  const cdslRead = (recordDate: string, holdings: (typeof share | typeof bond)[]) => ({
+    loginId: LOGIN,
+    loginMemberId: PREVIEW_IDS.ashaMember,
+    provider: 'cdsl',
+    providerName: 'CDSL Easi',
+    recordDate,
+    target: 'holdings' as const,
+    holdings,
+  });
+
+  it('stops typed CDSL stocks and bonds on the read day, keeps their history, and leaves NSDL typed', async () => {
+    const { fake, db, userId } = await signIn();
+    const stocks = seedTypedSbi(fake, 'direct_equity', 2_00_000_00, '2026-12-02', 'cdsl');
+    const bonds = seedTypedSbi(fake, 'bonds', 50_000_00, '2026-12-02', 'cdsl');
+    const nsdl = seedTypedSbi(fake, 'direct_equity', 1_00_000_00, '2026-12-02', 'nsdl');
+
+    await saveMyHoldings(db, userId, cdslRead('2026-12-10', [share, bond]));
+
+    const values = fake.snapshot().holding_values ?? [];
+    const of = (id: string) => values.filter((v) => v.holding_id === id).map((v) => [v.value_date, v.value_paise, v.source]);
+    expect(of(stocks)).toEqual([['2026-12-02', 2_00_000_00, 'manual'], ['2026-12-10', 0, 'refresh']]);
+    expect(of(bonds)).toEqual([['2026-12-02', 50_000_00, 'manual'], ['2026-12-10', 0, 'refresh']]);
+    expect(of(nsdl)).toEqual([['2026-12-02', 1_00_000_00, 'manual']]);
+    const held = fake.snapshot().holdings ?? [];
+    expect(held.find((h) => h.kind === 'demat_share')).toMatchObject({ category: 'direct_equity', ref: 'cdsl.0042-INEZZ0A01010', maturity_date: null });
+    expect(held.find((h) => h.kind === 'demat_bond')).toMatchObject({ category: 'bonds', ref: 'cdsl.0042-INEZZ0C07013', maturity_date: '2030-03-31' });
+  });
+
+  it('a read with shares only leaves a typed CDSL bonds account typed', async () => {
+    const { fake, db, userId } = await signIn();
+    const bonds = seedTypedSbi(fake, 'bonds', 50_000_00, '2026-12-02', 'cdsl');
+    await saveMyHoldings(db, userId, cdslRead('2026-12-10', [share]));
+    const values = (fake.snapshot().holding_values ?? []).filter((v) => v.holding_id === bonds);
+    expect(values.map((v) => v.source)).toEqual(['manual']);
   });
 });

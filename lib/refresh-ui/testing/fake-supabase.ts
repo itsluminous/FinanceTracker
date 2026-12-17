@@ -80,6 +80,7 @@ export function fakeSupabase(now: () => number = () => Date.UTC(2026, 11, 5, 4, 
     const filters: Array<(r: Row) => boolean> = [];
     const orders: Array<{ col: string; asc: boolean }> = [];
     let limit: number | null = null;
+    let offset = 0;
     let single: 'single' | 'maybe' | null = null;
 
     const run = (): Result => {
@@ -124,7 +125,8 @@ export function fakeSupabase(now: () => number = () => Date.UTC(2026, 11, 5, 4, 
           return 0;
         });
       }
-      if (limit !== null) out = out.slice(0, limit);
+      if (limit !== null) out = out.slice(offset, offset + limit);
+      else if (offset > 0) out = out.slice(offset);
       const copy = out.map((r) => ({ ...r }));
       if (single === 'single') {
         return copy.length === 1 ? { data: copy[0], error: null } : { data: null, error: new Error('not exactly one row') };
@@ -145,6 +147,7 @@ export function fakeSupabase(now: () => number = () => Date.UTC(2026, 11, 5, 4, 
       gte: (c: string, v: unknown) => (filters.push((r) => String(r[c]) >= String(v)), b),
       order: (col: string, o?: { ascending?: boolean }) => (orders.push({ col, asc: o?.ascending !== false }), b),
       limit: (n: number) => ((limit = n), b),
+      range: (from: number, to: number) => ((offset = from), (limit = to - from + 1), b),
       single: () => ((single = 'single'), b),
       maybeSingle: () => ((single = 'maybe'), b),
       then: (resolve: (r: Result) => unknown, reject: (e: unknown) => unknown) => Promise.resolve().then(run).then(resolve, reject),
