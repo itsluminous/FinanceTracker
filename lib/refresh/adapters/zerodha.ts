@@ -30,7 +30,7 @@
  *   read as sold.
  */
 import { providerById, type ProviderEntry } from '@/lib/providers/registry';
-import type { DematKind } from '../demat';
+import { readDematSection, type DematKind, type DematLine } from '../demat';
 import type { HoldingRead } from '../types';
 
 /** The registry's entry: origins, login page and limits come from there once the reader is built. */
@@ -99,4 +99,39 @@ export function zerodhaKind(row: ZerodhaInstrument): Exclude<DematKind, 'other'>
  */
 export function holdsClientId(text: string): boolean {
   return /(?<![A-Za-z0-9])[A-Z]{2,3}(?!0+(?![0-9]))[0-9]{4,6}(?![0-9A-Za-z])/.test(text);
+}
+
+/** One holding row as the page shows it: raw cell text. */
+export interface ZerodhaRow extends ZerodhaInstrument {
+  units: string;
+  price: string;
+  value: string;
+}
+
+/**
+ * The last 4 digits of a client ID as the page shows it (two or three capital letters, then four to
+ * six digits), or null. They key the account in each holding's ref, as a demat account's last 4 do.
+ */
+export function clientLast4(raw: string): string | null {
+  const m = /^\s*[A-Z]{2,3}([0-9]{4,6})\s*$/.exec(raw);
+  return m ? m[1].slice(-4) : null;
+}
+
+/**
+ * One section's rows (Kite's holdings, or the funds list) as holdings, or null when anything is in
+ * doubt: a client ID that does not read, a row whose kind zerodhaKind cannot name, or any check
+ * readDematSection makes (ISIN, units times price, the section's total to the paisa). An empty
+ * section is null too: a page that shows no rows is told apart by its own empty-state text, which
+ * the adapter checks before it calls this.
+ */
+export function readZerodhaSection(clientId: string, rows: readonly ZerodhaRow[], totalRaw: string): HoldingRead[] | null {
+  const account = clientLast4(clientId);
+  if (account === null || rows.length === 0) return null;
+  const lines: DematLine[] = [];
+  for (const r of rows) {
+    const kind = zerodhaKind(r);
+    if (kind === null) return null;
+    lines.push({ account, isin: r.isin.trim().toUpperCase(), kind, units: r.units, price: r.price, value: r.value });
+  }
+  return readDematSection(lines, totalRaw);
 }
