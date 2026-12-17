@@ -1,0 +1,481 @@
+{
+  "provider": "sbi",
+  "_synthetic": "synthetic/ holds hand-written pages of one visit in the shape of YONO SBI's pages, made by make-synthetic.py. Every amount and count on them reads 0 and each open section has one row, so a read of them is refused. No real page is in git: the captured ones are checked on kupraki's machine only, by sbi-capture.local.test.ts.",
+  "_desktop": "desktop/ holds hand-written pages made by make-synthetic.py: the one-view page with made-up accounts, owners, amounts, counts and dates in its open section, a made-up session dialog, password prompt and down page, and the phone menu shown open.",
+  "fixtures": [
+    {
+      "file": "synthetic/login.html",
+      "url": "https://yonoretail.sbi.bank.in/registration/welcome",
+      "view": "login",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "synthetic/login-otp.html",
+      "url": "https://yonoretail.sbi.bank.in/registration/welcome?fx=otp",
+      "view": "otp",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "synthetic/logged-out.html",
+      "url": "https://yonoretail.sbi.bank.in/registration/welcome?fx=logged-out",
+      "view": "login",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "synthetic/landing.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/homePage",
+      "view": "home",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "synthetic/mobile-landing.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/homePage?fx=mobile",
+      "view": "home",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "synthetic/one-view.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/one-view-txn.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=txn",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/one-view-deposits.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=deposits",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/mobile-one-view-deposits.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=mobile-deposits",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/one-view-loans.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=loans",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/logout-confirm.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=logout-confirm",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/logout-feedback.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=logout-feedback",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-txn",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "4321",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 21050025
+          },
+          {
+            "ref": "8765",
+            "kind": "current",
+            "label": "Current",
+            "valuePaise": 150000
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-deposits.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-deposits",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-1111",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": 10000000,
+            "maturityDate": "2027-03-31"
+          }
+        ],
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-deposits-empty.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-deposits-empty",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "deposits": []
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-overdrawn.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-overdrawn",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "4321",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 21050025
+          },
+          {
+            "ref": "8765",
+            "kind": "current",
+            "label": "Current",
+            "valuePaise": -150000
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-mismatch.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-txn-mismatch",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-count.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-txn-count",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-unknown-type.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-txn-unknown-type",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-unknown-owner.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-txn-unknown-owner",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-duplicate.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-txn-duplicate",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-dialog.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-txn-dialog",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-txn-loading.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-loading",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "desktop/one-view-deposits-bad-date.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-deposits-bad-date",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/one-view-deposits-recurring.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-deposits-recurring",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/menu-open.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/oneViewStatement/one-view-statements?fx=s-menu",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "desktop/security-prompt.html",
+      "url": "https://yonoretail.sbi.bank.in/home/landingPage/homePage?fx=s-password",
+      "view": "security_prompt",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    },
+    {
+      "file": "desktop/unknown.html",
+      "url": "https://yonoretail.sbi.bank.in/registration/welcome?fx=s-down",
+      "view": "unknown",
+      "layout": "desktop",
+      "title": "YONO SBI"
+    }
+  ]
+}

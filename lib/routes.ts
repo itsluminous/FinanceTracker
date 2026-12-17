@@ -10,7 +10,7 @@ export const PAGES = {
   settingsVault: '/settings/vault',
   settingsRefreshLogs: '/settings/refresh-logs',
   settingsFamily: '/settings/family',
-  /** Built by the Day-wise task. Linked only when FEATURES.dayWise is on. */
+  /** Every value on one day. Linked from the 3-dot menu while FEATURES.dayWise is on. */
   dayWise: '/day-wise',
 } as const;
 

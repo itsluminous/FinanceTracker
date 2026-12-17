@@ -1,7 +1,7 @@
 /**
  * The app lock's state, as a pure reducer (ported from BankrollTracker, src/lib/app-lock/machine.ts at 1d44ecd). Wall-clock time decides a
  * timeout, never a running timer, so a WebView suspended in the background still locks on its
- * return. A lock that falls due while a refresh runs (phase 2; nothing runs one yet) waits (`pending-lock`) and shows when
+ * return. A lock that falls due while a refresh runs (lib/app-lock/refresh-activity.ts) waits (`pending-lock`) and shows when
  * the refresh ends, so an OTP or CAPTCHA prompt is never covered.
  */
 export type LockReason = 'cold-start' | 'timeout';

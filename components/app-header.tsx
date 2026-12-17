@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ChevronLeft, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BalanceVisibilityToggle } from '@/components/balance-visibility-toggle';
-import { HeaderMenu } from '@/components/header-menu';
+import { HeaderMenu, type MenuAction } from '@/components/header-menu';
 import { t } from '@/lib/i18n';
 import { PAGES } from '@/lib/routes';
 
@@ -12,7 +12,16 @@ import { PAGES } from '@/lib/routes';
  * The top bar of every signed-in page: the app name (or a Back link), the
  * eye button and the 3-dot menu. Nothing else, so the header stays quiet.
  */
-export function AppHeader({ back, showEye = true }: { back?: { href: string; label: string }; showEye?: boolean }) {
+export function AppHeader({
+  back,
+  showEye = true,
+  menuActions,
+}: {
+  back?: { href: string; label: string };
+  showEye?: boolean;
+  /** Items this page adds to the 3-dot menu. */
+  menuActions?: readonly MenuAction[];
+}) {
   return (
     <header className="border-b border-border">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
@@ -36,7 +45,7 @@ export function AppHeader({ back, showEye = true }: { back?: { href: string; lab
         )}
         <div className="flex-1" />
         {showEye && <BalanceVisibilityToggle />}
-        <HeaderMenu />
+        <HeaderMenu actions={menuActions} />
       </div>
     </header>
   );

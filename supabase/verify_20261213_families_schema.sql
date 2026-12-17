@@ -120,11 +120,6 @@ checks(check_name, ok) as (
          exists (select 1 from pg_catalog.pg_trigger tg
                  where tg.tgrelid = to_regclass('auth.users')
                    and tg.tgname = 'on_auth_user_link_family_invitations')
-  union all
-  select 'the old tables are all still there (or none, on a fresh install)',
-         (select count(*) from (values ('public.user_profiles'), ('public.profiles'),
-                                       ('public.user_profile_links'), ('public.financial_entries')) as o(name)
-          where to_regclass(o.name) is not null) in (0, 4)
 )
 select check_name, ok
 from (

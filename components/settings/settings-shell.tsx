@@ -60,7 +60,7 @@ export function SettingsShell({ selected, children }: { selected: SettingsPageKe
     accounts: t('settings.status.accounts'),
     appLock: appLock ? (appLock.active ? t('settings.status.appLockOn') : t('settings.status.appLockOff')) : t('settings.loading'),
     vault: vault ? t(`vault.status.${vault.status}`) : t('settings.loading'),
-    refreshLogs: t('common.comingSoon'),
+    refreshLogs: t('settings.status.refreshLogs'),
     family: familyStatus(data),
   };
   // At desktop width, /settings shows Family on the right.

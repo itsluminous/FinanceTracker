@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>ICICI Bank- Net Banking</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<app-root ng-version="0.0.0">
+<app-header><div class="headerPrimary"></div>
+<div class="headerSecondary">
+<div id="menu-logo-tablet" class="menu-logo-tablet pointer"><img alt="hamburger" class="menu-logo-svg" src="assets/new_rib/login-page/hamburger.svg"></div>
+<div class="logo-container"><img alt="logo" class="header-logo" src="assets/new_rib/header/logo.svg"></div>
+</div></app-header>
+<div class="side-bar d-block"><app-side-nav><div id="sidenav" class="sidenav text-uppercase close-sidenav">
+<div id="scroll-container" class="scroll-container"><div class="side-main-container">
+<div tabindex="0" routerlinkactive="" class="sidenav-icon-box d-flex align-items-center atag">
+<img appfallbackimage="" class="sidenav-icon-box-img" src="assets/new_rib/sidenav/new-icons/named/overview.svg">
+<div class="sidenav-text"><a class="font-10 mb-0" style="padding: 10px 0;"> Overview </a></div>
+<div class="side-nav-arrow-icon"></div>
+<div class="sub-container"><ul class="sub-menu">
+<div class="sub-back-container"><img class="sub-back-img" src="assets/new_rib/sidenav/submenu-back.svg"><p class="ms-3 mb-0 sub-back-btn"> Back </p></div>
+</ul></div>
+</div>
+<div tabindex="0" routerlinkactive="" class="sidenav-icon-box d-flex align-items-center atag">
+<img appfallbackimage="" class="sidenav-icon-box-img" src="assets/new_rib/sidenav/new-icons/named/accounts.svg">
+<div class="sidenav-text"><a class="font-10 mb-0" style="padding: 10px 0;"> Accounts </a></div>
+<div class="side-nav-arrow-icon"></div>
+<div class="sub-container"><ul class="sub-menu">
+<div class="sub-back-container"><img class="sub-back-img" src="assets/new_rib/sidenav/submenu-back.svg"><p class="ms-3 mb-0 sub-back-btn"> Back </p></div>
+</ul></div>
+</div>
+<div tabindex="0" routerlinkactive="" class="sidenav-icon-box d-flex align-items-center atag">
+<img appfallbackimage="" class="sidenav-icon-box-img" src="assets/new_rib/sidenav/new-icons/named/payments.svg">
+<div class="sidenav-text"><a class="font-10 mb-0" style="padding: 10px 0;"> Payment & Transfer </a></div>
+<div class="side-nav-arrow-icon"></div>
+<div class="sub-container"><ul class="sub-menu">
+<div class="sub-back-container"><img class="sub-back-img" src="assets/new_rib/sidenav/submenu-back.svg"><p class="ms-3 mb-0 sub-back-btn"> Back </p></div>
+</ul></div>
+</div>
+<div tabindex="0" routerlinkactive="" class="sidenav-icon-box d-flex align-items-center atag">
+<img appfallbackimage="" class="sidenav-icon-box-img" src="assets/new_rib/sidenav/new-icons/named/deposits.svg">
+<div class="sidenav-text"><a class="font-10 mb-0" style="padding: 10px 0;"> Deposits </a></div>
+<div class="side-nav-arrow-icon"></div>
+<div class="sub-container"><ul class="sub-menu">
+<div class="sub-back-container"><img class="sub-back-img" src="assets/new_rib/sidenav/submenu-back.svg"><p class="ms-3 mb-0 sub-back-btn"> Back </p></div>
+</ul></div>
+</div>
+<div tabindex="0" routerlinkactive="" class="sidenav-icon-box d-flex align-items-center atag">
+<img appfallbackimage="" class="sidenav-icon-box-img" src="assets/new_rib/sidenav/new-icons/named/investments.svg">
+<div class="sidenav-text"><a class="font-10 mb-0" style="padding: 10px 0;"> Investments </a></div>
+<div class="side-nav-arrow-icon"></div>
+<div class="sub-container"><ul class="sub-menu">
+<div class="sub-back-container"><img class="sub-back-img" src="assets/new_rib/sidenav/submenu-back.svg"><p class="ms-3 mb-0 sub-back-btn"> Back </p></div>
+</ul></div>
+</div>
+<div class="profileContainer">
+<div class="line"></div>
+<a href="tel:0000000000" class="profile"><img src="assets/new_rib/header/call_mobile.svg" alt=""><p class="text"> Call Us <span> 0000 0000 </span></p></a>
+<div class="profile"><img alt="" src="assets/new_rib/header/profile.svg"><p class="text"> Profile </p></div>
+<div class="details"> TEST USER </div>
+<div class="profile"><img alt="" src="assets/new_rib/header/logout.svg"><p class="textRed"> Log out </p></div>
+</div>
+</div></div>
+</div>
+</app-side-nav></div>
+<main id="main-content" class="main-content">
+<app-bank-account><div class="account-summary">
+<div class="account-head"><p class="heading"> Bank Accounts </p></div>
+<div class="account-card"><div class="account-card-row">
+<p class="acc-type"> Savings Account </p>
+<p data-dtrum-mask="" class="acc-number ue-mask">000000000000</p>
+<p data-dtrum-mask="" class="acc-balance ue-mask">₹0,000.00</p>
+</div></div>
+</div></app-bank-account>
+</main>
+<div bsmodal="" tabindex="-1" role="dialog" aria-labelledby="dialog-child-name" aria-hidden="false" class="modal">
+<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<app-session-expired-with-timer><div class="modal-body"></div></app-session-expired-with-timer>
+</div></div>
+</div>
+</app-root>
+</body></html>

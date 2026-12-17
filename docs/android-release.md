@@ -5,7 +5,9 @@ It runs on a pushed `v*` tag, or from **Actions > Release > Run workflow** on `m
 A tag run also publishes the APK on the GitHub Release for that tag.
 A release fails until the six secrets below exist. It never ships an unsigned APK.
 
-CI (`ci.yml`) needs no secrets. It builds an unsigned release APK with placeholder Supabase values.
+CI (`ci.yml`) uploads a debug APK from every run. A push to `main` or `develop` builds it with the real Supabase values,
+read from the environment `ci-android-apk`. A pull request builds it with placeholders, so it cannot sign in.
+See [Test a CI build on your phone](#test-a-ci-build-on-your-phone).
 
 ## Environment to create
 
@@ -109,6 +111,85 @@ It runs `.github/scripts/publish-release.sh`, which:
 - keeps the notes of a release that already has some
 
 `bash .github/scripts/test-publish-release.sh` tests the script with a fake `gh`.
+
+## Test a CI build on your phone
+
+The latest push to `main` or `develop` uploads a debug APK that can sign in, once the whole CI run passes.
+A pull request uploads one that cannot: it opens on "We cannot reach the database".
+Both are kept for 14 days. A manual Release run on `main` (see [Cutting a release](#cutting-a-release))
+is still the test of the signed build itself.
+
+### Setting up the sign-in values
+
+The push build reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the environment `ci-android-apk`.
+Set it up in this order, so no other branch can read the values:
+
+1. Remove any repository-level copy. Run `gh secret list --repo itsluminous/FinanceTracker`.
+   If either name is listed, run `gh secret delete <name> --repo itsluminous/FinanceTracker`.
+   A repository secret reaches every branch, and an older version of the README asked for one.
+   Until it is gone, the web job fails on purpose.
+2. Open **Settings > Environments** and create `ci-android-apk`, or open it if a CI run already created it.
+3. Under **Deployment branches and tags**, choose **Selected branches and tags** and add the branch `main`.
+   Add `develop` too once that branch exists.
+   Only jobs on those branches then get its secrets.
+   A pull request, a fork or any other branch gets nothing, even with an edited `ci.yml`.
+4. Limit who can push to those branches with a branch ruleset
+   (**Settings > Rules > Rulesets > New branch ruleset**, target `main` and `develop`, restrict creations and updates).
+   Add **Repository admin** to the bypass list, so your own pushes still go through, and set **Enforcement status** to **Active**.
+   Anyone who can push to them can read the values.
+5. Only then add the two secrets to the environment, with the same values as in the Vercel settings:
+
+```bash
+gh secret set NEXT_PUBLIC_SUPABASE_URL --env ci-android-apk --repo itsluminous/FinanceTracker
+gh secret set NEXT_PUBLIC_SUPABASE_ANON_KEY --env ci-android-apk --repo itsluminous/FinanceTracker
+```
+
+The job reads the environment's branch rule before it uses the secrets.
+If the rule admits anything but `main` and `develop`, the job fails and uses nothing.
+The anon key is public by design: the website already ships it, and row level security guards the data.
+The job checks it is the anon key and refuses a service_role or secret key.
+It also checks that the APK holds no other Supabase key in plain form.
+Until both secrets exist, the push build uses the placeholders, its file name ends in `-nosignin`, and the run shows a warning.
+
+Anyone signed in to GitHub can download a push build. It holds the same two values as the website.
+The values are public, so a pull request can also build an app that signs in.
+If a pull request build shows a sign-in page, do not sign in.
+
+### Installing a build
+
+1. Sign in to GitHub, open the repository and go to **Actions > CI**.
+2. Open the run for the commit or pull request you want to try.
+3. On the run's **Summary** page, under **Artifacts**, download the APK.
+   A push build is `personalfinance-debug-<commit>.apk`, with the first 7 characters of the commit.
+   A pull request build is `personalfinance-debug-pr<number>-<commit>.apk`, after the branch's latest commit.
+   It is that commit merged into the target branch, as GitHub tests a pull request.
+4. Install it in one of three ways. Do steps 1 to 3 in the phone's browser and open the download.
+   Or copy the file to the phone and open it in the Files app.
+   Or connect the phone with USB debugging on and run `adb install <file>.apk`.
+   The first two ask once to allow installs from that app.
+   On the phone, **Settings > Apps > Personal Finance** shows the version `0.0.0-ci.<commit>`
+   (`0.0.0-ci.pr<number>.<commit>` for a pull request).
+
+Install builds only from commits you trust. A pull request from a fork gets a build too, made from the fork's code.
+Its run shows the branch as `<fork owner>:<branch>`. To stop such runs until you approve them, set
+**Settings > Actions > General > Approval for running fork pull request workflows from contributors** to **Require approval for all external contributors**.
+
+### How it differs from a release
+
+- A push build signs in to the real database, so it shows real data. A pull request build cannot sign in.
+  The app lock, the screenshot block and the balance eye use the same code as a release.
+- Its version is `0.0.0-ci...` with version code 1. A release takes its tag and the run number.
+- It is signed with the Android debug key of the CI machine. Each run gets a fresh machine, so expect a new key every time.
+  It uses the same app id as a release. Android installs it only after you uninstall the release app or an earlier CI build,
+  and a release installs over it only after you uninstall it. Uninstalling deletes the app's data on the phone.
+- It is debuggable. Over USB, Chrome's `chrome://inspect` can read the app's pages, and `adb` can read its files.
+  With USB debugging on, a computer you have accepted on the phone can read the app's pages and files,
+  the saved sign-in included, and the app lock does not stop it.
+  Use a test account, or sign out and uninstall when you are done.
+- Links to the website do not open it on their own.
+  Allow the site under "Open by default" in the app's Android settings, as for any debug build.
+
+The app's name and code shrinking (off in both) are the same as in a release.
 
 ## Checking a download
 

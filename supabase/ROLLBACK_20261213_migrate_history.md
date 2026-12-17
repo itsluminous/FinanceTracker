@@ -4,6 +4,8 @@ Migration: `supabase/migrations/20261213010000_migrate_history.sql`.
 
 This note sits outside `supabase/migrations/` on purpose. No tool runs it as a migration. kupraki runs each step by hand in the Supabase SQL editor, and only after deciding to.
 
+Once `supabase/migrations/20261221000000_drop_old_tables.sql` has run, the old tables are gone. Sections (a) and (c) then no longer apply. To bring the old tables back, see `supabase/ROLLBACK_20261221_drop_old_tables.md` first.
+
 ## What the migration leaves to roll back with
 
 - The old tables are all still there, with every row. The migration only took away the API's right to write to them.
@@ -112,7 +114,7 @@ Then, after (b):
 
 ## Remove the backups
 
-Only after kupraki has confirmed in the new app that the history matches. A later migration drops the old tables. It can drop these backups too.
+Only after kupraki has confirmed in the new app that the history matches. The drop migration (`20261221000000_drop_old_tables.sql`) keeps these backups, and its verify script compares against them. Remove them only after that, as `supabase/ROLLBACK_20261221_drop_old_tables.md` says.
 
 ```sql
 begin;

@@ -94,6 +94,9 @@ dependencies {
     implementation project(':capacitor-android')
     // Approved by kupraki (2026-12-13): the app lock's fingerprint, face or screen lock prompt.
     implementation "androidx.biometric:biometric:$androidxBiometricVersion"
+    // Approved by kupraki (2026-12-13): a fresh WebView profile for each provider login session
+    // (BankWebView). Capacitor already ships this version in the APK.
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

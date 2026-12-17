@@ -9,8 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useSession } from '@/components/auth-handler';
 import { useSettingsFamily } from '@/components/settings/settings-shell';
-import { FormError, UnlockForm } from '@/components/vault/vault-forms';
-import { useVault } from '@/components/vault/vault-provider';
+import { TypedAccountsSection } from '@/components/settings/typed-accounts-section';
+import { FormError, UnlockForm, vaultErrorText } from '@/components/vault/vault-forms';
+import { useVault, VaultActionFailed } from '@/components/vault/vault-provider';
 import {
   createProviderLogin,
   deleteProviderLogin,
@@ -186,6 +187,13 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
     setBusy(true);
     setError(null);
     try {
+      // Another device may have reset or changed the vault since this one unlocked: never encrypt
+      // with a key the server no longer holds.
+      const current = await vault.checkCurrent();
+      if (current !== 'current') {
+        setError(t(current === 'stale' ? 'vault.error.conflict' : 'accounts.error.network'));
+        return;
+      }
       const id = newLoginId();
       let secrets: SecretRowColumns[];
       try {
@@ -300,6 +308,11 @@ function EditDialog({ login, onOpenChange, onSaved, onReturnFocus }: { login: Pr
     try {
       let secrets: SecretRowColumns[] = [];
       if (v) {
+        const current = await vault.checkCurrent();
+        if (current !== 'current') {
+          setError(t(current === 'stale' ? 'vault.error.conflict' : 'accounts.error.network'));
+          return;
+        }
         try {
           secrets = await encryptFields(v, login.id, values);
         } catch {
@@ -539,6 +552,9 @@ export function AccountsSettings() {
           {t('accounts.add')}
         </Button>
       </div>
+      {/* A save stopped because the vault changed on another device closes the dialog with the
+          typed secrets, so the reason is shown here, where focus returns. */}
+      <FormError text={vault.notice ? vaultErrorText(new VaultActionFailed(vault.notice)) : null} />
       {/* Always mounted, so "Loading" is read out. */}
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
         {list.kind === 'loading' ? t('common.loading') : null}
@@ -594,6 +610,7 @@ export function AccountsSettings() {
           ) : null}
         </div>
       )}
+      <TypedAccountsSection />
       {memberId ? <AddDialog key={addKey} open={adding} onOpenChange={setAdding} memberId={memberId} onSaved={() => void load()} onReturnFocus={returnFocus} /> : null}
       <EditDialog key={`edit-${editing?.id ?? 'none'}`} login={editing} onOpenChange={(o) => (o ? undefined : setEditing(null))} onSaved={() => void load()} onReturnFocus={returnFocus} />
       <DeleteDialog key={`delete-${deleting?.id ?? 'none'}`} login={deleting} onOpenChange={(o) => (o ? undefined : setDeleting(null))} onDeleted={onDeleted} onReturnFocus={returnFocus} />

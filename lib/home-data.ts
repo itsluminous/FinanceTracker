@@ -21,6 +21,8 @@ export interface MemberDay {
 export interface SeriesPoint {
   date: string;
   totalPaise: number;
+  /** The total split by category, when the series carries it (familyCategorySeries). */
+  categories?: Partial<Record<CategoryKey, number>>;
 }
 
 /** Each member's saved days, oldest first. */
@@ -71,19 +73,34 @@ export function familyTotal(history: Map<string, MemberDay[]>, ticked: ReadonlyS
 /**
  * The family total on every day any ticked member saved values, each member
  * carried forward from their latest saved day. A member counts only from
- * their first saved day.
+ * their first saved day. The screens use familyCategorySeries, this totals-only
+ * form is kept for callers that need no categories.
  */
 export function familySeries(history: Map<string, MemberDay[]>, ticked: ReadonlySet<string>): SeriesPoint[] {
+  return familyCategorySeries(history, ticked).map(({ date, totalPaise }) => ({ date, totalPaise }));
+}
+
+/**
+ * familySeries with each day's total also split by category: the sum, over
+ * the ticked members, of each member's carried-forward saved day.
+ */
+export function familyCategorySeries(history: Map<string, MemberDay[]>, ticked: ReadonlySet<string>): SeriesPoint[] {
   const members = [...ticked].map((id) => history.get(id) ?? []).filter((days) => days.length > 0);
   const dates = [...new Set(members.flatMap((days) => days.map((d) => d.date)))].sort();
   const cursor = members.map(() => -1);
   return dates.map((date) => {
     let total = 0;
+    const categories: Partial<Record<CategoryKey, number>> = {};
     members.forEach((days, i) => {
       while (cursor[i] + 1 < days.length && days[cursor[i] + 1].date <= date) cursor[i] += 1;
-      if (cursor[i] >= 0) total += days[cursor[i]].totalPaise;
+      if (cursor[i] < 0) return;
+      const day = days[cursor[i]];
+      total += day.totalPaise;
+      for (const [category, paise] of Object.entries(day.categories) as [CategoryKey, number][]) {
+        categories[category] = (categories[category] ?? 0) + paise;
+      }
     });
-    return { date, totalPaise: total };
+    return { date, totalPaise: total, categories };
   });
 }
 
@@ -106,14 +123,6 @@ export function categoryBreakdown(history: Map<string, MemberDay[]>, ticked: Rea
     .filter(([, paise]) => paise > 0)
     .map(([category, totalPaise]) => ({ category, totalPaise }))
     .sort((a, b) => b.totalPaise - a.totalPaise || (a.category < b.category ? -1 : 1));
-}
-
-/** Up to `max` slices: the largest ones, then the rest added into one "other" slice. */
-export function topSlices(shares: readonly CategoryShare[], max = 8): { slices: CategoryShare[]; otherPaise: number } {
-  if (shares.length <= max) return { slices: [...shares], otherPaise: 0 };
-  const slices = shares.slice(0, max - 1);
-  const otherPaise = shares.slice(max - 1).reduce((sum, s) => sum + s.totalPaise, 0);
-  return { slices, otherPaise };
 }
 
 export const TREND_RANGES = ['1m', '3m', '1y', '5y', 'all'] as const;
@@ -146,11 +155,15 @@ export function rangeStart(range: TrendRange, today: string): string | null {
 export function seriesFrom(series: readonly SeriesPoint[], from: string | null, today?: string): SeriesPoint[] {
   const before = from ? series.filter((p) => p.date < from) : [];
   const inside = from ? series.filter((p) => p.date >= from) : [...series];
-  const points =
-    from && before.length > 0 && inside[0]?.date !== from ? [{ date: from, totalPaise: before[before.length - 1].totalPaise }, ...inside] : inside;
+  const points = from && before.length > 0 && inside[0]?.date !== from ? [carried(before[before.length - 1], from), ...inside] : inside;
   const last = points[points.length - 1];
-  if (today && last && last.date < today) points.push({ date: today, totalPaise: last.totalPaise });
+  if (today && last && last.date < today) points.push(carried(last, today));
   return points;
+}
+
+/** A point's balance carried to another date, with its category split when it has one. */
+function carried(p: SeriesPoint, date: string): SeriesPoint {
+  return p.categories ? { date, totalPaise: p.totalPaise, categories: p.categories } : { date, totalPaise: p.totalPaise };
 }
 
 /** The members Home lists: everyone active, and anyone else whose saved values are part of the family's history. */

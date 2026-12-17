@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- Hand-written in the shape of HDFC's sign-in page (now.hdfc.bank.in). No real page or value is in it.
+     The session-alert wrapper is present but empty of shown content, as on HDFC's page: its
+     header and body are hidden until HDFC detects a second session (lib/refresh/__tests__/dom-rendered.test.ts). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in to HDFC Net Banking</title>
+</head>
+<body class="identity-page--background-1 identity-page--ready">
+<div id="kc-form-wrapper">
+  <form id="kc-form-login" action="https://now.hdfc.bank.in/auth/realms/retail/login-actions/authenticate" method="post" novalidate>
+    <input type="hidden" id="client-hint" name="client-hint" value="">
+    <div class="bb-block bb-block--md bb-form-field bb-form-field--md px-1">
+      <label for="username">Customer ID/ User ID</label>
+      <input id="username" class="form-control login-username-field" name="username" aria-label="Enter Customer ID/User ID" type="text" required>
+    </div>
+    <div class="login-step-2 slide-grid slide-collapsed" id="password-slide-wrapper">
+      <div class="px-1">
+        <div class="bb-block bb-block--md bb-form-field bb-form-field--md" id="password-field">
+          <label for="password">Password</label>
+          <input id="password" class="form-control password-field" name="password" aria-label="Enter Password" type="password" required>
+          <input id="new-password" hidden name="new-password" type="password">
+        </div>
+      </div>
+    </div>
+    <div class="bb-block bb-block--md bb-form-field bb-form-field--md submit-btn mb-3 px-1">
+      <div id="kc-form-buttons" class="bb-button-bar bb-button-bar--reverse">
+        <input class="btn btn-block login-button" name="login" id="kc-login" type="submit" value="Login">
+      </div>
+    </div>
+  </form>
+</div>
+<div id="multi-tab-active-session-alert-modal" aria-modal="true">
+  <div id="bb-multi-tab-error-modal-header" hidden></div>
+  <div id="bb-multi-tab-error-modal-body" hidden>
+    <div class="bb-block bb-block--lg text-center mt-0">
+      <h2 class="mt-4 bb-heading-2 bb-default-black">Another Login Detected</h2>
+    </div>
+    <div class="bb-block bb-block--lg text-center mt-4" data-role="verification-error-modal__body">
+      <p class="bb-text-default bb-default-black">Another NetBanking session is open in this browser.</p>
+    </div>
+    <div class="text-center mt-4 modal-footer-btn-section footer-buttons">
+      <button type="button" id="multi-tab-proceed" data-role="confirm" class="confirm-button btn btn-primary multi-tab-proceed-btn">Proceed</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

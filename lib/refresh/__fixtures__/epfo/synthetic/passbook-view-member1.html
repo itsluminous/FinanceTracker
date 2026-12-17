@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EPFO | Member Passbook | Passbook</title>
+</head>
+<body>
+<div class="py-1"><div class="container"><header><div class="row"><div class="col-md-6"><div class="logo">
+<a href="/MemberPassBook/home?token=X" title="Home"><img class="epfo_logo" src="/MemberPassBook/static/images/epfo_logo.png" alt="epfo"></a>
+<p class="th2">Employees' Provident Fund Organisation</p>
+<p class="th3">(Ministry of Labour &amp; Employment, Govt. of India)</p>
+</div></div></div></header></div></div>
+<nav id="navbar_top" class="navbar navbar-expand-lg navbar-dark bg-primary navbar-new">
+<div class="container">
+<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#main_nav" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
+<div class="collapse sidebar navbar-collapse main-nav" id="main_nav">
+<ul class="navbar-nav navbar-nav-nav">
+<li class="nav-item"><a class="nav-link page-url" data-name="home" data-token="X" href="#"><i class="fa fa-home mx-1"></i>Home</a></li>
+<li class="nav-item"><a class="nav-link page-url" data-name="profile" data-token="X" href="#"><i class="fa fa-user mx-1"></i>Profile</a></li>
+<li class="nav-item nav-selected"><a class="nav-link page-url" data-name="passbook" data-token="X" href="#"><i class="fa fa-newspaper-o mx-1"></i>Passbook</a></li>
+<li class="nav-item"><a class="nav-link page-url" data-name="service-history" data-token="X" href="#"><i class="fa fa-history mx-1"></i>Service History</a></li>
+</ul>
+<ul class="navbar-nav ms-auto">
+<span class="navbar-text navbar-text-nav custom-user-label">TEST USER</span>
+<li class="nav-item"><a id="logout" class="nav-link" href="#"><i class="fa fa-sign-out mx-1"></i>Logout</a></li>
+</ul>
+</div>
+</div>
+</nav>
+<div class="container content common-bg"><section>
+<div class="py-5 passbook-main">
+<div id="mid-select-div"><div class="row"><div class="col-lg-12"><div class="card mb-4 mt-m20"><div class="card-body pt-10 pb-10">
+<label for="selectmid" class="form-label texth sm-select">Select Member Id</label>
+<select id="selectmid" class="form-select selectmid" aria-label="member id"><option data-menu="passbook" selected>ZZTST00000000000000000</option><option data-menu="passbook">ZZTST01111111111111111</option><option data-menu="passbook">ZZTST02222222222222222</option><option data-menu="passbook">ZZTST03333333333333333</option><option data-menu="passbook">ZZTST04444444444444444</option><option data-menu="passbook">ZZTST05555555555555555</option></select>
+</div></div></div></div></div>
+<div class="row margin-top-minus-ten"><div class="col-lg-12"><div class="card">
+<div class="col-md-12 row">
+<div class="col-md-8"><div class="card-header cheader"><div class="profile-sub-heading">Year Wise Passbook</div><div class="profile-sub-underline"></div></div></div>
+<div class="col-md-4 text-end"><button id="btn-arch-data" class="btn btn-secondary btn-sm ml-20 download-btn" type="button">Get Arch/Old Data</button></div>
+</div>
+<div class="card-body">
+<div id="pending-card" class="card pad-10 margin-top-ten" style="display: none;"><div id="pending-container"></div></div>
+<div class="card pad-10 margin-top-ten"><div class="row row-pb-1">
+<div class="col-sm-6"><label for="selectfy" class="form-label texth sm-select col-md-4">Select Financial Year</label>
+<select id="selectfy" class="form-select selectfy" aria-label="acc year"><option>2025-2026</option><option>2024-2025</option></select></div>
+<div class="col-sm-6">
+<button id="btn-prev-data" class="btn btn-primary btn-sm ml-20 bg-color" type="button"><i class="fa fa-fast-backward" aria-hidden="true"></i></button>
+<button id="btn-next-data" class="btn btn-primary btn-sm ml-20 bg-color" type="button"><i class="fa fa-fast-forward" aria-hidden="true"></i></button>
+</div>
+</div></div>
+<div class="card pad-10 margin-top-ten"><div class="row row-pb-1"><div id="pb-container" class="col-md-12"><div class="pad-10">
+<div class="row">
+<div class="col-md-6">Passbook for Member Id : [<b class="color-primary">ZZTST00000000000000000</b>] [<b class="color-primary">2025 - 2026</b>]</div>
+<div class="col-md-6 text-end"><button name="pb-download" class="btn btn-primary btn-sm ml-20 bg-color download-btn" type="button">Download as PDF [ 2025 ]</button></div>
+</div>
+<div class="table table-responsive"><table id="table-pb" class="table table-pb">
+<thead></thead>
+<tbody>
+<tr class="theader va-middle1 tdp5-1"><td class="tdp5" colspan="6">Particulars</td><td class="tdp5 text-end">Employee Share</td><td class="tdp5 text-end">Employer Share</td><td class="tdp5 text-end">Pension Share</td></tr>
+<tr class="bold"><td class="tdp5" colspan="6"><span class="badge bg-success pad-5">Opening Balance as on 01/04/2025</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td></tr>
+<tr class="theader va-middle1 tdp5-1"><td class="tdp5 text-end">Wage Month</td><td class="tdp5">Transaction<br>Date</td><td class="tdp5 text-end">Transaction<br>Type</td><td class="tdp5">Particulars</td>
+<td class="tdp5 text-end">EPF Wages</td><td class="tdp5 text-end">EPS Wages</td><td class="tdp5 text-end">Employee Share</td><td class="tdp5 text-end">Employer Share</td><td class="tdp5 text-end">Pension Share</td></tr>
+<tr class="va-middle1 color-black"><td class="tdp5 text-end">Apr-2025</td><td class="tdp5">15-05-2025</td><td class="tdp5 text-end"><span class="badge bg-success opacity-09">+</span></td><td class="tdp5">Cont. For Due-Month 052025</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td></tr>
+<tr class="va-middle1 color-black"><td class="tdp5 text-end">May-2025</td><td class="tdp5">15-06-2025</td><td class="tdp5 text-end"><span class="badge bg-success opacity-09">+</span></td><td class="tdp5">Cont. For Due-Month 062025</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td><td class="text-end tdp5">0</td></tr>
+<tr class="cont bold va-middle1"><td class="tdp5 text-end" colspan="6">Total Contributions for the year [ 2025 ]</td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td></tr>
+<tr class="cont bold wth va-middle1"><td class="tdp5 text-end" colspan="6"><span class="badge bg-danger font-size-14">Total Withdrawals for the year [ 2025 ]</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td></tr>
+<tr class="bold"><td class="tdp5" colspan="6"><span class="badge bg-info font-size-14">Closing Balance as on 31/03/2026</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td><td class="text-end tdp5"><span class="border-text">&#8377; 0</span></td></tr>
+</tbody>
+<tfoot><tr><td colspan="9" class="tdp5 text-center"><span class="border-text font-size-14 pad-10">Disclaimer - The information shown here is based on the data available.</span></td></tr></tfoot>
+</table></div>
+</div></div></div></div>
+</div>
+</div></div></div>
+</div>
+<div class="modal modal1" id="pbModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="pbModal" aria-hidden="true">
+<div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"><div class="modal-body modal-custom-body"><div id="div_pb_msg"></div></div></div></div>
+</div>
+<div class="modal modal2" id="pbTaxModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="pbTaxModal" aria-hidden="true">
+<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-body modal-custom-body"><div id="div_pb_tax"></div></div></div></div>
+</div>
+</section></div>
+<div class="footer"><div class="footer-div"><span class="footer-epfo">&copy; Employees' Provident Fund Organisation</span></div></div>
+</body>
+</html>

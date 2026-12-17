@@ -1,0 +1,43 @@
+<html>
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=Edge">
+<title>Welcome to Central Record Keeping Agency</title>
+<link rel="stylesheet" type="text/css" href="/Static/css/CRA.css">
+<link href="/Static/css/jqueryslidemenu.css" rel="stylesheet" type="text/css">
+<script src="/Static/jsFiles/jquery.min.js"></script>
+<style></style>
+</head>
+<body>
+<table width="95%" cellspacing="0" cellpadding="0" border="0" align="center">
+<tbody><tr height="20">
+<td valign="middle" align="left" class="welcome-txt">Welcome Asha Example-000011112222 </td>
+<td align="right" valign="middle" class="welcome-txt" style="padding-right: 15px;">05-Jan-2026</td>
+<td valign="middle" align="right" class="welcome-txt"><a href="javascript:openPage('/LogonHome','Home Pwd')">Home</a> | <span class="shortlink-pad"> </span> <a href="javascript:openPage('/Log-Off','Log-Off')">Logout</a> </td>
+</tr></tbody></table>
+<table width="100%" border="0" cellpadding="0" cellspacing="0" style="table-layout: fixed;"><tbody><tr>
+<td align="left" valign="top"><div id="myslidemenu" class="jqueryslidemenu"><nav>
+<ul class="nav" style="float: left">
+<li> <a>Make Transaction </a> <ul> <li> </li> <li> <a href="javascript:openPage('/Page','Set your Scheme Allocation')">Set your Scheme Allocation </a> </li> <li> <a href="javascript:openPage('/Page','Contribution Online')">Contribution Online </a> </li> <li> <a href="javascript:openPage('/Page','Change PFM-Asset Class')">Change PFM-Asset Class </a> </li> </ul> </li>
+<li> <a>Manage My Account </a> <ul> <li> </li> <li> <a href="javascript:openPage('/Page','Subscriber Profile')">Subscriber Profile </a> </li> <li> <a href="javascript:openPage('/Page','Change Password')">Change Password </a> </li> </ul> </li>
+<li> <a>Account Statement </a> <ul> <li> </li> <li> <a href="javascript:openPage('/Page','Transaction Statement')">Transaction Statement </a> </li> <li> <a href="javascript:openPage('/Page','Holding Statement')">Holding Statement </a> </li> <li> <a href="javascript:openPage('/Page','Voluntary Statement')">Voluntary Statement </a> </li> <li> <a href="javascript:openPage('/Page','Billing Statement')">Billing Statement </a> </li> </ul> </li>
+<li> <a>Track Transaction </a> <ul> <li> </li> <li> <a href="javascript:openPage('/Page','Track Scheme - NAV')">Track Scheme - NAV </a> </li> </ul> </li>
+</ul></nav></div></td></tr></tbody></table>
+<div class="swasthya-card"><h4 class="swasthya-title">Health cover</h4><button class="activate-btn">Activate</button></div>
+<div id="errorDivId" hidden><h5>No records found for this report.</h5></div>
+<div class="popupContainer" id="ajaxLoaderforloginissue" style="display: none;"><div class="popupWindow"><h5>Please wait..</h5></div></div>
+<div class="popupContainer" id="shiftingPopUp2" style="display: none;"><div class="popupWindow showAckGenMsg" style="position:absolute;top:100px;left:25%;width:50%;">
+<fieldset><legend>Migrate to NPS Regular</legend><input type="button" id="shiftingproceed" value="Proceed" class="button"> <input type="button" id="shiftingclose" value="Close" class="button"></fieldset></div></div>
+<div class="popupContainer" id="geolocationTagMsg" style="display: none;">
+<div class="popupWindow showAckGenMsg" style="padding-top:4px;position:absolute;top:100px;left:25%;width:50%;">
+<fieldset><legend>Location Monitoring</legend>
+<p style="margin-top: 22px;"> To enhance your experience, we need access to your location. </p>
+<div id="delconfirm" style="color: #FF1D08"><b><p id="status" style="color: #FF1D08"></p></b></div>
+<div style="width: 200px; margin: 20px auto;">
+<input type="button" style="margin:0px 14px 0px 14px;" value="I Agree" class="button">
+<input type="button" value="Cancel" class="button" style="float:left">
+</div></fieldset></div>
+<div class="popupOverlay"></div>
+</div>
+<div class="footer"><a href="https://npscra.proteantech.in" style="text-align:left;">Home</a></div>
+</body>
+</html>

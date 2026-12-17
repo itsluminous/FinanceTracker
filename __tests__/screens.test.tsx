@@ -33,6 +33,7 @@ vi.mock('@/lib/db/members', async (importOriginal) => {
     restoreMember: vi.fn(actual.restoreMember),
     setMemberLevel: vi.fn(actual.setMemberLevel),
     leaveFamily: vi.fn(actual.leaveFamily),
+    claimPlaceholder: vi.fn(actual.claimPlaceholder),
   };
 });
 
@@ -259,15 +260,16 @@ describe('the eye masks chart text', () => {
     expect(shown.container.textContent).toContain(formatInr(5_00_000_00));
   });
 
-  it('masks the ring centre and the legend while hidden', () => {
+  it('masks the ring centre and the legend amounts while hidden, and keeps the split', () => {
     const shares = categoryBreakdown(groupByMember(rows), new Set([A, B, C]));
     const { container } = renderShown(<CategoryBreakdown shares={shares} />);
     expect(container.textContent).not.toMatch(RUPEE_DIGITS);
     expect(container.textContent).toContain(MASKED_BALANCE_COMPACT);
-    // Category shares hide too (fail closed), in the legend, the ring label and the slice sizes.
+    // The legend text still masks its percents, and no tooltip is open. The ring keeps its
+    // slices, and its label names only a percent.
     expect(container.textContent).not.toMatch(/\d+%/);
-    expect(container.querySelector('svg')?.getAttribute('aria-label')).not.toMatch(/\d/);
-    expect(container.querySelectorAll('circle[stroke-dasharray]')).toHaveLength(0);
+    expect(container.querySelector('svg')?.getAttribute('aria-label')).toMatch(/^Share by category\. Largest is .+ at (\d+|<1)%\.$/);
+    expect(container.querySelectorAll('path[role="img"]').length).toBeGreaterThan(0);
   });
 });
 
@@ -523,6 +525,37 @@ describe('settings > family as an admin', () => {
   });
 });
 
+describe('settings > family: an admin takes over their own old history', () => {
+  it('moves the admin onto the placeholder after a confirmation, as the history migration needs', async () => {
+    await fakeSignedInAs('kiran@example.com', () => previewSeed({ history: true }));
+    renderFamily();
+    await screen.findByRole('list', { name: 'People in the family' });
+    expect(within(rowFor('kiran')).getByText('(you)')).toBeInTheDocument();
+    fireEvent.click(within(rowFor('Kiran Menon')).getByRole('button', { name: 'This is me: Kiran Menon' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Is Kiran Menon you?')).toBeInTheDocument();
+    expect(members.claimPlaceholder).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, this is me' }));
+    await waitFor(() => expect(members.claimPlaceholder).toHaveBeenCalledWith(session.db, PREVIEW_IDS.kiranPlaceholder));
+    await waitFor(() => expect(within(rowFor('Kiran Menon')).getByText('(you)')).toBeInTheDocument());
+    expect(within(rowFor('Kiran Menon')).getByText('Active')).toBeInTheDocument();
+    expect(within(rowFor('Kiran Menon')).queryByRole('button', { name: /^This is me:/ })).toBeNull();
+    expect(screen.queryByText('kiran', { exact: true })).toBeNull();
+    expect(await screen.findByRole('status')).toHaveTextContent('You are now Kiran Menon. Their history is yours.');
+  });
+
+  it('says why and changes nothing when the admin already has values of their own', async () => {
+    await fakeSignedInAs('asha@example.com');
+    renderFamily();
+    await screen.findByRole('list', { name: 'People in the family' });
+    fireEvent.click(within(rowFor('Meera')).getByRole('button', { name: 'This is me: Meera' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Yes, this is me' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This works only while your own row has nothing saved. Nothing was changed.');
+    expect(within(rowFor('Meera')).getByText('No account yet')).toBeInTheDocument();
+    expect(within(rowFor('Asha')).getByText('(you)')).toBeInTheDocument();
+  });
+});
+
 describe('settings > family as a member', () => {
   it('hides every admin control and can leave', async () => {
     await fakeSignedInAs('ravi@example.com');
@@ -530,7 +563,7 @@ describe('settings > family as a member', () => {
     await screen.findByRole('list', { name: 'People in the family' });
     expect(screen.queryByRole('heading', { name: 'Invite someone' })).toBeNull();
     expect(screen.queryByLabelText('Email')).toBeNull();
-    for (const action of ['Remove', 'Make admin', 'Make member', 'Invite again', 'Cancel invite', 'Add email']) {
+    for (const action of ['Remove', 'Make admin', 'Make member', 'Invite again', 'Cancel invite', 'Add email', 'This is me']) {
       expect(screen.queryByRole('button', { name: new RegExp(`^${action}:`) })).toBeNull();
     }
     fireEvent.click(screen.getByRole('button', { name: 'Leave family' }));

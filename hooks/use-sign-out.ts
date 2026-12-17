@@ -9,6 +9,7 @@ import { t } from '@/lib/i18n';
 import { ROUTES } from '@/lib/landing';
 import { signOutEverywhere } from '@/lib/sign-out';
 import { replaceWithFullLoad } from '@/lib/native/full-load';
+import { clearDeviceLogs } from '@/lib/diagnostics/store';
 
 /** Log out from the menu. Balances are hidden first, so a shared device never shows them to the next person. */
 export function useSignOut(): () => Promise<void> {
@@ -24,6 +25,8 @@ export function useSignOut(): () => Promise<void> {
       toast({ title: t('auth.signOutFailed'), variant: 'destructive' });
       return;
     }
+    // Refresh logs on this device belong to the person who signed out.
+    clearDeviceLogs();
     if (result === 'local') {
       // The session is gone from storage but not from memory. A full load drops it.
       replaceWithFullLoad(ROUTES.signIn);

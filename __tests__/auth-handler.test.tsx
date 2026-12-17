@@ -81,6 +81,20 @@ describe('AuthHandler', () => {
     expect(screen.queryByText('protected content')).not.toBeInTheDocument();
   });
 
+  it('keeps a shared day link opened while signed out, but only its checked date', async () => {
+    window.history.replaceState(null, '', '/day-wise?date=2026-12-12&amount=500');
+    pathname = '/day-wise';
+    getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing!' } });
+    probeBackend.mockResolvedValue(true);
+    await renderHandler();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
+    const stored = window.sessionStorage.getItem('pf-link-target') ?? '';
+    expect(stored).toContain('2026-12-12');
+    expect(stored).not.toContain('amount');
+    window.sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('prerenders a protected page as the loading screen, not the not-set-up note', async () => {
     // The static export prerenders without a window, so there is no client yet.
     configured = false;

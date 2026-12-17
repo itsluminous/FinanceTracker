@@ -1,5 +1,6 @@
 'use client';
 
+import { isRefreshBusy, subscribeRefreshBusy } from '@/lib/app-lock/refresh-activity';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAppLockStatus } from '@/components/app-lock/app-lock-provider';
 import { getVaultKey, insertVaultKey, replaceVaultKey, resetVault as resetVaultRows } from '@/lib/db/vault-keys';
@@ -86,6 +87,13 @@ export interface VaultContextValue {
   keepUnlocked: boolean;
   /** The vault if it is unlocked now, else null. */
   getVault(): UnlockedVault | null;
+  /**
+   * Re-reads the key row before anything is encrypted or decrypted with the unlocked key. Another
+   * device may have reset the vault or changed it since this one unlocked. 'stale': the row is not
+   * the one this device unlocked, so the vault locks and the notice says so. 'error': the row could
+   * not be read, so the caller must not go on either.
+   */
+  checkCurrent(): Promise<'current' | 'stale' | 'error'>;
   lock(): void;
   unlock(passphrase: string, keepUnlocked: boolean): Promise<void>;
   setup(passphrase: string, confirm: string, loginPassword: string, keepUnlocked: boolean): Promise<void>;
@@ -222,20 +230,36 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     if (status !== 'unlocked') return;
     const ms = keepUnlocked ? AUTO_LOCK_LONG_MS : AUTO_LOCK_SHORT_MS;
     let lastActivity = clock.current();
-    const lockIfIdle = () => {
-      if (clock.current() - lastActivity >= ms) lock();
+    // A refresh in progress counts as activity: the person is busy on the provider page, which
+    // the app's own page does not see. It only delays the idle lock (going to the background
+    // without Keep unlocked still locks at once), and the lock falls due again once it ends.
+    const idleLock = () => {
+      if (isRefreshBusy()) {
+        lastActivity = clock.current();
+        timer = setTimeout(idleLock, ms);
+        return;
+      }
+      lock();
     };
-    let timer = setTimeout(lock, ms);
+    const lockIfIdle = () => {
+      if (!isRefreshBusy() && clock.current() - lastActivity >= ms) lock();
+    };
+    let timer = setTimeout(idleLock, ms);
     const bump = () => {
       // A sleeping laptop can wake to a keypress with no focus or visibility event first.
-      if (clock.current() - lastActivity >= ms) {
+      if (!isRefreshBusy() && clock.current() - lastActivity >= ms) {
         lock();
         return;
       }
       lastActivity = clock.current();
       clearTimeout(timer);
-      timer = setTimeout(lock, ms);
+      timer = setTimeout(idleLock, ms);
     };
+    const offRefresh = subscribeRefreshBusy(() => {
+      lastActivity = clock.current();
+      clearTimeout(timer);
+      timer = setTimeout(idleLock, ms);
+    });
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         if (!keepUnlocked) lock();
@@ -249,6 +273,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     window.addEventListener('pageshow', lockIfIdle);
     return () => {
       clearTimeout(timer);
+      offRefresh();
       for (const ev of ACTIVITY_EVENTS) window.removeEventListener(ev, bump);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', lockIfIdle);
@@ -407,6 +432,24 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     return v && !v.isLocked() ? v : null;
   }, []);
 
+  const checkCurrent = useCallback(async (): Promise<'current' | 'stale' | 'error'> => {
+    const record = recordRef.current;
+    if (!db || !userId || !record || !getVault()) return 'error';
+    const row = await getVaultKey(db, userId);
+    if (!row.ok) return 'error';
+    const mine = toVaultKeysRow(record);
+    const same =
+      row.value !== null &&
+      row.value.wrapped_dek === mine.wrapped_dek &&
+      row.value.salt === mine.salt &&
+      row.value.wrap_iv === mine.wrap_iv &&
+      row.value.iterations === mine.iterations;
+    if (same && recordRef.current === record) return 'current';
+    setNotice('conflict');
+    await load();
+    return 'stale';
+  }, [db, userId, getVault, load, setNotice]);
+
   // Try again on the page starts fresh: an old reason no longer applies.
   const reload = useCallback(() => {
     setNotice(null);
@@ -414,8 +457,8 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
   }, [load, setNotice]);
 
   const value = useMemo<VaultContextValue>(
-    () => ({ status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload, loginsEpoch, notice }),
-    [status, keepUnlocked, getVault, lock, unlock, setup, changePassphrase, reset, reload, loginsEpoch, notice],
+    () => ({ status, keepUnlocked, getVault, checkCurrent, lock, unlock, setup, changePassphrase, reset, reload, loginsEpoch, notice }),
+    [status, keepUnlocked, getVault, checkCurrent, lock, unlock, setup, changePassphrase, reset, reload, loginsEpoch, notice],
   );
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
 }

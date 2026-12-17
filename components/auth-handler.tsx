@@ -11,6 +11,7 @@ import { LoadingScreen } from '@/components/loading-screen';
 import { useHydrated } from '@/lib/use-hydrated';
 import { SESSION_STORAGE_KEY } from '@/lib/db/session-key';
 import { takeFullLoadTarget } from '@/lib/native/full-load';
+import { rememberLinkTarget } from '@/lib/app-links/link-target';
 
 /** How long to wait for the session check. A paused Supabase project can hang for 30 seconds or more. */
 const AUTH_CHECK_TIMEOUT_MS = 10000;
@@ -68,6 +69,9 @@ export function AuthHandler({ children }: { children: ReactNode }) {
         setState('unavailable');
         return;
       }
+      // A shared day link opened while signed out opens after sign-in. Only its checked route and
+      // date are kept (lib/app-links/link-target.ts).
+      rememberLinkTarget(window.location.pathname, window.location.search);
       router.replace(ROUTES.signIn);
     };
     (async () => {

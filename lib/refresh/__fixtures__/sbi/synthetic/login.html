@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>YONO SBI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<app-root ng-version="0.0.0"><router-outlet></router-outlet>
+<app-registration>
+<app-registration-header>
+<div role="application" class="header-container p-0">
+<nav aria-label="Top" class="top-row d-xl-block d-sm-block d-md-block navbar-expand-md d-none"><div class="container-xxl"><div class="row">
+<div class="d-flex col-sm-4 p-0 personal-bank"><button type="button" role="tab" tabindex="0" class="top-row-left activebutton" aria-label="Personal Banking"> Personal Banking </button></div>
+<div class="col-xl-6 col-sm-7 p-0 rightSideSection justify-content-around align-items-center desk"><a href="#mainContent" class="top-row-text cursor-pointer main-content-link" tabindex="0" aria-label="Skip to main content"> Skip to main content </a></div>
+</div></div></nav>
+</div>
+<div class="hamburger-menu d-xl-none p-2">
+<div class="d-flex justify-content-between"><div class="hamburger-icon ms-2"><img src="assets/menu.svg" alt="menu" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasWithBackdrop" aria-controls="offcanvasWithBackdrop" tabindex="0"></div>
+<div class="hamburger-SBIlogo ms-4"><img loading="lazy" alt="logo" class="mx-auto ImageIcon" src="assets/logo.svg"></div></div>
+<div tabindex="-1" id="offcanvasWithBackdrop" aria-labelledby="offcanvasLabel" class="offcanvas offcanvas-start">
+<div class="offcanvas-header d-flex justify-content-between"><img src="assets/close.svg" alt="close" data-bs-dismiss="offcanvas" aria-label="Close" class="text-reset" tabindex="0"></div>
+<div class="main-body-content"><div class="menu-item"> Personal Banking </div><div class="menu-item"> Get Help </div></div>
+</div>
+</div>
+</app-registration-header>
+<main id="mainContent" tabindex="-1"><div class="savings-container"><div class="pre-login-routes"><router-outlet></router-outlet>
+<app-welcome-login><div class="bgImageLogin"><div class="bgImageLoginBottom"><div class="bgImageLoginWave">
+<div class="custom-container container-xxl pt-4"><div class="container-fluid"><div class="row">
+<div class="col-md-6"><div class="border_hello"><p class="header-1"> Welcome to YONO SBI </p></div></div>
+<div class="col-12 col-md-5 p-0 login-registration-container">
+<button type="button" id="usernameTabBtn" class="tablink activetab" tabindex="0" aria-label="Username / Password"><span class="tabText"> Username / Password </span></button>
+<div id="usernameTab" class="tabcontent" style="display: block;">
+<form novalidate="" class="ng-untouched ng-pristine ng-invalid">
+<div class="mx-1 row"><div class="col-12">
+<dff-inputfield><span><mat-form-field class="mat-mdc-form-field mat-mdc-form-field-type-mat-input mat-form-field-appearance-fill mat-primary ng-untouched ng-pristine ng-invalid">
+<div class="mat-mdc-text-field-wrapper mdc-text-field mdc-text-field--filled"><div class="mat-mdc-form-field-flex"><div class="mat-mdc-form-field-infix">
+<label matformfieldfloatinglabel="" class="mdc-floating-label mat-mdc-floating-label"><mat-label>Username</mat-label></label>
+<input matinput="" value="" class="mat-mdc-input-element mat-mdc-form-field-input-control mdc-text-field__input ng-untouched ng-pristine ng-invalid" aria-invalid="false" aria-required="true" type="text" autocomplete="off" aria-label="UserName" id="mat-input-0">
+</div></div></div>
+</mat-form-field></span></dff-inputfield>
+<div class="mt-2"><a tabindex="0" class="mx-2 mb-4 link-purple" aria-label="Forgot Username"> Forgot Username? </a></div>
+</div></div>
+<div class="mx-1 px-1 mt-4 mb-2 row"><div class="col-12">
+<app-virtual-keyboard class="position-relative"><div class="form-group"><div class="input-group">
+<dff-inputfield><span><mat-form-field class="mat-mdc-form-field mat-mdc-form-field-type-mat-input mat-form-field-appearance-fill mat-primary ng-untouched ng-pristine ng-invalid">
+<div class="mat-mdc-text-field-wrapper mdc-text-field mdc-text-field--filled"><div class="mat-mdc-form-field-flex"><div class="mat-mdc-form-field-infix">
+<label matformfieldfloatinglabel="" class="mdc-floating-label mat-mdc-floating-label"><mat-label>Password</mat-label></label>
+<input matinput="" value="" class="mat-mdc-input-element mat-mdc-form-field-input-control mdc-text-field__input ng-untouched ng-pristine ng-invalid" aria-invalid="false" aria-required="true" type="password" id="mat-input-1">
+</div></div></div>
+</mat-form-field></span></dff-inputfield>
+<div class="input-group-append"><button type="button" class="btn btn-outline-secondary" aria-label="Virtual Keyboard"><span class="material-icons"></span></button></div>
+</div></div></app-virtual-keyboard>
+<div class="mt-2"><a tabindex="0" class="mx-1 mb-4 link-purple" aria-label="Forgot Password"> Forgot Password? </a></div>
+</div></div>
+<div class="mx-1 px-0 mt-4 mb-2 row"><div class="col-12">
+<app-captcha-input><div class="main-container"><div class="row">
+<div class="col-md-7 col-7 self-end"><div class="input-container">
+<dff-inputfield><span><mat-form-field class="mat-mdc-form-field mat-mdc-form-field-type-mat-input mat-form-field-appearance-fill mat-primary ng-untouched ng-pristine ng-invalid">
+<div class="mat-mdc-text-field-wrapper mdc-text-field mdc-text-field--filled"><div class="mat-mdc-form-field-flex"><div class="mat-mdc-form-field-infix">
+<label matformfieldfloatinglabel="" class="mdc-floating-label mat-mdc-floating-label"><mat-label>Enter Captcha</mat-label></label>
+<input matinput="" value="" class="mat-mdc-input-element mat-mdc-form-field-input-control mdc-text-field__input ng-untouched ng-pristine ng-invalid" aria-invalid="false" aria-required="true" type="text" autocomplete="off" aria-label="Captcha" id="mat-input-2">
+</div></div></div>
+</mat-form-field></span></dff-inputfield>
+</div></div>
+<div class="col-md-5 col-5"><div class="captcha-container"><div class="captcha-box"><span><img alt="captcha" class="w-100 font-16" src="data:image/png;base64,SYNTHETIC"></span></div>
+<div class="audio-refresh-buttons"><button type="button" class="iconbtn"><img src="assets/audio.svg" alt="Audio captcha" class="check-mark"></button><button type="button" class="iconbtn"><img src="assets/refresh.svg" alt="refresh" class="check-mark"></button></div></div></div>
+</div></div></app-captcha-input>
+</div></div>
+<div class="mx-1 px-1 mt-4 mb-2 row"><div class="col-12 mt-3"><button type="button" disabled="" class="login-button-invalid"> Login </button></div>
+<div class="col-12"><span class="d-flex justify-content-end mt-2"><a tabindex="0" class="link-purple"> Lock/Unlock User </a></span></div></div>
+</form>
+<div id="secureCodeTab" class="tabcontent" style="display: none;"><app-yono-secure-code><div>
+<form novalidate="" class="mt-5 ng-untouched ng-pristine ng-invalid"><div class="container">
+<div class="row"><div class="col-12"><app-intl-mobile-input><div class="mob-num-input"><label for="mobileField" id="mobileLabel" class="mobile-label"> Mobile Number </label>
+<input type="text" name="Mobile Number" id="mobileField" class="form-control ng-untouched ng-pristine ng-invalid" maxlength="10"></div></app-intl-mobile-input></div></div>
+<div class="row pt-4 mt-4"><div class="col-12 px-0"><button type="submit" class="purple-lg-btn" disabled=""> Proceed </button></div></div>
+</div></form>
+</div></app-yono-secure-code></div>
+</div>
+</div>
+</div></div></div>
+</div></div>
+<app-registration-popup><dff-dialogue id="errorPopup"><div id="overlay"></div>
+<dialog aria-modal="true" aria-labelledby="dialogue_heading" aria-describedby="dialogue_desc" class="dialogue-container" style="display: none;">
+<div class="content-container"><div class="content">
+<div class="header py-3"><button tabindex="0" class="close" aria-label="Close" style="display: none;"><img src="assets/close.svg" class="col-1 close" alt="Close"></button></div>
+<div tabindex="0" id="dialogue_desc" class="description"><div class="dialog-header"> Sorry! </div><div class="dialogue-content bp-form"> Message </div></div>
+<div class="btn-container"><dff-button><div><div><div><button mat-flat-button="" class="mdc-button mat-mdc-button-base mdc-button--unelevated mat-mdc-unelevated-button primary medium mat-unthemed" style="border-radius: 24px;"><span class="mat-mdc-button-persistent-ripple mdc-button__ripple"></span><span class="mdc-button__label"> EXIT </span><span class="mat-focus-indicator"></span><span class="mat-mdc-button-touch-target"></span></button></div></div></div></dff-button></div>
+</div></div>
+</dialog></dff-dialogue></app-registration-popup>
+<dialog tabindex="-1" aria-labelledby="passwordModalTitle" aria-hidden="true" class="modal fade bd-example-modal-lg">
+<div class="modal-dialog modal-lg"><div class="modal-content">
+<div class="modal-body"><h5 id="passwordModalTitle" class="mo-title mb-3"></h5><h6 class="mo-desctext-center"></h6></div>
+<div class="modal-footer border-0"><button type="button" class="btn secondary mr-3"> Do it later </button><button type="button" class="btn primary"> Change Password </button></div>
+</div></div>
+</dialog>
+</div></app-welcome-login>
+</div></div></main>
+<app-registration-popup><dff-dialogue id="exitPopup"><div id="overlay"></div>
+<dialog aria-modal="true" aria-labelledby="dialogue_heading" aria-describedby="dialogue_desc" class="dialogue-container" style="display: none;">
+<div class="content-container"><div class="content">
+<div class="header py-3"><button tabindex="0" class="close" aria-label="Close" style="display: none;"><img src="assets/close.svg" class="col-1 close" alt="Close"></button></div>
+<div tabindex="0" id="dialogue_desc" class="description"><div class="dialog-header"> Are you sure you want to exit? </div><div class="dialogue-content bp-form"> If you exit, you will have to start the registration process again. </div></div>
+<div class="btn-container"><dff-button><div><div><div><button mat-flat-button="" class="mdc-button mat-mdc-button-base mdc-button--unelevated mat-mdc-unelevated-button primary medium mat-unthemed" style="border-radius: 24px;"><span class="mat-mdc-button-persistent-ripple mdc-button__ripple"></span><span class="mdc-button__label"> YES </span><span class="mat-focus-indicator"></span><span class="mat-mdc-button-touch-target"></span></button></div></div></div></dff-button><dff-button><div><div><div><button mat-flat-button="" class="mdc-button mat-mdc-button-base mdc-button--unelevated mat-mdc-unelevated-button primary medium mat-unthemed" style="border-radius: 24px;"><span class="mat-mdc-button-persistent-ripple mdc-button__ripple"></span><span class="mdc-button__label"> NO </span><span class="mat-focus-indicator"></span><span class="mat-mdc-button-touch-target"></span></button></div></div></div></dff-button></div>
+</div></div>
+</dialog></dff-dialogue></app-registration-popup>
+</app-registration>
+</app-root>
+<div class="cdk-live-announcer-element cdk-visually-hidden" aria-atomic="true" aria-live="polite"></div>
+</body></html>

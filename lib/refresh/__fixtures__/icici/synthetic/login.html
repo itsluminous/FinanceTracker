@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>ICICI Bank - Login to Net Banking</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<app-root ng-version="0.0.0">
+<app-header><div class="headerPrimary"></div>
+<div class="headerSecondary">
+<div id="menu-logo-tablet" class="menu-logo-tablet pointer"><img alt="hamburger" class="menu-logo-svg" src="assets/new_rib/login-page/hamburger.svg"></div>
+<div class="logo-container"><img alt="logo" class="header-logo" src="assets/new_rib/header/logo.svg"></div>
+</div></app-header>
+<main id="main-content" class="main-content"><app-login><div class="login-card">
+<form novalidate="" aria-label="Login to Net Banking" class="login-card-form ng-untouched ng-pristine ng-valid">
+<div class="tab-container">
+<button tabindex="0" type="button" class="tab-btn active" data-tts="User ID"><img alt="User Active Icon" class="tab-btn-icon" src="assets/new_rib/login-page/user-active.svg"> User ID </button>
+<button tabindex="0" type="button" class="tab-btn" data-tts="Mobile No"><img alt="Mobile Inactive Icon" class="tab-btn-icon" src="assets/new_rib/login-page/mobile-inactive.svg"> Mobile No </button>
+</div>
+<div class="tab-content">
+<div class="input-group"><div class="form-group">
+<input type="text" placeholder="" appnoemoji="" formcontrolname="username" id="user-id" required="" name="username-l" autocomplete="off" tabindex="0" class="ue-unmask ng-untouched ng-pristine ng-valid" data-tts="Enter user ID">
+<label for="user-id"> User ID </label>
+</div></div>
+<div class="input-group"><div class="form-group">
+<input appblockcopypaste="" id="password" placeholder="" formcontrolname="password" name="password-l" autocomplete="off" type="password" class="ng-untouched ng-pristine ng-invalid" data-tts="Enter Password">
+<label for="password"> Password </label>
+</div></div>
+<div class="action-btns"><button type="submit" class="login-btn" data-tts="Login"> Login </button></div>
+</div>
+</form>
+</div></app-login></main>
+</app-root>
+</body></html>

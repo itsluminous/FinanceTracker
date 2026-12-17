@@ -5,7 +5,7 @@
 export const FEATURES = {
   /**
    * The "Day-wise data" item in the 3-dot menu, between Refresh balances and
-   * Settings. Off until its page exists.
+   * Settings. Its page is app/day-wise.
    */
-  dayWise: false,
+  dayWise: true,
 } as const;

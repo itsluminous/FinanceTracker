@@ -1,0 +1,463 @@
+{
+  "provider": "icici",
+  "_synthetic_pages": "synthetic/ holds HAND-WRITTEN pages in the shape of ICICI net banking's own, with made-up values, in the state one visit shows: every amount and count reads 0, so a read of them is refused. ICICI's real pages are never in git; icici-capture.local.test.ts checks them on kupraki's machine only.",
+  "_desktop": "desktop/ holds the same hand-written pages with made-up accounts, amounts, counts and dates that read, plus an offer dialog, a password prompt and the phone menu with its Deposits section open. Both folders are written by make-synthetic.py, which reads no file.",
+  "fixtures": [
+    {
+      "file": "synthetic/login.html",
+      "url": "https://retailnetbanking.icici.bank.in/login-page",
+      "view": "login",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "synthetic/landing.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/landing-balances-shown.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=shown",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/account-summary.html",
+      "url": "https://retailnetbanking.icici.bank.in/bank-account",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "synthetic/deposits-fixed.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/deposits-recurring.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=recurring",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/logged-out.html",
+      "url": "https://www.icici.bank.in/personal-banking/logout",
+      "view": "unknown",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "synthetic/mobile-landing.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=mobile",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/mobile-phone-menu-open.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=menu",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "synthetic/mobile-phone-menu-accounts.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=menu-accounts",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "synthetic/mobile-phone-menu-open-deposits.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=menu",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "synthetic/mobile-deposits-fixed.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=mobile",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/mobile-logout-feedback.html",
+      "url": "https://infinity.icici.bank.in/corp/?FED_ID=X",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "desktop/overview.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-overview",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "4321",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 21050025
+          },
+          {
+            "ref": "8765",
+            "kind": "current",
+            "label": "Current",
+            "valuePaise": 150000
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-overdrawn.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-overdrawn",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "4321",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 21050025
+          },
+          {
+            "ref": "8765",
+            "kind": "current",
+            "label": "Current",
+            "valuePaise": -150000
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-mismatch.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-mismatch",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-unknown-type.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-unknown-type",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-last4.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-last4",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-duplicate.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-duplicate",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-dialog.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-dialog",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-card-inactive.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-card-inactive",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/overview-security.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-security",
+      "view": "security_prompt",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "desktop/menu-deposits.html",
+      "url": "https://retailnetbanking.icici.bank.in/overview?fx=s-menu-deposits",
+      "view": "home",
+      "layout": "desktop",
+      "title": "ICICI Bank"
+    },
+    {
+      "file": "desktop/deposits.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=s-deposits",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-1111",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": 10000000,
+            "maturityDate": "2027-03-31"
+          },
+          {
+            "ref": "fd-2222",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": 5000000,
+            "maturityDate": "2028-06-15"
+          },
+          {
+            "ref": "fd-3333",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": 2500000,
+            "maturityDate": "2029-01-05"
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/deposits-count.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=s-count",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/deposits-mismatch.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=s-mismatch",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/deposits-phone-differs.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=s-phone-differs",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/deposits-bad-date.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=s-bad-date",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/deposits-duplicate.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=s-duplicate",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/deposits-no-count.html",
+      "url": "https://retailnetbanking.icici.bank.in/deposit?fx=s-no-count",
+      "view": "fds",
+      "layout": "desktop",
+      "title": "ICICI Bank",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    }
+  ]
+}

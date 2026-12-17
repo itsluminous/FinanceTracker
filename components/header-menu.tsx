@@ -1,20 +1,11 @@
 'use client';
 
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, type KeyboardEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
-import { CalendarDays, EllipsisVertical, Monitor, Moon, Power, RefreshCw, Settings, Sun, SunMoon } from 'lucide-react';
+import { CalendarDays, EllipsisVertical, type LucideIcon, Monitor, Moon, Power, RefreshCw, Settings, Sun, SunMoon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,8 +13,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { AppRefresh } from '@/components/refresh/app-refresh';
+import { REFRESH_LABEL_KEY } from '@/components/refresh/refresh-button';
+import type { RefreshBadge } from '@/hooks/use-refresh-controller';
 import { useSignOut } from '@/hooks/use-sign-out';
 import { FEATURES } from '@/lib/features';
+import { leaveThen } from '@/lib/leave-guard';
 import { t, type MessageKey } from '@/lib/i18n';
 import { PAGES } from '@/lib/routes';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -33,92 +28,111 @@ const ITEM = 'min-h-11 gap-3 px-3 text-sm';
 
 /**
  * The 3-dot menu, after BankrollTracker's header-menu.tsx: Refresh balances,
- * (Day-wise data when that page exists), Settings, the Theme row, then Log out.
- * The web cannot read banks, so Refresh balances opens a short note that
- * the refresh runs in the Android app.
+ * (Day-wise data behind FEATURES.dayWise), Settings, the Theme row, then Log out.
+ * Refresh balances belongs to the signed-in user (AppRefresh). In a browser its
+ * dialog says the refresh runs in the Android app. Log out and the dialog's add
+ * by hand button ask the page first, so a page with unsaved changes can offer to
+ * keep them.
  */
-export function HeaderMenu({ dayWise = FEATURES.dayWise }: { dayWise?: boolean }) {
-  const router = useRouter();
+export function HeaderMenu({ dayWise = FEATURES.dayWise, actions = [] }: { dayWise?: boolean; actions?: readonly MenuAction[] }) {
+  return (
+    <AppRefresh>{({ badge, openRefresh }) => <MenuBody dayWise={dayWise} badge={badge} openRefresh={openRefresh} actions={actions} />}</AppRefresh>
+  );
+}
+
+/**
+ * The menu itself. Refresh balances starts the refresh at once (the dialog opens after the menu
+ * has closed and given focus back). While a refresh runs, needs the person or partly failed, the
+ * row says so and the 3-dot button carries a dot.
+ */
+/** An item a page adds to the menu, shown after Day-wise data (Share this day on Day-wise). */
+export interface MenuAction {
+  label: string;
+  icon: LucideIcon;
+  onSelect: () => void;
+  disabled?: boolean;
+}
+
+export function MenuBody({
+  dayWise,
+  badge,
+  openRefresh,
+  actions = [],
+}: {
+  dayWise: boolean;
+  badge: RefreshBadge;
+  openRefresh: () => void;
+  actions?: readonly MenuAction[];
+}) {
   const signOut = useSignOut();
   const trigger = useRef<HTMLButtonElement>(null);
-  // The note opens only after the menu has closed and given focus back.
   const refreshChosen = useRef(false);
-  const [refreshOpen, setRefreshOpen] = useState(false);
+  const refreshLabel = t(REFRESH_LABEL_KEY[badge] as MessageKey);
+  const dot = badge === 'needs_you' || badge === 'partial';
+  const moreLabel = dot ? t('header.moreWithStatus', { status: refreshLabel }) : t('header.more');
 
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button ref={trigger} variant="outline" size="icon" aria-label={t('header.more')} title={t('header.more')}>
-            <EllipsisVertical className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="w-64 bg-popover"
-          onCloseAutoFocus={(event) => {
-            if (!refreshChosen.current) return;
-            refreshChosen.current = false;
-            event.preventDefault();
-            trigger.current?.focus();
-            setRefreshOpen(true);
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button ref={trigger} variant="outline" size="icon" className="relative" aria-label={moreLabel} title={moreLabel} data-badge={badge}>
+          <EllipsisVertical className="h-4 w-4" aria-hidden="true" />
+          {dot && (
+            <span
+              aria-hidden="true"
+              data-testid="menu-badge"
+              className={cn('absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-background', badge === 'needs_you' ? 'bg-brand' : 'bg-destructive')}
+            />
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="w-64 bg-popover"
+        onCloseAutoFocus={(event) => {
+          if (!refreshChosen.current) return;
+          refreshChosen.current = false;
+          event.preventDefault();
+          trigger.current?.focus();
+          openRefresh();
+        }}
+      >
+        <DropdownMenuItem
+          className={ITEM}
+          onSelect={() => {
+            refreshChosen.current = true;
           }}
         >
-          <DropdownMenuItem
-            className={ITEM}
-            onSelect={() => {
-              refreshChosen.current = true;
-            }}
-          >
-            <RefreshCw aria-hidden="true" />
-            <span>{t('menu.refresh')}</span>
-          </DropdownMenuItem>
-          {dayWise && (
-            <DropdownMenuItem asChild className={ITEM}>
-              <Link href={PAGES.dayWise}>
-                <CalendarDays aria-hidden="true" />
-                <span>{t('menu.dayWise')}</span>
-              </Link>
-            </DropdownMenuItem>
-          )}
+          <RefreshCw className={cn(badge === 'running' && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
+          <span>{refreshLabel}</span>
+        </DropdownMenuItem>
+        {dayWise && (
           <DropdownMenuItem asChild className={ITEM}>
-            <Link href={PAGES.settings}>
-              <Settings aria-hidden="true" />
-              <span>{t('menu.settings')}</span>
+            <Link href={PAGES.dayWise}>
+              <CalendarDays aria-hidden="true" />
+              <span>{t('menu.dayWise')}</span>
             </Link>
           </DropdownMenuItem>
-          <ThemeRow />
-          <DropdownMenuSeparator className="bg-border" />
-          <DropdownMenuItem className={ITEM} onSelect={() => void signOut()}>
-            <Power aria-hidden="true" />
-            <span>{t('menu.logout')}</span>
+        )}
+        {actions.map(({ label, icon: Icon, onSelect, disabled }) => (
+          <DropdownMenuItem key={label} className={ITEM} disabled={disabled} onSelect={onSelect}>
+            <Icon aria-hidden="true" />
+            <span>{label}</span>
           </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Dialog open={refreshOpen} onOpenChange={setRefreshOpen}>
-        <DialogContent className="max-w-md bg-card">
-          <DialogHeader>
-            <DialogTitle>{t('refresh.webTitle')}</DialogTitle>
-            <DialogDescription>{t('refresh.webBody')}</DialogDescription>
-          </DialogHeader>
-          <p className="text-sm">{t('refresh.webByHand')}</p>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setRefreshOpen(false)}>
-              {t('common.close')}
-            </Button>
-            <Button
-              className="bg-brand text-brand-foreground hover:bg-brand/90"
-              onClick={() => {
-                setRefreshOpen(false);
-                router.push(PAGES.myValues);
-              }}
-            >
-              {t('home.addValues')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        ))}
+        <DropdownMenuItem asChild className={ITEM}>
+          <Link href={PAGES.settings}>
+            <Settings aria-hidden="true" />
+            <span>{t('menu.settings')}</span>
+          </Link>
+        </DropdownMenuItem>
+        <ThemeRow />
+        <DropdownMenuSeparator className="bg-border" />
+        <DropdownMenuItem className={ITEM} onSelect={() => leaveThen(() => void signOut())}>
+          <Power aria-hidden="true" />
+          <span>{t('menu.logout')}</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

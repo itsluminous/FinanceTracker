@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ThemeToggle } from '@/components/theme-toggle';
 import { BACKEND_KIND } from '@/lib/db/browser-client';
 import { previewFake } from '@/lib/dev-preview/fake-browser-client';
-import { PREVIEW_ACCOUNTS, PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
+import { PREVIEW_ACCOUNTS, PREVIEW_PASSWORD, previewFailRpc, previewSeed } from '@/lib/dev-preview/preview-data';
 import { resolveLanding } from '@/lib/landing';
 import type { Db } from '@/lib/db/types';
 
@@ -31,7 +31,9 @@ export default function DevPreviewPage() {
 /**
  * Shortcuts for scripted checks: /dev/preview?reset=1&as=asha&next=/settings
  * resets the made-up data, signs in as asha and opens /settings. slow=1 and
- * fail=1 turn on the two switches below.
+ * fail=1 turn on the two switches below. failday=YYYY-MM-DD makes that day's
+ * values fail to load, and failsave=1 makes saving values fail, for the
+ * Day-wise page's error states.
  */
 function useShortcuts(signInAs: (email: string, next?: string) => Promise<void>) {
   const params = useSearchParams();
@@ -41,10 +43,12 @@ function useShortcuts(signInAs: (email: string, next?: string) => Promise<void>)
     const as = params.get('as');
     if (!as && !params.get('reset')) return;
     done.current = true;
-    if (params.get('reset')) previewFake().reset(previewSeed({ history: true }));
+    if (params.get('reset')) previewFake().reset(previewSeed({ history: true, typed: true }));
+    const failDay = params.get('failday');
     previewFake().configure({
       latencyMs: params.get('slow') ? 1500 : 0,
-      failRpc: params.get('fail') ? ['family_daily_totals'] : [],
+      failRpc: previewFailRpc({ totals: !!params.get('fail'), save: !!params.get('failsave') }),
+      failDates: failDay ? [failDay] : [],
     });
     if (as) void signInAs(`${as}@example.com`, params.get('next') ?? undefined);
   }, [params, signInAs]);
@@ -73,7 +77,7 @@ function DevPreview() {
   );
 
   const start = (goOffline: boolean) => {
-    const seed = previewSeed({ history: true });
+    const seed = previewSeed({ history: true, typed: true });
     seed.offline = goOffline;
     previewFake().reset(seed);
     router.push('/auth/login');
@@ -100,7 +104,11 @@ function DevPreview() {
 
 
   const setKnobs = (next: { slow: boolean; failTotals: boolean }) => {
-    previewFake().configure({ latencyMs: next.slow ? 1500 : 0, failRpc: next.failTotals ? ['family_daily_totals'] : [] });
+    previewFake().configure({
+      latencyMs: next.slow ? 1500 : 0,
+      failRpc: next.failTotals ? ['family_daily_totals'] : [],
+      failDates: previewFake().snapshot().failDates,
+    });
     setKnobVersion((v) => v + 1);
   };
 
@@ -149,6 +157,11 @@ function DevPreview() {
               <li>Home with three members and three years of values: sign in as asha. Tick and untick members, change the range, zoom.</li>
               <li>Member detail: tap a member on Home. Asha edits her own, Ravi and Meera are read only.</li>
               <li>Add or edit my values: Add or edit my values on Home.</li>
+              <li>
+                Day-wise data: the 3-dot menu as asha. Her newest day, 12 Dec 2026, has bank and fixed deposit values from a
+                balance refresh, so Edit shows them locked. Over a year of weekly days shows Show older days. Empty: leela. A day
+                that fails to load: add failday=2026-12-05 to the address. A save that fails: add failsave=1.
+              </li>
               <li>Settings and Family as an admin: asha. As a member: ravi.</li>
               <li>Invitations, accept and decline: kabir. Sign up with an invite: neha.</li>
               <li>Empty home: leela. No family: dev.</li>

@@ -1,7 +1,7 @@
 'use client';
 
 import { MASKED_BALANCE, MASKED_BALANCE_COMPACT, useBalanceVisibility } from '@/components/balance-visibility';
-import { formatInr } from '@/lib/money';
+import { formatInr, formatInrExact } from '@/lib/money';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -10,7 +10,18 @@ import { cn } from '@/lib/utils';
  * shows "₹ ••••••" and a screen reader hears "Hidden". The amount itself is
  * not in the page at all then.
  */
-export function Money({ paise, className, compact = false }: { paise: number; className?: string; compact?: boolean }) {
+export function Money({
+  paise,
+  className,
+  compact = false,
+  exact = false,
+}: {
+  paise: number;
+  className?: string;
+  compact?: boolean;
+  /** Show paise too, as ₹2,85,410.40. */
+  exact?: boolean;
+}) {
   const { balancesVisible } = useBalanceVisibility();
   if (!balancesVisible) {
     return (
@@ -20,5 +31,5 @@ export function Money({ paise, className, compact = false }: { paise: number; cl
       </span>
     );
   }
-  return <span className={cn('tabular-nums', className)}>{formatInr(paise)}</span>;
+  return <span className={cn('tabular-nums', className)}>{exact ? formatInrExact(paise) : formatInr(paise)}</span>;
 }

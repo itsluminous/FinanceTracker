@@ -200,3 +200,18 @@ describe('day-wise data against made-up families', () => {
     expect(day.ok && day.value[0].categories.ppf).toEqual({ categoryPaise: 990000, holdingsPaise: null, effectivePaise: 990000, editable: true });
   });
 });
+
+describe('the preview fake and refresh tables', () => {
+  it('reads refresh runs, refresh steps and holding values as none, and still refuses an unknown table', async () => {
+    const { fake } = await signedInAs('asha@example.com');
+    // Untyped on purpose: the unknown table below is not in the schema types.
+    const db = fake as unknown as { from: (table: string) => { select: (cols: string) => Promise<{ data: unknown; error: { code?: string } | null }> } };
+    for (const table of ['refresh_runs', 'refresh_steps', 'holding_values']) {
+      const { data, error } = await db.from(table).select('*');
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+    }
+    const { error } = await db.from('no_such_table').select('*');
+    expect(error?.code).toBe('42P01');
+  });
+});

@@ -3,12 +3,13 @@
  * member's values on one date. Saving the person's own values for a day is
  * saveMyDayValues in lib/db/values.ts.
  *
- * Holdings come first. family_daily_totals counts a category from its holding
- * values when the member has any on that day, and from the category value
- * otherwise. So on a day where a category has holding values, a saved
- * category value is never shown. The day read marks such categories as not
- * editable, and saveMyDayValues refuses them, rather than saving a number
- * that would not show.
+ * Holdings come first, and every value is carried forward until it is
+ * replaced, as family_daily_totals does. A category counts each of its
+ * holdings at the latest value on or before the day when it has any, and its
+ * latest category value on or before the day otherwise. So a category with
+ * holdings never shows a saved category value. The day read marks such
+ * categories as not editable, and saveMyDayValues refuses them, rather than
+ * saving a number that would not show.
  */
 import type { CategoryKey } from '@/lib/database.types';
 import { isCategory } from '@/lib/categories';
@@ -109,22 +110,27 @@ export interface DayMemberValues {
 }
 
 interface CategoryRow {
+  id: string;
   member_id: string;
   category: string;
+  value_date: string;
   value_paise: number;
 }
 
 interface HoldingRow {
   id: string;
+  holding_id: string;
   member_id: string;
+  value_date: string;
   value_paise: number;
   holdings: { category?: string } | { category?: string }[] | null;
 }
 
 /**
- * Every value of these members on one date, by member and category, with the
- * holding totals beside the saved category values. Members with nothing that
- * day are left out.
+ * Every value of these members as it stands on one date, by member and
+ * category, with the holding totals beside the saved category values. Each
+ * value is the latest one on or before the date. Members with nothing on or
+ * before that day are left out.
  */
 export async function readDayValues(
   db: Db,
@@ -138,18 +144,18 @@ export async function readDayValues(
       readAll<CategoryRow>((from, to) =>
         db
           .from('category_values')
-          .select('member_id, category, value_paise')
+          .select('id, member_id, category, value_date, value_paise')
           .in('member_id', memberIds)
-          .eq('value_date', date)
+          .lte('value_date', date)
           .order('id', { ascending: true })
           .range(from, to),
       ),
       readAll<HoldingRow>((from, to) =>
         db
           .from('holding_values')
-          .select('id, member_id, value_paise, holdings(category)')
+          .select('id, holding_id, member_id, value_date, value_paise, holdings(category)')
           .in('member_id', memberIds)
-          .eq('value_date', date)
+          .lte('value_date', date)
           .order('id', { ascending: true })
           .range(from, to),
       ),
@@ -169,18 +175,26 @@ export async function readDayValues(
     };
 
     const allowed = new Set(memberIds);
+    // The latest row wins: per member and category, and per holding. Offset paging can repeat a
+    // row when a write lands between pages, and a repeat is the same row, so it changes nothing.
+    const latestCategory = new Map<string, CategoryRow>();
     for (const row of stored.value) {
       if (!allowed.has(row.member_id) || !isCategory(row.category)) continue;
-      slot(row.member_id, row.category).categoryPaise = row.value_paise;
+      const key = `${row.member_id}|${row.category}`;
+      const seen = latestCategory.get(key);
+      if (!seen || row.value_date > seen.value_date) latestCategory.set(key, row);
     }
-    // Offset paging can repeat a row when a write lands between pages. Count each once.
-    const seen = new Set<string>();
+    for (const row of latestCategory.values()) slot(row.member_id, row.category as CategoryKey).categoryPaise = row.value_paise;
+    const latestHolding = new Map<string, HoldingRow>();
     for (const row of held.value) {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
+      if (!allowed.has(row.member_id)) continue;
+      const seen = latestHolding.get(row.holding_id);
+      if (!seen || row.value_date > seen.value_date) latestHolding.set(row.holding_id, row);
+    }
+    for (const row of latestHolding.values()) {
       const holding = Array.isArray(row.holdings) ? row.holdings[0] : row.holdings;
       const category = holding?.category;
-      if (!allowed.has(row.member_id) || !category || !isCategory(category)) continue;
+      if (!category || !isCategory(category)) continue;
       const entry = slot(row.member_id, category);
       entry.holdingsPaise = (entry.holdingsPaise ?? 0) + row.value_paise;
     }

@@ -154,8 +154,54 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     statement: null,
     reader: 'ported',
   },
-  planned('icici', ['banks'], 'ICICI Bank', LOGIN),
-  planned('sbi', ['banks', 'ppf'], 'State Bank of India', [field(USERNAME, 'providers.field.username'), PASSWORD]),
+  {
+    // ICICI retail net banking (kupraki's capture, 2026-12-15). User ID and password, typed by the
+    // person on ICICI's page; an invisible reCAPTCHA, and an OTP if ICICI asks for one. The pages
+    // load from retailnetbanking.icici.bank.in. The other four origins are the ones its logout
+    // passes through (a feedback page, then ICICI's logged-out page); the reader reads none of them.
+    id: 'icici',
+    categories: ['banks'],
+    displayName: 'ICICI Bank',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.userId'), PASSWORD],
+    origins: [
+      'https://retailnetbanking.icici.bank.in',
+      'https://infinity.icici.bank.in',
+      'https://infinity.icicibank.com',
+      'https://www.icicibank.com',
+      'https://www.icici.bank.in',
+    ],
+    loginUrl: 'https://retailnetbanking.icici.bank.in/',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp'],
+    yields: ['bank_balance', 'fixed_deposit'],
+    statement: null,
+    reader: 'ported',
+  },
+  {
+    // YONO SBI on the web (kupraki's capture, 2026-12-15). Username, password, CAPTCHA, then an OTP,
+    // all typed by the person on SBI's page. The pages load from one origin; the balances come by
+    // XHR from api.onlineyono.sbi.bank.in, which the main-frame origin check does not cover.
+    // PPF is not on the page the reader reads, so SBI is listed under banks only.
+    id: 'sbi',
+    categories: ['banks'],
+    displayName: 'State Bank of India',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.username'), PASSWORD],
+    origins: ['https://yonoretail.sbi.bank.in'],
+    loginUrl: 'https://yonoretail.sbi.bank.in/',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp', 'captcha'],
+    yields: ['bank_balance', 'fixed_deposit'],
+    statement: null,
+    reader: 'ported',
+  },
   {
     id: 'pnb',
     categories: ['banks'],
@@ -175,20 +221,77 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     statement: null,
     reader: 'ported',
   },
-  planned('canara', ['banks'], 'Canara Bank', LOGIN),
+  {
+    // Canara retail net banking (kupraki's capture, 2026-12-15). User ID, password and CAPTCHA, then
+    // an OTP, all typed by the person on Canara's page. Every page loads from one origin. Its hidden
+    // chat frame (cabprod.gupshup.io) and its fonts and images are not page loads.
+    id: 'canara',
+    categories: ['banks'],
+    displayName: 'Canara Bank',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.userId'), PASSWORD],
+    origins: ['https://online.canarabank.bank.in'],
+    loginUrl: 'https://online.canarabank.bank.in/',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp', 'captcha'],
+    yields: ['bank_balance', 'fixed_deposit'],
+    statement: null,
+    reader: 'ported',
+  },
   planned('axis', ['banks'], 'Axis Bank', LOGIN),
   planned('kotak', ['banks'], 'Kotak Mahindra Bank', [field(USERNAME, 'providers.field.crn'), PASSWORD]),
   planned('bank_of_baroda', ['banks'], 'Bank of Baroda', LOGIN),
   planned('union_bank', ['banks'], 'Union Bank of India', LOGIN),
   planned('idfc_first', ['banks'], 'IDFC FIRST Bank', LOGIN),
-  // PPF beyond SBI.
+  // PPF.
   planned('india_post', ['ppf'], 'India Post', LOGIN),
   // NPS: the three record keepers.
-  planned('protean_cra', ['nps'], 'Protean CRA (NSDL)', [field(USERNAME, 'providers.field.pran'), PASSWORD]),
+  {
+    // Protean CRA's subscriber site (kupraki's capture, 2026-12-17). PRAN, password, CAPTCHA and a
+    // checkbox, all typed or ticked by the person on Protean's page; no OTP was asked. Every page
+    // loads from one origin. Its chat, cookie banner, fonts and scripts come from other hosts but
+    // are not page loads. The holdings are on Account Statement > Holding Statement.
+    id: 'protean_cra',
+    categories: ['nps'],
+    displayName: 'Protean CRA (NSDL)',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.pran'), PASSWORD],
+    origins: ['https://cra.nps-proteantech.in'],
+    loginUrl: 'https://cra.nps-proteantech.in/CRA/',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['captcha'],
+    yields: ['holding_value', 'units'],
+    statement: null,
+    reader: 'ported',
+  },
   planned('kfintech', ['nps', 'mutual_funds'], 'KFintech', [field(USERNAME, 'providers.field.pranOrPan'), PASSWORD]),
   planned('cams', ['mutual_funds', 'nps'], 'CAMS', [field(USERNAME, 'providers.field.emailOrPan'), PASSWORD]),
   // EPF.
-  planned('epfo', ['epf'], 'EPFO', [field(USERNAME, 'providers.field.uan'), PASSWORD]),
+  {
+    // The EPFO Member Passbook site (kupraki's pick, 2026-12-14). Its own login: UAN, password,
+    // CAPTCHA, then an OTP. The person types all of it on the page; the app only reads after.
+    id: 'epfo',
+    categories: ['epf'],
+    displayName: 'EPFO',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.uan'), PASSWORD],
+    origins: ['https://passbook.epfindia.gov.in'],
+    loginUrl: 'https://passbook.epfindia.gov.in/MemberPassBook/login',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp', 'captcha'],
+    yields: ['holding_value'],
+    statement: null,
+    reader: 'ported',
+  },
   // Brokers and platforms. Groww and Zerodha are kupraki's list.
   planned('groww', ['mutual_funds', 'stocks', 'gold', 'bonds', 'us_stocks'], 'Groww', [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')]),
   planned('zerodha', ['stocks', 'mutual_funds', 'gold'], 'Zerodha', [field(USERNAME, 'providers.field.clientId'), PASSWORD]),
@@ -225,6 +328,11 @@ export function pickableCategories(): ProviderCategory[] {
 /** The categories with no login: their values are typed in by hand. */
 export function manualCategories(): ProviderCategory[] {
   return PROVIDER_CATEGORIES.filter((c) => c.entry === 'manual');
+}
+
+/** The providers whose values are typed in by hand for now: every one with no reader yet. */
+export function typedEntryProviders(): ProviderEntry[] {
+  return PROVIDERS.filter((p) => p.reader === 'planned');
 }
 
 /** The registry category a saved login is listed under, or null for an unknown provider id. */

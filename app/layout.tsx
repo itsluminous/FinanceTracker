@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme-provider";
 import { BalanceVisibilityProvider } from "@/components/balance-visibility";
 import { SecureProviders } from "@/components/secure-providers";
+import { AppLinkRouter } from "@/components/app-links/app-link-router";
 import dynamic from "next/dynamic";
 import { t } from "@/lib/i18n";
 
@@ -50,7 +51,10 @@ export default function RootLayout({
         >
           <BalanceVisibilityProvider>
             <AuthHandler>
-              <SecureProviders>{children}</SecureProviders>
+              <SecureProviders>
+                <AppLinkRouter />
+                {children}
+              </SecureProviders>
             </AuthHandler>
           </BalanceVisibilityProvider>
           <Toaster />

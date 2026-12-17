@@ -48,3 +48,17 @@ next-env.d.ts
 *.keystore
 *.p12
 *.b64
+
+# local evidence logs, captured as evidence and never committed
+.evidence-local/
+
+# real provider pages never enter git (scripts/staged-check.sh, lib/refresh/__fixtures__/README.md)
+lib/refresh/__fixtures__/**/real/
+lib/refresh/__fixtures__/**/real.json
+*-capture/
+*.har
+*.mhtml
+*.mht
+
+# local purge evidence (captured as evidence, never committed)
+.purge-evidence/

@@ -14,7 +14,7 @@ import { PageState } from '@/components/page-state';
 import { TrendCard } from '@/components/trend-card';
 import { useFamilyData } from '@/hooks/use-family-data';
 import { localToday } from '@/lib/db/dates';
-import { categoryBreakdown, familySeries, latestTotal, rangeStart, seriesFrom, type TrendRange } from '@/lib/home-data';
+import { categoryBreakdown, familyCategorySeries, latestTotal, rangeStart, seriesFrom, type TrendRange } from '@/lib/home-data';
 import { t } from '@/lib/i18n';
 import { PAGES } from '@/lib/routes';
 import { useDocumentTitle } from '@/lib/use-document-title';
@@ -36,7 +36,7 @@ function MemberDetail() {
   const member = data.kind === 'ready' ? data.members.find((m) => m.id === memberId) ?? null : null;
   const history = data.kind === 'ready' ? data.history : null;
   const ids = useMemo(() => new Set(member ? [member.id] : []), [member]);
-  const series = useMemo(() => (history ? familySeries(history, ids) : []), [history, ids]);
+  const series = useMemo(() => (history ? familyCategorySeries(history, ids) : []), [history, ids]);
   const points = useMemo(() => seriesFrom(series, rangeStart(range, localToday()), localToday()), [series, range]);
   const shares = useMemo(() => (history ? categoryBreakdown(history, ids) : []), [history, ids]);
   useDocumentTitle(member ? member.displayName : null);

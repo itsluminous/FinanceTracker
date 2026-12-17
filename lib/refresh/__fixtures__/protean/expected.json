@@ -1,0 +1,501 @@
+{
+  "provider": "protean_cra",
+  "_synthetic": "desktop/ holds SYNTHETIC pages written by make-synthetic.py in the shape of Protean CRA's subscriber pages (kupraki's capture of 2026-12-17): the same tags, ids, classes and table layout, with a made-up name, PRAN, dates, units, NAVs and amounts. No real page is in the repository, not even a scrubbed one (kupraki, 2026-12-17). The real pages are checked on kupraki's machine only, by protean-capture.local.test.ts.",
+  "fixtures": [
+    {
+      "file": "desktop/holding-amount-differs.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-amount-total-off.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-blocked.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-columns.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-free-differs.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-name-tier.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-no-tier1.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-notice.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-repeat.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-sum-off.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-tax-saver-rows.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-tier2-inactive.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-transition.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-two-pran.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-two-tiers.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-uti-e",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 14197250,
+            "units": 2500,
+            "priceMicros": 56789000
+          },
+          {
+            "ref": "t1-uti-c",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 11437020,
+            "units": 3000,
+            "priceMicros": 38123400
+          },
+          {
+            "ref": "t1-uti-g",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 27432100,
+            "units": 10000,
+            "priceMicros": 27432100
+          },
+          {
+            "ref": "t2-sbi-e",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 3000000,
+            "units": 1000,
+            "priceMicros": 30000000
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-units-off.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-unknown-scheme.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-unknown-section.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-value-off.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding-zero.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/holding.html",
+      "url": "https://cra.nps-proteantech.in/CRA/SOTAccountDetails.do?ID=T1&getName=T2",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-uti-e",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 14197250,
+            "units": 2500,
+            "priceMicros": 56789000
+          },
+          {
+            "ref": "t1-uti-c",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 11437020,
+            "units": 3000,
+            "priceMicros": 38123400
+          },
+          {
+            "ref": "t1-uti-g",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 27432100,
+            "units": 10000,
+            "priceMicros": 27432100
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/landing-notice.html",
+      "url": "https://cra.nps-proteantech.in/CRA/LogonPwdSuccess.do",
+      "view": "home",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    },
+    {
+      "file": "desktop/landing-other-notice.html",
+      "url": "https://cra.nps-proteantech.in/CRA/LogonHome.do?ID=T1&getName=T2",
+      "view": "home",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    },
+    {
+      "file": "desktop/landing-two-notices.html",
+      "url": "https://cra.nps-proteantech.in/CRA/LogonPwdSuccess.do",
+      "view": "home",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    },
+    {
+      "file": "desktop/landing.html",
+      "url": "https://cra.nps-proteantech.in/CRA/LogonHome.do?ID=T1&getName=T2",
+      "view": "home",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    },
+    {
+      "file": "desktop/logged-out.html",
+      "url": "https://cra.nps-proteantech.in/CRA/Log-Off.do?ID=T1&getName=T2",
+      "view": "unknown",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    },
+    {
+      "file": "desktop/login.html",
+      "url": "https://cra.nps-proteantech.in/CRA/",
+      "view": "login",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    },
+    {
+      "file": "desktop/menu-moved.html",
+      "url": "https://cra.nps-proteantech.in/CRA/LogonHome.do?ID=T1&getName=T2",
+      "view": "home",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    },
+    {
+      "file": "desktop/security.html",
+      "url": "https://cra.nps-proteantech.in/CRA/LogonHome.do?ID=T1&getName=T2",
+      "view": "security_prompt",
+      "layout": "desktop",
+      "title": "Welcome to Central Record Keeping Agency"
+    }
+  ]
+}

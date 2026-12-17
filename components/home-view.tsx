@@ -12,7 +12,7 @@ import type { FamilyMember } from '@/lib/db/members';
 import { localToday } from '@/lib/db/dates';
 import {
   categoryBreakdown,
-  familySeries,
+  familyCategorySeries,
   familyTotal,
   homeMembers,
   latestTotal,
@@ -39,7 +39,7 @@ export function HomeView({ membership, members, history }: HomeViewProps) {
   const shown = useMemo(() => homeMembers(members, history), [members, history]);
   const ticked = useMemo(() => new Set(shown.filter((m) => !unticked.has(m.id)).map((m) => m.id)), [shown, unticked]);
   const total = familyTotal(history, ticked);
-  const series = useMemo(() => familySeries(history, ticked), [history, ticked]);
+  const series = useMemo(() => familyCategorySeries(history, ticked), [history, ticked]);
   const points = useMemo(() => seriesFrom(series, rangeStart(range, localToday()), localToday()), [series, range]);
   const shares = useMemo(() => categoryBreakdown(history, ticked), [history, ticked]);
   const noValues = history.size === 0;

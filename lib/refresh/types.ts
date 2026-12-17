@@ -1,0 +1,228 @@
+import type { CategoryKey } from '@/lib/database.types';
+
+/**
+ * Shared types for the in-app provider refresh engine (ported from BankrollTracker's
+ * src/lib/refresh/types.ts at 1d44ecd, generalised from bank accounts to holdings).
+ *
+ * Nothing in this module holds a secret. Credentials travel only as
+ * SecretRef handles (see secrets.ts); an OTP or CAPTCHA answer lives only in
+ * the engine's per-step context (to refuse submitting the same value twice)
+ * and is dropped when the step ends.
+ */
+
+/** Which kind of provider page the host is showing. */
+export type View =
+  | 'login'
+  | 'otp'
+  | 'captcha'
+  | 'home'
+  | 'accounts'
+  | 'fds'
+  /** One FD's own page, for banks that show its maturity date only there (PNB). Not in VIEWS: opt in per adapter. */
+  | 'detail'
+  | 'security_prompt'
+  | 'unknown';
+
+export const VIEWS: readonly View[] = [
+  'login',
+  'otp',
+  'captcha',
+  'home',
+  'accounts',
+  'fds',
+  'security_prompt',
+  'unknown',
+];
+
+/** The bank serves a different page layout to phones and desktops. */
+export type Layout = 'mobile' | 'desktop';
+
+/** Extra signal an adapter can read off a page, such as an error banner. */
+/** `code_resent`: the bank sent a new OTP or CAPTCHA at the user's request; it is not a submission. */
+export type PageNotice = 'wrong_otp' | 'wrong_captcha' | 'bad_credentials' | 'locked' | 'code_resent';
+
+export interface Classification {
+  view: View;
+  layout: Layout;
+  notice?: PageNotice;
+  /**
+   * The page proves the bank accepted the password (a bank that draws its next sign-in step only
+   * then, such as HDFC's verification step over its sign-in form). The engine then resets the
+   * login's refused-submit count, as it does when the OTP page or a logged-in page shows.
+   */
+  passwordAccepted?: boolean;
+}
+
+/** What the host returns for the focused bank window. */
+export interface PageSnapshot {
+  windowId: string;
+  /**
+   * Changes every time the window loads a new document. The engine uses it to
+   * tell that the user submitted something on the bank page, and passes it back
+   * on fill and click so the host refuses to act on a different page.
+   */
+  loadId: string;
+  /** Count of navigations started in this window, so one started after this snapshot is noticed. */
+  navSeq: number;
+  url: string;
+  title: string;
+  /** Serialized DOM. Parsed inertly; never stored, logged or sent anywhere. */
+  html: string;
+}
+
+/** Read natively by the host (no script injected), so it is safe before login. */
+export interface WindowInfo {
+  id: string;
+  url: string;
+  title: string;
+  /** Same as PageSnapshot.loadId, tracked natively from page-load callbacks. */
+  loadId: string;
+  navSeq: number;
+  focused: boolean;
+  /**
+   * Set when the host refused a redirect of this window to one of the adapter's maintenance pages
+   * (ProviderAdapter.maintenancePages): the bank's site is down. Absent otherwise. Never the URL itself.
+   */
+  maintenance?: boolean;
+}
+
+export interface CapturedImage {
+  mime: 'image/png' | 'image/jpeg';
+  base64: string;
+  width?: number;
+  height?: number;
+}
+
+/** A step is one unit of work that can fail and be retried on its own. */
+export type StepKind = 'login' | 'read';
+
+/**
+ * What one read step reads, declared per adapter (ProviderAdapter.targets). Provider-agnostic:
+ * `balances` are cash accounts, `deposits` term deposits, `holdings` units of a fund or scheme.
+ */
+export const TARGET_KINDS = ['balances', 'deposits', 'holdings'] as const;
+export type TargetKind = (typeof TARGET_KINDS)[number];
+
+export interface ReadTarget {
+  kind: TargetKind;
+}
+
+/**
+ * The kinds of holding a read may return, each with the value category it is saved under
+ * (holdings.category). A kind outside this list never reaches the sink.
+ */
+export const HOLDING_KINDS = {
+  savings: 'bank_balance',
+  current: 'bank_balance',
+  account: 'bank_balance',
+  fixed_deposit: 'fixed_deposits',
+  /** One EPF member ID (one employer's account under the person's UAN): employee and employer shares. */
+  epf_account: 'epf',
+  /** One NPS scheme in one tier (Tier I or Tier II): its units, NAV and value. */
+  nps_scheme: 'nps',
+} as const satisfies Record<string, CategoryKey>;
+export type HoldingKind = keyof typeof HOLDING_KINDS;
+
+/** The holding kinds each target may return. */
+export const TARGET_HOLDING_KINDS: Readonly<Record<TargetKind, readonly HoldingKind[]>> = {
+  balances: ['savings', 'current', 'account'],
+  deposits: ['fixed_deposit'],
+  holdings: ['epf_account', 'nps_scheme'],
+};
+
+export type StepStatus = 'pending' | 'running' | 'needs_user' | 'done' | 'failed' | 'skipped';
+
+export const ERROR_CODES = [
+  'otp_timeout',
+  'otp_wrong',
+  'captcha_timeout',
+  'captcha_wrong',
+  'login_timeout',
+  'login_rejected',
+  'security_prompt',
+  'locked',
+  'session_lost',
+  'layout_changed',
+  'unexpected_origin',
+  /** The login page showed a logged-in page before anyone logged in: a bank session was still open. */
+  'session_open',
+  'login_failed',
+  /**
+   * Not run: the bank refused this login before (or the app used the password tries it allows
+   * itself on a bank that locks after a few), so the password is not submitted again until the user clears it.
+   */
+  'login_blocked',
+  'save_failed',
+  /** See SAVE_ERROR_CODES (prompter.ts). */
+  'save_not_own',
+  'save_refused',
+  /** The vault was locked when the login needed its saved username or password; nothing was filled. */
+  'vault_locked',
+  /** The saved username or password could not be decrypted (damaged or changed row, other key); nothing was filled. */
+  'credentials_unreadable',
+  'host_error',
+  /**
+   * The bank page showed a dialog (alert, confirm or prompt) the app does not accept by itself. It
+   * was left to the person, and the login's remaining steps are skipped: nothing more is read there.
+   */
+  'page_dialog',
+  /**
+   * The bank's page was still loading after the step's bound (EngineOptions.pageLoadMs). Nothing was
+   * typed on that page, but the step may have submitted earlier (the attempt ledger counts it as any failure).
+   */
+  'page_not_loaded',
+  /**
+   * The bank's server sent its page to the bank's own maintenance page (ProviderAdapter.maintenancePages),
+   * which the app does not load: the bank's site is down. Recorded only before any password went in
+   * (the engine records a step that had filled one as layout_changed), so it never counts as a try.
+   */
+  'provider_maintenance',
+  'no_adapter',
+  'user_skipped',
+  'cancelled',
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+/**
+ * How much of the bank login the app may do.
+ * - user_types: the user types and taps everything on the bank page; the app fills and clicks nothing until logged in.
+ * - autofill: the app fills fields; the user taps every button until logged in.
+ * - auto: the app fills and submits.
+ */
+export type LoginMode = 'user_types' | 'autofill' | 'auto';
+
+export type RunMode = 'full' | 'retry_failed';
+
+export type RunStatus = 'running' | 'done' | 'partial' | 'cancelled';
+
+/** One provider login from Settings > Accounts. No credential is held here. */
+export interface LoginTarget {
+  id: string;
+  /** A provider id from lib/providers/registry.ts; matches ProviderAdapter.provider. */
+  provider: string;
+  /** Display label from Settings, for example "HDFC savings". Must not contain a username. */
+  label: string;
+  /** The mode the user chose; the engine may lower it (policy.ts). */
+  loginMode: LoginMode;
+  /** The family member whose values this login reads. The sink saves only to the caller's own member. */
+  memberId: string;
+}
+
+/**
+ * One holding a read found, built by the adapter from the page. Value-free apart from the amounts:
+ * `ref` is a short stable id (the last 4 digits, a scheme code, a date key), `label` a fixed word
+ * from the adapter's own code, never page text.
+ */
+export interface HoldingRead {
+  ref: string;
+  kind: HoldingKind;
+  label: string;
+  /** Whole paise. */
+  valuePaise: number;
+  units?: number;
+  /** Price per unit in millionths of a rupee. */
+  priceMicros?: number;
+  /** ISO YYYY-MM-DD. */
+  maturityDate?: string;
+}

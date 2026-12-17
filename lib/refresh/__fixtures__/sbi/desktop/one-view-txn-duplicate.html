@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>YONO SBI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<app-root ng-version="0.0.0"><router-outlet></router-outlet>
+<app-home><div><router-outlet></router-outlet>
+<app-landing-page><div id="landing-page-container" class="landing-page-container">
+<app-latest-header>
+<div class="top-navbar-container navbar-expand-md d-none d-md-block"><nav aria-label="Top" class="navbar custom-navbar navbar-expand-md d-md-block container-xxl">
+<div id="topNavbar" class="customClassHeader collapse navbar-collapse justify-content-between px-1">
+<div class="d-flex gap-1 justify-content-center align-items-end"><button type="button" class="customNavbar-nav navbar-nav d-none d-xl-block activeBackTop" tabindex="0" aria-label="Banking"><div class="d-flex top-navbar-icons-animation"><a class="custom-nav-item nav-item nav-link activeLinkColor"> Banking </a></div></button></div>
+<div class="otherOptions"><a class="support" aria-label="Get Help" tabindex="0"> Get Help </a>
+<button type="button" class="logout"> Logout </button></div>
+</div>
+</nav></div>
+<nav aria-label="Main" class="navbar navbar-expand-lg d-none d-xl-block"><div class="container-xxl">
+<div class="bottom-col-left col-auto p-0 col-lg-2 logo-container"><img loading="lazy" class="header-logo" src="assets/logo.svg" alt="Logo"></div>
+<div id="mainNavbar" class="custom-navbar2 collapse navbar-collapse col-lg-8"><div class="linksbottom" style="display: flex; height: 48px;"><ul class="navbar-nav"><div class="linkitem"><li class="nav-item dropdown"><a data-bs-toggle="dropdown" aria-expanded="false" class="nav-link menu-header-text" tabindex="0" aria-label="Overview"> Overview </a></li></div></ul><ul class="navbar-nav"><div class="linkitem"><li class="nav-item dropdown"><a data-bs-toggle="dropdown" aria-expanded="false" class="nav-link menu-header-text" tabindex="0" aria-label="Accounts"> Accounts </a></li></div></ul><ul class="navbar-nav"><div class="linkitem"><li class="nav-item dropdown"><a data-bs-toggle="dropdown" aria-expanded="false" class="nav-link menu-header-text" tabindex="0" aria-label="Payments"> Payments </a></li></div></ul><ul class="navbar-nav"><div class="linkitem"><li class="nav-item dropdown"><a data-bs-toggle="dropdown" aria-expanded="false" class="nav-link menu-header-text" tabindex="0" aria-label="Deposits"> Deposits </a></li></div></ul><ul class="navbar-nav"><div class="linkitem"><li class="nav-item dropdown"><a data-bs-toggle="dropdown" aria-expanded="false" class="nav-link menu-header-text" tabindex="0" aria-label="Loans"> Loans </a></li></div></ul></div></div>
+</div></nav>
+<div class="hamburger-menu d-xl-none">
+<div class="hamburger-icon"><img loading="lazy" alt="menu" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasWithBackdrop" aria-controls="offcanvasWithBackdrop" src="assets/menu.svg"></div>
+<div class="hamburger-SBIlogo"><img loading="lazy" alt="logo" src="assets/logo.svg"></div>
+<div class="notification-search"><button type="button" class="notification header-icon-btn"><img loading="lazy" alt="notification" src="assets/bell.svg" tabindex="0"></button>
+<div class="position-relative md-1 tablet-initials" tabindex="0"><span class="profileWithout" aria-hidden="true"> TU </span></div></div>
+<div tabindex="-1" id="offcanvasWithBackdrop" class="offcanvas offcanvas-start">
+<div class="offcanvas-header d-flex justify-content-between"><img loading="lazy" alt="close" data-bs-dismiss="offcanvas" aria-label="Close" class="text-reset" src="assets/close.svg" tabindex="0"></div>
+<div><div class="main-body-content">
+<div data-bs-dismiss="offcanvas" class="user-profile d-flex justify-content-between align-items-center p-3 d-md-none d-lg-none" tabindex="0"><div class="profile-image-name"><div class="name-lastLogin d-flex flex-column"> TEST USER </div></div></div>
+<div id="menuAccordion" class="accordion accordion-flush"><div class="accordion-item" data-bs-dismiss=""><h2 class="accordion-header" tabindex="0"> Overview </h2></div><div class="accordion-item" data-bs-dismiss=""><h2 class="accordion-header" tabindex="0"> Accounts </h2></div><div class="accordion-item" data-bs-dismiss=""><h2 class="accordion-header" tabindex="0"> Payments </h2></div><div class="accordion-item" data-bs-dismiss=""><h2 class="accordion-header" tabindex="0"> Deposits </h2></div><div class="accordion-item" data-bs-dismiss=""><h2 class="accordion-header" tabindex="0"> Loans </h2></div></div>
+<div data-bs-dismiss="offcanvas" class="d-flex justify-content-between me-3" tabindex="0">
+<div class="logoutMobile" style="padding: 12px 16px 12px 16px; margin: 0;"> Logout </div>
+<img loading="lazy" alt="Logout" class="logoutMobile" src="assets/logout.svg">
+</div>
+<div class="support-language-font"><div data-bs-dismiss="offcanvas" class="support-mpbile" tabindex="0"> Get Help </div></div>
+</div></div>
+</div>
+</div>
+<div class="modal" tabindex="-1"><div class="none"></div></div>
+<app-rinb-popup><app-authentication-failed></app-authentication-failed></app-rinb-popup>
+<app-yono-lite-dialog><app-authentication-failed></app-authentication-failed></app-yono-lite-dialog>
+</app-latest-header>
+<div><div id="post-login-main-content" tabindex="-1" style="margin-bottom: 4rem;"><router-outlet></router-outlet>
+<app-one-view><div><div class="container"><div>
+<div class="breadcrum-items"><span tabindex="0" role="tab"><img src="assets/home.svg" alt="home-page" class="setPointer breadcrumbhome"></span><span class="overview_back_button" aria-label="One View"> View All Accounts </span></div>
+<div class="subheading"> View All Accounts </div>
+<div class="card">
+<div class="section section-border-txn">
+<div class="header header-open" tabindex="0">
+<div><div class="header-text-section"><span> Transaction Accounts </span><span> (03)</span></div><p class="amount">₹2,62,000.25</p></div>
+<div class="icon"><img class="inline-button" src="assets/chevron.svg" alt="Toggle"></div>
+</div>
+<div class="body">
+<app-card-data-table><table mat-table="" class="mat-mdc-table mdc-data-table__table cdk-table custom-table" role="table">
+<thead role="rowgroup"><tr role="row" mat-header-row="" class="mat-mdc-header-row mdc-data-table__header-row cdk-header-row">
+<th role="columnheader" mat-header-cell="" class="mat-mdc-header-cell mdc-data-table__header-cell cdk-header-cell wrap-header cdk-column-accountNumber mat-column-accountNumber header-cell"> Account Number </th>
+<th role="columnheader" mat-header-cell="" class="mat-mdc-header-cell mdc-data-table__header-cell cdk-header-cell wrap-header cdk-column-productCategory mat-column-productCategory header-cell"> Account Type </th>
+<th role="columnheader" mat-header-cell="" class="mat-mdc-header-cell mdc-data-table__header-cell cdk-header-cell wrap-header cdk-column-branchName mat-column-branchName header-cell"> Branch </th>
+<th role="columnheader" mat-header-cell="" class="mat-mdc-header-cell mdc-data-table__header-cell cdk-header-cell wrap-header cdk-column-roi mat-column-roi header-cell"> ROI (%p.a.) </th>
+<th role="columnheader" mat-header-cell="" class="mat-mdc-header-cell mdc-data-table__header-cell cdk-header-cell wrap-header cdk-column-modeOfOperation mat-column-modeOfOperation header-cell"> Mode of Operation (Ownership) <div class="custom-position-txn" style="position: relative; display: inline-block;"><img src="assets/info.svg" alt="info" class="pe-1 info-icon"><dff-tooltip><span class="tooltiptext bottom"><span role="tooltip"><span class="header isHeader"> Ownership description </span><span class="content isHeader"> OWN: You are the Primary Account Holder OWN &amp; JOIN: You are the Primary Account Holder of a joint account JOIN: You are a joint holder </span></span></span></dff-tooltip></div> </th>
+<th role="columnheader" mat-header-cell="" class="mat-mdc-header-cell mdc-data-table__header-cell cdk-header-cell wrap-header cdk-column-availableBalance mat-column-availableBalance header-cell"> Balance </th>
+<th role="columnheader" mat-header-cell="" class="mat-mdc-header-cell mdc-data-table__header-cell cdk-header-cell wrap-header cdk-column-action mat-column-action header-cell">  </th>
+</tr></thead>
+<tbody role="rowgroup" class="mdc-data-table__content">
+<tr role="row" mat-row="" class="mat-mdc-row mdc-data-table__row cdk-row table-row">
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-accountNumber mat-column-accountNumber" role="cell" style="display: table-cell;"><span class="masked-row"><div class="acc-no-cls"><a> XXXXXXX4321 </a></div><img class="pointer" src="assets/visibility_on.svg" alt="visibility_on"></span></td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-productCategory mat-column-productCategory" role="cell" style="display: table-cell;"> Savings Account </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-branchName mat-column-branchName" role="cell" style="display: table-cell;"> EXAMPLE BRANCH </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-roi mat-column-roi" role="cell" style="display: table-cell;"> 0.00 </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-modeOfOperation mat-column-modeOfOperation" role="cell" style="display: table-cell;"> <div class="d-flex flex-column"><div> Single </div><div class="cifRel"> OWN </div></div> </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-availableBalance mat-column-availableBalance" role="cell" style="display: table-cell;"> ₹2,10,500.25 </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-action mat-column-action action-cell" role="cell" style="display: table-cell;"><span><img alt="right_arrow" aria-label="right_arrow_icon" title="right_arrow_icon" class="action-icon" src="assets/right_arrow.svg"></span></td>
+</tr>
+<tr role="row" mat-row="" class="mat-mdc-row mdc-data-table__row cdk-row table-row">
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-accountNumber mat-column-accountNumber" role="cell" style="display: table-cell;"><span class="masked-row"><div class="acc-no-cls"><a> XXXXXXX4321 </a></div><img class="pointer" src="assets/visibility_on.svg" alt="visibility_on"></span></td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-productCategory mat-column-productCategory" role="cell" style="display: table-cell;"> Savings Account </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-branchName mat-column-branchName" role="cell" style="display: table-cell;"> EXAMPLE BRANCH </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-roi mat-column-roi" role="cell" style="display: table-cell;"> 0.00 </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-modeOfOperation mat-column-modeOfOperation" role="cell" style="display: table-cell;"> <div class="d-flex flex-column"><div> Single </div><div class="cifRel"> OWN </div></div> </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-availableBalance mat-column-availableBalance" role="cell" style="display: table-cell;"> ₹1,500.00 </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-action mat-column-action action-cell" role="cell" style="display: table-cell;"><span><img alt="right_arrow" aria-label="right_arrow_icon" title="right_arrow_icon" class="action-icon" src="assets/right_arrow.svg"></span></td>
+</tr>
+<tr role="row" mat-row="" class="mat-mdc-row mdc-data-table__row cdk-row table-row">
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-accountNumber mat-column-accountNumber" role="cell" style="display: table-cell;"><span class="masked-row"><div class="acc-no-cls"><a> XXXXXXX5555 </a></div><img class="pointer" src="assets/visibility_on.svg" alt="visibility_on"></span></td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-productCategory mat-column-productCategory" role="cell" style="display: table-cell;"> Savings Account </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-branchName mat-column-branchName" role="cell" style="display: table-cell;"> EXAMPLE BRANCH </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-roi mat-column-roi" role="cell" style="display: table-cell;"> 0.00 </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-modeOfOperation mat-column-modeOfOperation" role="cell" style="display: table-cell;"> <div class="d-flex flex-column"><div> Joint </div><div class="cifRel"> JOIN </div></div> </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-availableBalance mat-column-availableBalance" role="cell" style="display: table-cell;"> ₹50,000.00 </td>
+<td mat-cell="" class="mat-mdc-cell mdc-data-table__cell cdk-cell data-cell cdk-column-action mat-column-action action-cell" role="cell" style="display: table-cell;"><span><img alt="right_arrow" aria-label="right_arrow_icon" title="right_arrow_icon" class="action-icon" src="assets/right_arrow.svg"></span></td>
+</tr>
+</tbody>
+<tfoot role="rowgroup" class="mat-mdc-table-sticky" style="display: none; bottom: 0px; z-index: 10;"></tfoot>
+</table></app-card-data-table>
+<div class="dottedLine"></div>
+<div class="bottom-div"><span class="bottom-div-text" tabindex="0"> Transaction Account Summary </span><img class="bottom-div-icon" src="assets/download.svg" alt="Download"></div>
+</div>
+</div>
+<div class="section section-border-deposit">
+<div class="header" tabindex="0">
+<div><div class="header-text-section"><span> Deposits </span><span> (00)</span></div><p class="amount">₹0.00</p></div>
+<div class="icon"><img class="inline-button" src="assets/chevron.svg" alt="Toggle"></div>
+</div>
+</div>
+<div class="section section-border-loan">
+<div class="header" tabindex="0">
+<div><div class="header-text-section"><span> Loans </span><span> (00)</span></div><p class="amount">₹0.00</p></div>
+<div class="icon"><img class="inline-button" src="assets/chevron.svg" alt="Toggle"></div>
+</div>
+</div>
+</div>
+</div></div></div>
+<app-one-view-footer class="footer"><div class="footer-container"><button type="button" class="viewclosed-btn"> View Closed Accounts </button><button type="button" class="download-btn"> Download Summary </button></div></app-one-view-footer>
+</app-one-view>
+</div></div>
+<app-footer-landing-page><footer><a href="#" target="_blank" rel="noopener"> About SBI </a><a href="#" target="_blank" rel="noopener"> Privacy Policy </a></footer></app-footer-landing-page>
+<app-feedback-popup-end-state></app-feedback-popup-end-state>
+</div></app-landing-page>
+<dff-session-timeout-alert></dff-session-timeout-alert>
+</div></app-home>
+</app-root>
+<div class="cdk-live-announcer-element cdk-visually-hidden" aria-atomic="true" aria-live="polite"></div>
+</body></html>

@@ -1,0 +1,648 @@
+</style>
+</head>
+<body class="doc">
+<header class="doc-head">
+  <h1>Day-wise data page</h1>
+  <div class="ctl" role="group" aria-label="Option"><span>Option</span>
+    <button data-k="o" data-v="1">1 One page</button><button data-k="o" data-v="2">2 One person at a time</button><button data-k="o" data-v="3">3 Table</button>
+  </div>
+  <div class="ctl" role="group" aria-label="Theme"><span>Theme</span>
+    <button data-k="t" data-v="light">Light</button><button data-k="t" data-v="dark">Dark</button>
+  </div>
+  <div class="ctl" role="group" aria-label="Width"><span>Width</span>
+    <button data-k="w" data-v="phone">Phone</button><button data-k="w" data-v="desktop">Desktop</button>
+  </div>
+  <div class="ctl" role="group" aria-label="Screens"><span>Screens</span>
+    <button data-k="s" data-v="main">Main</button><button data-k="s" data-v="view">View</button><button data-k="s" data-v="edit">Edit</button><button data-k="s" data-v="states">Menu and states</button><button data-k="s" data-v="all">All</button>
+  </div>
+  <span class="doc-tag" id="doc-tag"></span>
+</header>
+
+<div class="canvas-wrap"><div id="canvas"></div></div>
+
+<section class="notes" id="notes">
+  <h2>Three options for the Day-wise data page</h2>
+  <p>All three sit inside Look 2 "Side panel", the look kupraki picked. They use its header, 3-dot menu and tokens: the brand colour, the darker input border and the red text colour. On desktop the left panel holds the day picker and the day's totals. On a phone that panel becomes a card at the top. Every phone and desktop frame is a real screen size and scrolls inside. Names and amounts are made up. Yellow notes are for this review only.</p>
+  <div class="opt-grid">
+    <div class="opt-card rec">
+      <h3>1 One page <span class="rec-tag">Recommended</span></h3>
+      <p>One long page. Each person gets a card with their total and their categories, split into High and medium risk and Low risk. The signed-in person's card comes first. In edit mode that card turns into a form and the other cards stay as they are, each with a lock line.</p>
+      <b>Pros</b>
+      <ul>
+        <li>Shows all data for the day, as kupraki asked, with no extra tap.</li>
+        <li>The same structure on phone and desktop.</li>
+        <li>Edit is easy to follow: only the signed-in person's card changes.</li>
+        <li>Side panel links jump to each person.</li>
+      </ul>
+      <b>Cons</b>
+      <ul>
+        <li>Long on a phone. Three people make about four screens.</li>
+        <li>Comparing one category across people means scrolling.</li>
+        <li>A big family makes the page longer still.</li>
+      </ul>
+    </div>
+    <div class="opt-card">
+      <h3>2 One person at a time</h3>
+      <p>The side panel lists everyone with their total for the day. Pick a person to see their categories on the right. On a phone the people are three buttons above the list. Edit works only on the signed-in person. Picking someone else while editing shows their values read only.</p>
+      <b>Pros</b>
+      <ul>
+        <li>Short, calm screens. Easiest to read on a phone.</li>
+        <li>Matches the member list on Home in Look 2.</li>
+        <li>Scales to a big family, because the list just grows.</li>
+      </ul>
+      <b>Cons</b>
+      <ul>
+        <li>Only one person's categories show at a time, so "all data for that day" needs taps.</li>
+        <li>Phone buttons get tight with five or more people.</li>
+        <li>It is easy to forget which person is picked.</li>
+      </ul>
+    </div>
+    <div class="opt-card">
+      <h3>3 Table</h3>
+      <p>One table: categories down the side, people across the top, and a Total column. The signed-in person's column is tinted. In edit mode that column turns into boxes. Bank accounts from a refresh show as rows under Bank balance.</p>
+      <b>Pros</b>
+      <ul>
+        <li>Best for comparing a category across people.</li>
+        <li>Every value for the day fits on one desktop screen.</li>
+        <li>Row totals and column totals in one place.</li>
+      </ul>
+      <b>Cons</b>
+      <ul>
+        <li>On a phone the table scrolls sideways, so most people are off screen.</li>
+        <li>Edit boxes and error text are cramped inside table cells.</li>
+        <li>Harder for screen readers than plain lists.</li>
+      </ul>
+    </div>
+  </div>
+  <h3>Why option 1</h3>
+  <p>kupraki asked for a page that "will show all data for that day". Option 1 does that with no extra tap and no sideways scroll. Edit stays simple, because only the signed-in person's card turns into a form. The side panel keeps the day picker and the totals in view on desktop. If the phone page feels too long, each card can fold, which keeps the same design.</p>
+
+  <h2>What every option shares</h2>
+  <ul>
+    <li>The 3-dot menu gets "Day-wise data" between Refresh balances and Settings.</li>
+    <li>The day picker lists only days with values, newest first, grouped by month. Each day shows how many people have values. Arrows step to the older or newer day.</li>
+    <li>A person with no values on that day shows "No values for this day" and a link to their latest day. The family total leaves them out, and the page says so.</li>
+    <li>View mode hides categories with no value. Edit mode shows all 20.</li>
+    <li>Every amount is masked when hidden, as "₹ ••••••", and screen readers hear "Hidden". Edit my values shows balances first, with the same phone check as the eye.</li>
+    <li>Edit changes only the signed-in person's values. Other people's values stay read only, with "Only Ravi can change these values."</li>
+    <li>Open question for kupraki: should an admin be able to change anyone's values? These mockups show the own-values-only version.</li>
+    <li>A value from a refresh shows "Refreshed 9:12 am". Its accounts become separate boxes in edit mode. A changed box says "Changed. The refresh said ₹2,85,410.40." with Undo. After Save it shows "Entered by you".</li>
+    <li>Checks: no value below zero, at most 2 digits after the point, numbers only. Commas are fine, so "12,50,000.50" works. An empty box counts as 0.</li>
+    <li>Save checks every box first. Errors show next to the box and in a list at the top, and the list is read out.</li>
+    <li>Cancel, picking another day, Back and closing the page all ask "Leave without saving?" when something changed.</li>
+  </ul>
+
+  <h2>Accessibility checks</h2>
+  <p>Checked against Amazon's CCRs. Ratios come from the colour values in this file with the WCAG formula. The full table is in FINDINGS.md.</p>
+  <table>
+    <thead><tr><th>CCR</th><th>What was checked</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>CCR 16 Text contrast ratio</td><td>Body, grey, accent and red text, the saved notice, light and dark</td><td>Pass. Lowest pair is grey text on white at 4.76:1.</td></tr>
+      <tr><td>CCR 09 UI components meet contrast</td><td>Edit box borders, changed and error borders, radio dots, focus ring</td><td>Pass. Box border 3.47:1 light, 3.44:1 dark. Changed and error borders are 2 px.</td></tr>
+      <tr><td>CCR 18 Input instructions provided, CCR 20 Accessible name contains visible text</td><td>Every edit box</td><td>Each box has a visible label tied to it. Table boxes use the row and column names.</td></tr>
+      <tr><td>CCR 49 Error identification, CCR 32 Error correction suggestions</td><td>Negative, too many decimals, not a number</td><td>Each error says what is wrong and how to fix it, in text with an icon.</td></tr>
+      <tr><td>CCR 25 Status messages available to assistive tech</td><td>Error list, saved notice, save failed, loading</td><td>Error list and save failed use role alert. Saved and loading use role status.</td></tr>
+      <tr><td>CCR 17 Color not sole indicator</td><td>Changed box, error box, the signed-in person's column, picked person</td><td>Each has words or an icon as well as colour.</td></tr>
+      <tr><td>CCR 58 Target size</td><td>Buttons, arrows, day list rows, Undo</td><td>Pass. Smallest is Undo at 44 by 32 px.</td></tr>
+      <tr><td>CCR 66 Error prevention, CCR 31 No unexpected context changes</td><td>Save, Cancel, picking another day</td><td>Save checks first. Unsaved changes are never dropped without asking.</td></tr>
+      <tr><td>CCR 35 Time limit control</td><td>The eye hides balances after 15 minutes</td><td>The 15 minutes wait while edit mode is open, so the form never hides mid-edit.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<script>
+/* ---------- Every word the page shows. Kept in one place for review. ---------- */
+const T = {
+  app: "PersonalFinance", more: "More", show: "Show balances", hide: "Hide balances", hidden: "Hidden",
+  refresh: "Refresh balances", daywise: "Day-wise data", settings: "Settings", theme: "Theme", logout: "Log out",
+  system: "System", light: "Light", dark: "Dark",
+  title: "Day-wise data",
+  day: "Day", older: "Older day", newer: "Newer day", pickDay: "Pick a day",
+  peopleOf: (n) => `Values from ${n} of 3 people`,
+  dayTotal: "Family total on this day",
+  hm: "High and medium risk", low: "Low risk",
+  you: "You", total: "Total", people: "People", category: "Category", riskTotal: (r) => `${r} total`,
+  noValues: "No values for this day.",
+  latest: (n, d) => `${n}'s latest day is ${d}.`,
+  goTo: (d) => `Go to ${d}`,
+  leftOut: "Meera has no values on this day, so the family total leaves her out.",
+  hiddenCats: (n) => `${n} categories with no value are hidden. Edit shows all 20.`,
+  edit: "Edit my values",
+  editingFor: (d) => `Editing your values for ${d}`,
+  editHelp: "You can change only your own values. Each person changes their own.",
+  editEye: "Edit shows your balances first, with the same phone check as the eye.",
+  lockNote: (n) => `Only ${n} can change these values.`,
+  othersNote: "Ravi and Meera change their own values. Theirs stay as they are.",
+  refreshed: (t) => `Refreshed ${t}`,
+  imported: (d) => `From a statement, ${d}`,
+  byYou: (t) => `Entered by you at ${t}`,
+  fromAccounts: (n) => n === 1 ? "From 1 account" : `From ${n} accounts`,
+  refreshReplaces: "A refresh later on this day replaces these values.",
+  was: (v) => `Was ${v}`,
+  refreshSaid: (v) => `Changed. The refresh said ${v}.`,
+  undo: "Undo",
+  blank: "An empty box counts as 0.",
+  errNeg: "Enter 0 or more. A value cannot be below zero.",
+  errDec: "Use up to 2 digits after the point, such as 3,40,000.55.",
+  errNum: "Enter a number, such as 12,500.50.",
+  errTitle: (n) => `${n} values need a fix before you can save`,
+  changes: (n, e) => e ? `${n} changes. <span class="e">${e} need a fix.</span>` : `${n} changes`,
+  cancel: "Cancel", save: "Save",
+  leaveTitle: "Leave without saving?",
+  leaveBody: (n, d) => `You changed ${n} values for ${d}. They are not saved yet.`,
+  keep: "Keep editing", discard: "Discard changes",
+  saved: (n, d) => `Saved ${n} changes for ${d}.`,
+  saveFail: "Could not save your changes. They are still here.",
+  saveFailNext: "Check your internet connection and try again.",
+  tryAgain: "Try again",
+  emptyTitle: "No days yet",
+  emptyBody: "A day shows up here once someone in your family saves values or refreshes balances.",
+  addMine: "Add my values",
+  loading: (d) => `Loading ${d}`,
+  loadFail: (d) => `Could not load ${d}`,
+  loadFailBody: "Check your internet connection and try again. You can also pick another day.",
+  swipe: "Scroll the table sideways to see everyone.",
+  tableNote: "You can change your column only. Ravi and Meera change their own values.",
+  legend: "Where a value came from",
+  legRefresh: "From a balance refresh", legImport: "From a statement", legHand: "No icon: entered by hand",
+  noValueSr: "No value", zeroSr: "Zero",
+  sumOfAccounts: "Sum of accounts",
+  ofPeople: (n) => `${n} of 3 people`,
+};
+
+/* Review notes (yellow). Not part of the app. */
+const N = {
+  hidden: "Balances hidden by default. Edit my values shows them first.",
+  shown: "Balances shown. Values from a refresh or a statement say so.",
+  errors: "After Save. Errors show at the top and next to each box. The other changes stay.",
+  refreshEdit: "A bank value from a refresh, changed by hand. Undo puts the refresh value back.",
+  leave: "Shown after Cancel, picking another day in the day list, Back, or closing the page.",
+  saved: "After Save. The notice goes after 5 seconds. The changed account now says \"Entered by you\".",
+  saveFail: "Saving failed. Nothing is lost. The bar keeps Save ready.",
+  others: "Other people's values stay read only, with a short reason.",
+  menu: "New item, between Refresh balances and Settings. It opens the newest day.",
+  list: "Only days with values, newest first. Arrows next to the box step one day.",
+  empty: "No one has values yet.",
+  loading: "The day picker still works while a day loads.",
+  loadFail: "The day picker stays usable, so another day can be tried.",
+};
+
+/* ---------- Made-up data. Amounts are paise. ---------- */
+const CATS = [
+  ["direct_equity", "Direct equity", "hm"], ["esops", "ESOPs", "hm"], ["equity_pms", "Equity PMS", "hm"], ["ulip", "ULIP", "hm"],
+  ["real_estate", "Real estate", "hm"], ["real_estate_funds", "Real estate funds", "hm"], ["private_equity", "Private equity", "hm"],
+  ["equity_mutual_funds", "Equity mutual funds", "hm"], ["structured_products_equity", "Structured products (equity)", "hm"], ["us_stocks", "US stocks", "hm"],
+  ["bank_balance", "Bank balance", "low"], ["debt_mutual_funds", "Debt mutual funds", "low"], ["endowment_plans", "Endowment plans", "low"],
+  ["fixed_deposits", "Fixed deposits", "low"], ["nps", "NPS", "low"], ["epf", "EPF", "low"], ["ppf", "PPF", "low"],
+  ["structured_products_debt", "Structured products (debt)", "low"], ["gold_etfs_funds", "Gold ETFs and funds", "low"], ["bonds", "Bonds", "low"],
+].map(([k, l, r]) => ({ k, l, r }));
+
+const PEOPLE = [
+  { id: "asha", name: "Asha", you: true },
+  { id: "ravi", name: "Ravi" },
+  { id: "meera", name: "Meera" },
+];
+const DAY = "Sat, 12 Dec 2026", DAY_SHORT = "12 Dec 2026";
+
+const BASE = {
+  asha: {
+    direct_equity: { p: 124530000, src: "import", when: "10 Dec" },
+    equity_mutual_funds: { p: 182045075, src: "import", when: "10 Dec" },
+    us_stocks: { p: 31020000 },
+    bank_balance: { src: "refresh", when: "9:12 am", h: [
+      { id: "hdfc", l: "HDFC savings", last: "4521", p: 28541040 },
+      { id: "pnb", l: "PNB savings", last: "0932", p: 12745000 } ] },
+    debt_mutual_funds: { p: 23000000 },
+    fixed_deposits: { src: "refresh", when: "9:12 am", h: [ { id: "hdfcfd", l: "HDFC fixed deposit", last: "7781", p: 60000000 } ] },
+    nps: { p: 51233025 }, epf: { p: 78512000 }, ppf: { p: 34000000 }, gold_etfs_funds: { p: 19500000 },
+  },
+  ravi: {
+    direct_equity: { p: 81000000 }, real_estate: { p: 250000000 }, equity_mutual_funds: { p: 94550000 },
+    bank_balance: { src: "refresh", when: "8:40 am", h: [ { id: "sbi", l: "SBI savings", last: "2210", p: 18630000 } ] },
+    fixed_deposits: { p: 40000000 }, epf: { p: 52000000 }, ppf: { p: 15000000 },
+  },
+  meera: null,
+};
+/* After Save: Equity MF changed, PPF changed, HDFC account typed by hand. */
+const SAVED = JSON.parse(JSON.stringify(BASE));
+SAVED.asha.equity_mutual_funds = { p: 184500000, src: "you", when: "11:05 am" };
+SAVED.asha.ppf = { p: 34000055, src: "you", when: "11:05 am" };
+SAVED.asha.bank_balance.h[0] = { id: "hdfc", l: "HDFC savings", last: "4521", p: 29000000, src: "you", when: "11:05 am" };
+
+/* The edit form's typed values. errors = after a Save with two mistakes. clean = mistakes fixed. */
+const EDITS = {
+  errors: {
+    esops: { val: "-5000", err: "errNeg", label: "ESOPs" },
+    equity_mutual_funds: { val: "18,45,000.00", was: 182045075 },
+    ppf: { val: "340000.555", err: "errDec", label: "PPF" },
+    hdfc: { val: "2,90,000.00", refreshWas: 28541040 },
+  },
+  clean: {
+    equity_mutual_funds: { val: "18,45,000.00", was: 182045075 },
+    ppf: { val: "3,40,000.55", was: 34000000 },
+    hdfc: { val: "2,90,000.00", refreshWas: 28541040 },
+  },
+};
+
+const DATES = [
+  ["December 2026", [["Sat, 12 Dec", 2], ["Sat, 5 Dec", 3]]],
+  ["November 2026", [["Sat, 28 Nov", 3], ["Sat, 21 Nov", 3], ["Sat, 14 Nov", 1], ["Sun, 1 Nov", 3]]],
+  ["October 2026", [["Sun, 18 Oct", 3], ["Sat, 3 Oct", 2]]],
+];
+
+/* ---------- Icons ---------- */
+const P = {
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M2 2l20 20"/>',
+  more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  sunmoon: '<path d="M12 8a2.83 2.83 0 0 0 4 4 4 4 0 1 1-4-4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  right: '<path d="m9 18 6-6-6-6"/>', left: '<path d="m15 18-6-6 6-6"/>', down: '<path d="m6 9 6 6 6-6"/>',
+  calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8"/>',
+  pencil: '<path d="M21.17 6.81a2.83 2.83 0 0 0-4-4L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  cloudoff: '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.2"/><path d="M21.53 16.11A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.5 5.22"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+};
+const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+
+/* ---------- Helpers ---------- */
+const num = (p) => (p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const inr = (p) => "₹" + num(p);
+const masked = `<span class="mask"><span aria-hidden="true">₹ ••••••</span><span class="sr">${T.hidden}</span></span>`;
+const money = (p, shown) => shown ? inr(p) : masked;
+const last4 = (d) => `<span aria-hidden="true">••${d}</span><span class="sr">ending ${d}</span>`;
+const catP = (v) => v ? (v.h ? v.h.reduce((s, x) => s + x.p, 0) : v.p) : 0;
+const memberData = (ctx, id) => (ctx.saved ? SAVED : BASE)[id];
+const riskP = (mv, r) => mv ? CATS.filter(c => c.r === r).reduce((s, c) => s + catP(mv[c.k]), 0) : 0;
+const memP = (mv) => riskP(mv, "hm") + riskP(mv, "low");
+const dayP = (ctx, r) => PEOPLE.reduce((s, m) => s + (r ? riskP(memberData(ctx, m.id), r) : memP(memberData(ctx, m.id))), 0);
+const withVals = PEOPLE.filter(m => BASE[m.id]).length;
+const note = (t) => `<div class="note" style="position:static;max-width:none">${t}</div>`;
+
+function srcLine(v) {
+  if (!v) return "";
+  const n = v.h ? T.fromAccounts(v.h.length) + ". " : "";
+  if (v.src === "refresh") return `<span class="src">${ic("refresh")}${n}${T.refreshed(v.when)}</span>`;
+  if (v.src === "import") return `<span class="src">${ic("file")}${T.imported(v.when)}</span>`;
+  if (v.src === "you") return `<span class="src">${ic("pencil")}${T.byYou(v.when)}</span>`;
+  return n ? `<span class="src">${n}</span>` : "";
+}
+
+/* ---------- Header and menu ---------- */
+function header(ctx) {
+  const lbl = ctx.shown ? T.hide : T.show, d = ctx.w === "desktop";
+  return `<div class="hdr">
+    <div class="logo"><span class="logo-mark">${ic("wallet")}</span>${T.app}</div><div class="sp"></div>
+    <button class="btn btn-ghost ${d ? "" : "btn-icon"}" aria-pressed="${ctx.shown}" aria-label="${lbl}" title="${lbl}">${ic(ctx.shown ? "eyeOff" : "eye", "lg")}${d ? `<span>${lbl}</span>` : ""}</button>
+    <button class="btn btn-outline btn-icon" aria-label="${T.more}" title="${T.more}" aria-haspopup="menu" aria-expanded="${!!ctx.menu}">${ic("more")}</button>
+  </div>`;
+}
+function menu() {
+  return `<div class="dd" role="menu" aria-label="${T.more}" style="right:12px;top:54px">
+    <div class="dd-item" role="menuitem">${ic("refresh")}<span>${T.refresh}</span></div>
+    <div class="dd-item focus" role="menuitem">${ic("calendar")}<span>${T.daywise}</span></div>
+    <div class="dd-item" role="menuitem">${ic("settings")}<span>${T.settings}</span></div>
+    <div class="theme-row">${ic("sunmoon")}<span id="th">${T.theme}</span>
+      <div class="seg" role="radiogroup" aria-labelledby="th" style="margin-left:auto">
+        <button role="radio" aria-checked="true" aria-pressed="true" aria-label="${T.system}" title="${T.system}">${ic("monitor")}</button>
+        <button role="radio" aria-checked="false" aria-label="${T.light}" title="${T.light}">${ic("sun")}</button>
+        <button role="radio" aria-checked="false" aria-label="${T.dark}" title="${T.dark}">${ic("moon")}</button>
+      </div></div>
+    <div class="dd-sep"></div>
+    <div class="dd-item" role="menuitem">${ic("power")}<span>${T.logout}</span></div>
+  </div>`;
+}
+
+/* ---------- Day picker ---------- */
+function dayList() {
+  let i = 0;
+  return `<div class="lb" role="listbox" aria-label="${T.pickDay}">${DATES.map(([mo, ds]) => `<div role="group" aria-label="${mo}"><div class="lb-group" aria-hidden="true">${mo}</div>${ds.map(([d, n]) => {
+    const sel = i++ === 0, foc = i === 2;
+    return `<div class="lb-opt ${foc ? "focus" : ""}" role="option" aria-selected="${sel}"><span>${d}</span><span style="display:inline-flex;gap:8px;align-items:center"><small>${T.ofPeople(n)}</small>${sel ? ic("check") : `<span style="width:16px"></span>`}</span></div>`;
+  }).join("")}</div>`).join("")}</div>`;
+}
+function dayPicker(ctx, { disabled = false } = {}) {
+  const id = ctx.fid + "-day";
+  return `<div class="datebox"><span class="label" id="${id}-l">${T.day}</span>
+    <div class="datectl">
+      <button class="btn btn-outline btn-icon" aria-label="${T.older}" title="${T.older}" ${disabled ? "disabled" : ""}>${ic("left")}</button>
+      <button class="btn btn-outline datebtn" aria-haspopup="listbox" aria-expanded="${!!ctx.list}" aria-labelledby="${id}-l ${id}" id="${id}" ${disabled ? "disabled" : ""}><span>${ic("calendar")}${disabled ? T.emptyTitle : DAY}</span>${ic("down")}</button>
+      <button class="btn btn-outline btn-icon" aria-label="${T.newer}" title="${T.newer}" disabled>${ic("right")}</button>
+    </div>
+    ${ctx.list ? dayList() : ""}
+  </div>`;
+}
+function dayTotals(ctx) {
+  if (ctx.state === "loading") return `<div style="margin-top:20px" role="status"><span class="sr">${T.loading(DAY_SHORT)}</span><div class="skel" style="width:140px"></div><div class="skel" style="width:220px;height:32px;margin-top:10px"></div><div class="split"><div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div></div></div>`;
+  if (ctx.state) return "";
+  return `<div class="muted small" style="margin-top:8px">${T.peopleOf(withVals)}</div>
+    <div class="eyebrow" style="margin-top:18px">${T.dayTotal}</div>
+    <div class="total" style="font-size:${ctx.w === "desktop" ? 34 : 32}px;margin:6px 0 0">${money(dayP(ctx), ctx.shown)}</div>
+    <div class="split"><div><span>${T.hm}</span><b>${money(dayP(ctx, "hm"), ctx.shown)}</b></div><div><span>${T.low}</span><b>${money(dayP(ctx, "low"), ctx.shown)}</b></div></div>`;
+}
+function editButton(ctx, full) {
+  return `<button class="btn btn-brand" ${full ? 'style="width:100%"' : ""} aria-describedby="${ctx.fid}-eh">${ic("pencil")}${T.edit}</button><span class="sr" id="${ctx.fid}-eh">${T.editEye}</span>`;
+}
+
+/* ---------- View blocks ---------- */
+function viewGroup(ctx, mv, r, mid) {
+  const rows = CATS.filter(c => c.r === r && mv[c.k]).map(c => {
+    const v = mv[c.k];
+    let h = `<div class="vrow"><span><span>${c.l}</span>${srcLine(v)}</span><span class="amt">${money(catP(v), ctx.shown)}</span></div>`;
+    if (v.h && v.h.length > 1 || (v.h && v.h.some(x => x.src))) h += v.h.map(x => `<div class="vrow h"><span>${x.l} ${last4(x.last)}${x.src ? srcLine(x) : ""}</span><span class="amt">${money(x.p, ctx.shown)}</span></div>`).join("");
+    return h;
+  }).join("");
+  return `<div id="${ctx.fid}-${mid}-${r}"><div class="grp-h"><h3>${r === "hm" ? T.hm : T.low}</h3><b>${money(riskP(mv, r), ctx.shown)}</b></div>${rows}</div>`;
+}
+function viewGroups(ctx, mv, cols, mid) {
+  const hidden = CATS.filter(c => !mv[c.k]).length;
+  return `<div style="display:grid;grid-template-columns:${cols === 2 ? "1fr 1fr" : "1fr"};gap:0 32px">${viewGroup(ctx, mv, "hm", mid)}${viewGroup(ctx, mv, "low", mid)}</div>
+    <div class="empty-cats">${T.hiddenCats(hidden)}</div>`;
+}
+function noValuesBlock(m) {
+  return `<div class="noval">${ic("info")}<div><div>${T.noValues} ${T.latest(m.name, "5 Dec 2026")}</div><button class="linkbtn" style="padding:0">${T.goTo("5 Dec 2026")}</button></div></div>`;
+}
+function memberHead(ctx, m, { tag = "h2" } = {}) {
+  const mv = memberData(ctx, m.id);
+  return `<div class="mhead"><span class="avatar" aria-hidden="true">${m.name[0]}</span>
+    <div class="nm"><${tag} id="${ctx.fid}-${m.id}-h" style="font-size:17px;margin:0">${m.name}${m.you ? ` <span class="muted" style="font-weight:400">(${T.you})</span>` : ""}</${tag}></div>
+    ${mv ? `<div class="tot"><span class="eyebrow">${T.total}</span><b>${money(memP(mv), ctx.shown)}</b></div>` : ""}</div>`;
+}
+
+/* ---------- Edit blocks ---------- */
+function inputBox(ctx, key, labelId, cur, e, { table = false } = {}) {
+  const id = `${ctx.fid}-${key}`, cls = e && e.err ? "err" : (e && (e.was !== undefined || e.refreshWas !== undefined) ? "chg" : "");
+  const val = e ? e.val : (cur ? num(cur) : "");
+  const desc = e && e.err ? `${id}-e` : (e ? `${id}-h` : "");
+  return `<div class="inwrap ${cls}"><span aria-hidden="true">₹</span><input id="${id}" ${labelId ? `aria-labelledby="${labelId}"` : ""} inputmode="decimal" autocomplete="off" value="${val}" placeholder="0.00" ${e && e.err ? 'aria-invalid="true"' : ""} ${desc ? `aria-describedby="${desc}"` : ""}></div>`;
+}
+function underBox(ctx, key, e, name) {
+  const id = `${ctx.fid}-${key}`;
+  if (!e) return "";
+  if (e.err) return `<div class="errmsg full" id="${id}-e">${ic("alert")}<span>${T[e.err]}</span></div>`;
+  const txt = e.refreshWas !== undefined ? T.refreshSaid(inr(e.refreshWas)) : T.was(inr(e.was));
+  return `<div class="hint chgd full" id="${id}-h">${ic("pencil")}<span>${txt}</span><button class="linkbtn" aria-label="${T.undo}: ${name}">${T.undo}</button></div>`;
+}
+function editRow(ctx, c, mv, E) {
+  const v = mv[c.k];
+  if (v && v.h) {
+    const sum = v.h.reduce((s, x) => s + (E[x.id] ? 29000000 : x.p), 0);
+    return `<div style="border-bottom:1px solid hsl(var(--border));padding-bottom:8px">
+      <div class="catsum"><span><b style="font-weight:500">${c.l}</b>${srcLine(v)}</span><span><b>${inr(sum)}</b><span class="sr">${T.sumOfAccounts}</span></span></div>
+      ${v.h.map(x => { const id = `${ctx.fid}-${x.id}`, e = E[x.id];
+        return `<div class="erow h" style="border-bottom:0"><label for="${id}">${x.l} ${last4(x.last)}</label>${inputBox(ctx, x.id, "", x.p, e).replace(`id="${id}"`, `id="${id}"`)}${e ? underBox(ctx, x.id, e, `${x.l} ending ${x.last}`) : `<div class="hint full">${ic("refresh")}<span>${T.refreshed("today at " + v.when)}</span></div>`}</div>`; }).join("")}
+      <div class="info">${ic("info")}<span>${T.refreshReplaces}</span></div></div>`;
+  }
+  const id = `${ctx.fid}-${c.k}`, e = E[c.k];
+  return `<div class="erow"><label for="${id}">${c.l}${v && v.src === "import" && !e ? srcLine(v) : ""}</label>${inputBox(ctx, c.k, "", catP(v), e)}${underBox(ctx, c.k, e, c.l)}</div>`;
+}
+function editGroups(ctx, mv, E, cols) {
+  const g = (r) => `<div><div class="grp-h"><h3>${r === "hm" ? T.hm : T.low}</h3></div>${CATS.filter(c => c.r === r).map(c => editRow(ctx, c, mv, E)).join("")}</div>`;
+  return `<p class="muted tiny" style="margin:8px 0 0">${T.blank}</p><div style="display:grid;grid-template-columns:${cols === 2 ? "1fr 1fr" : "1fr"};gap:0 32px">${g("hm")}${g("low")}</div>`;
+}
+function errSummary(ctx, E) {
+  const errs = Object.entries(E).filter(([, e]) => e.err);
+  if (!errs.length) return "";
+  return `<div class="errsum" role="alert" tabindex="-1"><h2>${ic("alert")}${T.errTitle(errs.length)}</h2><ul>${errs.map(([k, e]) => `<li><a href="#${ctx.fid}-${k}">${e.label}: ${T[e.err]}</a></li>`).join("")}</ul></div>`;
+}
+function saveFailBanner() {
+  return `<div class="banner" role="alert">${ic("cloudoff", "lg")}<div class="tx"><b>${T.saveFail}</b><span class="small">${T.saveFailNext}</span></div></div>`;
+}
+function editIntro(ctx, E) {
+  return `<div style="display:grid;gap:12px">
+    ${ctx.fail ? saveFailBanner() : ""}${errSummary(ctx, E)}
+    <div><h2 style="font-size:17px;margin:0">${T.editingFor(DAY_SHORT)}</h2><p class="muted small" style="margin:4px 0 0">${T.editHelp}</p></div></div>`;
+}
+function editBar(ctx) {
+  const E = EDITS[ctx.edit];
+  const n = Object.keys(E).length, e = Object.values(E).filter(x => x.err).length;
+  return `<div class="editbar" role="region" aria-label="${T.editingFor(DAY_SHORT)}"><div class="tx"><b>${DAY_SHORT}</b>${T.changes(n, e)}</div>
+    <button class="btn btn-outline">${T.cancel}</button><button class="btn btn-brand">${ic("check")}${T.save}</button></div>`;
+}
+function lockLine(m) { return `<div class="lock" style="margin-top:8px">${ic("lock")}<span>${T.lockNote(m.name)}</span></div>`; }
+
+/* ---------- Option 1: one page ---------- */
+function o1Main(ctx) {
+  const d = ctx.w === "desktop", cols = d ? 2 : 1;
+  const top = ctx.edit ? editIntro(ctx, EDITS[ctx.edit]) : `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <p class="muted small" style="margin:0;flex:1;min-width:200px">${T.leftOut}</p>${editButton(ctx, !d)}</div>`;
+  const cards = PEOPLE.map(m => {
+    const mv = memberData(ctx, m.id);
+    const body = !mv ? noValuesBlock(m) : (ctx.edit && m.you ? editGroups(ctx, mv, EDITS[ctx.edit], cols) : viewGroups(ctx, mv, cols, m.id));
+    const lock = ctx.edit && !m.you ? lockLine(m) : "";
+    return `<section class="card" id="${ctx.fid}-${m.id}" aria-labelledby="${ctx.fid}-${m.id}-h" style="padding:${d ? "20px 24px" : "16px"}">${memberHead(ctx, m)}${lock}${body}</section>`;
+  }).join("");
+  return `<div style="display:grid;gap:${d ? 20 : 16}px">${top}${cards}</div>`;
+}
+function o1Aside(ctx) {
+  if (ctx.state) return "";
+  return `<div style="margin-top:22px"><b>${T.people}</b><div style="margin-top:6px">${PEOPLE.map(m => {
+    const mv = memberData(ctx, m.id);
+    return `<a class="mrow" href="#${ctx.fid}-${m.id}" style="text-decoration:none"><span class="avatar sm" aria-hidden="true">${m.name[0]}</span><span class="nm"><b>${m.name}${m.you ? ` <span class="muted" style="font-weight:400">(${T.you})</span>` : ""}</b>${mv ? "" : `<span class="muted tiny">${T.noValues}</span>`}</span><span class="amt">${mv ? money(memP(mv), ctx.shown) : ""}</span>${ic("down")}</a>`;
+  }).join("")}</div></div>`;
+}
+
+/* ---------- Option 2: one person at a time ---------- */
+function o2Pick(ctx) { return ctx.pick || "asha"; }
+function o2Aside(ctx) {
+  if (ctx.state) return "";
+  return `<div style="margin-top:22px"><b id="${ctx.fid}-pl">${T.people}</b><div role="radiogroup" aria-labelledby="${ctx.fid}-pl" style="margin-top:6px">${PEOPLE.map(m => {
+    const mv = memberData(ctx, m.id), on = o2Pick(ctx) === m.id;
+    return `<button class="mrow" role="radio" aria-checked="${on}"><span class="radio ${on ? "on" : ""}" aria-hidden="true"></span><span class="avatar sm" aria-hidden="true">${m.name[0]}</span><span class="nm"><b>${m.name}${m.you ? ` <span class="muted" style="font-weight:400">(${T.you})</span>` : ""}</b>${mv ? "" : `<span class="muted tiny">${T.noValues}</span>`}${ctx.edit && !m.you ? `<span class="muted tiny" style="display:flex;gap:4px;align-items:center">${ic("lock")}Read only</span>` : ""}</span><span class="amt">${mv ? money(memP(mv), ctx.shown) : ""}</span></button>`;
+  }).join("")}</div></div>`;
+}
+function o2Switch(ctx) {
+  return `<div class="mswitch" role="radiogroup" aria-label="${T.people}">${PEOPLE.map(m => {
+    const mv = memberData(ctx, m.id), on = o2Pick(ctx) === m.id;
+    return `<button class="mbtn" role="radio" aria-checked="${on}"><b>${on ? ic("check") : ""}${m.name}${m.you ? ` (${T.you})` : ""}</b><span>${mv ? money(memP(mv), ctx.shown) : T.noValues}</span></button>`;
+  }).join("")}</div>`;
+}
+function o2Main(ctx) {
+  const d = ctx.w === "desktop", cols = d ? 2 : 1;
+  const m = PEOPLE.find(p => p.id === o2Pick(ctx)), mv = memberData(ctx, m.id);
+  const editing = ctx.edit && m.you;
+  const top = ctx.edit ? (editing ? editIntro(ctx, EDITS[ctx.edit]) : `<div class="card" style="padding:12px 16px;display:flex;gap:10px;align-items:center">${ic("pencil")}<span class="small">${T.editingFor(DAY_SHORT)}. ${T.othersNote}</span></div>`) : "";
+  const head = !ctx.edit && m.you ? `<div style="margin-left:auto">${d ? editButton(ctx) : ""}</div>` : "";
+  const body = !mv ? noValuesBlock(m) : (editing ? editGroups(ctx, mv, EDITS[ctx.edit], cols) : viewGroups(ctx, mv, cols, m.id));
+  return `<div style="display:grid;gap:16px">${!d ? o2Switch(ctx) : ""}${top}
+    ${!d && !ctx.edit && m.you ? editButton(ctx, true) : ""}
+    <section class="card" style="padding:${d ? "20px 24px" : "16px"}" aria-labelledby="${ctx.fid}-${m.id}-h"><div style="display:flex;align-items:center;gap:12px"><div style="flex:1">${memberHead(ctx, m)}</div>${d ? head : ""}</div>${ctx.edit && !m.you ? lockLine(m) : ""}${body}</section>
+    ${!ctx.edit ? `<p class="muted small" style="margin:0">${T.leftOut}</p>` : ""}</div>`;
+}
+
+/* ---------- Option 3: table ---------- */
+function o3Cell(ctx, m, c, E) {
+  const mv = memberData(ctx, m.id);
+  if (!mv) return `<td><span class="muted" aria-hidden="true">-</span><span class="sr">${T.noValueSr}</span></td>`;
+  const v = mv[c.k], p = catP(v);
+  if (ctx.edit && m.you) {
+    if (v && v.h) return `<td class="mine"><b>${inr(v.h.reduce((s, x) => s + (E[x.id] ? 29000000 : x.p), 0))}</b><div class="hint">${T.sumOfAccounts}</div></td>`;
+    const e = E[c.k];
+    return `<td class="mine">${inputBox(ctx, c.k, `${ctx.fid}-r-${c.k} ${ctx.fid}-c-${m.id}`, p, e, { table: true })}${underBox(ctx, c.k, e, c.l).replace(" full", "")}</td>`;
+  }
+  const ico = v && v.src === "refresh" ? `<span class="ic-src">${ic("refresh")}<span class="sr">${T.legRefresh}</span></span>` : v && v.src === "import" ? `<span class="ic-src">${ic("file")}<span class="sr">${T.legImport}</span></span>` : v && v.src === "you" ? `<span class="ic-src">${ic("pencil")}<span class="sr">${T.byYou(v.when)}</span></span>` : "";
+  return `<td class="${m.you ? "mine" : ""}">${p ? ico + money(p, ctx.shown) : `<span class="muted" aria-hidden="true">0</span><span class="sr">${T.zeroSr}</span>`}</td>`;
+}
+function o3Table(ctx) {
+  const E = ctx.edit ? EDITS[ctx.edit] : {};
+  const rowP = (c) => PEOPLE.reduce((s, m) => s + catP((memberData(ctx, m.id) || {})[c.k]), 0);
+  const head = `<thead><tr><th scope="col">${T.category}</th>${PEOPLE.map(m => `<th scope="col" id="${ctx.fid}-c-${m.id}" class="${m.you ? "mine" : ""}">${m.name}${m.you ? ` (${T.you})` : ""}${!memberData(ctx, m.id) ? `<small>${T.noValues}</small>` : ctx.edit && !m.you ? `<small style="display:inline-flex;gap:4px;align-items:center">${ic("lock")}Read only</small>` : ""}</th>`).join("")}<th scope="col">${T.total}</th></tr></thead>`;
+  const body = ["hm", "low"].map(r => {
+    const cats = CATS.filter(c => c.r === r && (ctx.edit || rowP(c)));
+    const rows = cats.map(c => {
+      let h = `<tr><th scope="row" id="${ctx.fid}-r-${c.k}" style="font-weight:500">${c.l}</th>${PEOPLE.map(m => o3Cell(ctx, m, c, E)).join("")}<td><b>${money(rowP(c), ctx.shown)}</b></td></tr>`;
+      PEOPLE.forEach(m => { const v = (memberData(ctx, m.id) || {})[c.k];
+        if (v && v.h && (v.h.length > 1 || (ctx.edit && m.you) || v.h.some(x => x.src))) h += v.h.map(x => `<tr class="h"><td id="${ctx.fid}-r-${x.id}">${x.l} ${last4(x.last)}</td>${PEOPLE.map(o => {
+          if (o.id !== m.id) return `<td class="${o.you ? "mine" : ""}"></td>`;
+          if (ctx.edit && m.you) { const e = E[x.id]; return `<td class="mine">${inputBox(ctx, x.id, `${ctx.fid}-r-${x.id} ${ctx.fid}-c-${m.id}`, x.p, e, { table: true })}${e ? underBox(ctx, x.id, e, x.l).replace(" full", "") : `<div class="hint">${ic("refresh")}${T.refreshed(v.when)}</div>`}</td>`; }
+          return `<td class="${o.you ? "mine" : ""}">${x.src === "you" ? `<span class="ic-src">${ic("pencil")}<span class="sr">${T.byYou(x.when)}</span></span>` : ""}${money(x.p, ctx.shown)}</td>`;
+        }).join("")}<td></td></tr>`).join(""); });
+      return h;
+    }).join("");
+    return `<tr class="grp"><th colspan="5" scope="colgroup">${r === "hm" ? T.hm : T.low}</th></tr>${rows}
+      <tr class="sub"><td>${T.riskTotal(r === "hm" ? T.hm : T.low)}</td>${PEOPLE.map(m => { const mv = memberData(ctx, m.id); return `<td class="${m.you ? "mine" : ""}">${mv ? money(riskP(mv, r), ctx.shown) : `<span class="muted" aria-hidden="true">-</span>`}</td>`; }).join("")}<td>${money(dayP(ctx, r), ctx.shown)}</td></tr>`;
+  }).join("");
+  const tot = `<tr class="tot"><td>${T.total}</td>${PEOPLE.map(m => { const mv = memberData(ctx, m.id); return `<td class="${m.you ? "mine" : ""}">${mv ? money(memP(mv), ctx.shown) : `<span class="muted" aria-hidden="true">-</span>`}</td>`; }).join("")}<td>${money(dayP(ctx), ctx.shown)}</td></tr>`;
+  return `<table class="tbl" style="min-width:${ctx.w === "desktop" ? 0 : 640}px"><caption class="sr">${T.title}, ${DAY}</caption>${head}<tbody>${body}${tot}</tbody></table>`;
+}
+function o3Legend() {
+  return `<div class="legend-src" style="margin-top:6px"><div>${ic("refresh")}${T.legRefresh}</div><div>${ic("file")}${T.legImport}</div><div><span style="width:14px"></span>${T.legHand}</div></div>`;
+}
+function o3Aside(ctx) {
+  if (ctx.state) return "";
+  return `<div style="margin-top:22px"><b>${T.legend}</b>${o3Legend()}</div>`;
+}
+function o3Main(ctx) {
+  const d = ctx.w === "desktop";
+  const top = ctx.edit ? editIntro(ctx, EDITS[ctx.edit]) + `<div class="lock">${ic("lock")}<span>${T.tableNote}</span></div>` : `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><p class="muted small" style="margin:0;flex:1;min-width:200px">${T.leftOut}</p>${editButton(ctx, !d)}</div>`;
+  return `<div style="display:grid;gap:16px">${top}
+    <section class="card" style="padding:${d ? "4px 8px 8px" : "4px 0 8px"};position:relative" aria-label="${T.title}">
+      <div class="tscroll" tabindex="0" role="region" aria-label="${T.title}, ${DAY}" ${ctx.scrollX ? `data-sx="${ctx.scrollX}"` : ""}>${o3Table(ctx)}</div>${d ? "" : `<div class="fade-r"></div>`}
+    </section>
+    ${d ? "" : `<p class="muted small" style="margin:0">${T.swipe}</p><div class="card" style="padding:12px 16px"><b>${T.legend}</b>${o3Legend()}</div>`}</div>`;
+}
+
+const OPTS = { 1: { aside: o1Aside, main: o1Main }, 2: { aside: o2Aside, main: o2Main }, 3: { aside: o3Aside, main: o3Main } };
+
+/* ---------- States ---------- */
+function stateMain(ctx) {
+  if (ctx.state === "empty") return `<section class="card state">${`<span class="big">${ic("calendar", "lg")}</span>`}<h2>${T.emptyTitle}</h2><p class="muted">${T.emptyBody}</p><button class="btn btn-brand">${ic("pencil")}${T.addMine}</button></section>`;
+  if (ctx.state === "loading") return `<section class="card" style="padding:20px;display:grid;gap:14px" aria-busy="true"><div role="status" class="muted small">${T.loading(DAY_SHORT)}</div>${[220, 160, 260, 180, 240, 140, 200].map(w => `<div style="display:flex;justify-content:space-between"><div class="skel" style="width:${w}px"></div><div class="skel" style="width:90px"></div></div>`).join("")}</section>`;
+  if (ctx.state === "error") return `<section class="card state" role="alert"><span class="big">${ic("cloudoff", "lg")}</span><h2>${T.loadFail(DAY_SHORT)}</h2><p class="muted">${T.loadFailBody}</p><button class="btn btn-brand">${ic("refresh")}${T.tryAgain}</button></section>`;
+  return "";
+}
+
+/* ---------- Page shell ---------- */
+function page(ctx) {
+  const o = OPTS[ctx.o], d = ctx.w === "desktop";
+  const main = ctx.state ? stateMain(ctx) : o.main(ctx);
+  const pb = ctx.edit ? 96 : 32;
+  if (d) {
+    return `${header(ctx)}<main style="display:grid;grid-template-columns:340px 1fr;gap:24px;padding:28px 32px ${pb}px;align-items:start">
+      <aside class="card" style="padding:20px;position:sticky;top:16px;z-index:5"><h1 class="pt" style="margin-bottom:16px">${T.title}</h1>${dayPicker(ctx, { disabled: ctx.state === "empty" })}${dayTotals(ctx)}${o.aside(ctx)}</aside>
+      <div style="min-width:0">${main}</div></main>`;
+  }
+  const topCard = ctx.edit ? "" : `<section class="card" style="padding:16px;margin:12px 0 16px;position:relative;z-index:5">${dayPicker(ctx, { disabled: ctx.state === "empty" })}${dayTotals(ctx)}</section>`;
+  return `${header(ctx)}<main style="padding:16px 16px ${pb}px"><h1 class="pt">${T.title}</h1>${ctx.edit ? `<div style="height:12px"></div>` : topCard}${main}</main>`;
+}
+function overlay(ctx) {
+  let h = "";
+  if (ctx.menu) h += menu();
+  if (ctx.edit) h += editBar(ctx);
+  if (ctx.leave) {
+    const E = EDITS[ctx.edit], n = Object.keys(E).length;
+    h += `<div class="scrim"></div><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="${ctx.fid}-lt" aria-describedby="${ctx.fid}-lb" style="top:${ctx.w === "desktop" ? 220 : 260}px">
+      <h2 id="${ctx.fid}-lt">${T.leaveTitle}</h2><p id="${ctx.fid}-lb" style="margin:0">${T.leaveBody(n, DAY_SHORT)}</p>
+      <div class="acts"><button class="btn btn-brand" style="outline:2px solid hsl(var(--ring));outline-offset:2px">${T.keep}</button><button class="btn btn-outline btn-danger-text">${T.discard}</button></div></div>`;
+  }
+  if (ctx.toast) h += `<div class="toast" role="status">${ic("check")}<span>${T.saved(3, DAY_SHORT)}</span></div>`;
+  return h;
+}
+
+/* ---------- Frames ---------- */
+function frames(o, w) {
+  const p = w === "phone";
+  const F = {
+    view: [
+      { cap: "Day page", sub: "balances hidden", n: N.hidden, c: { shown: false } },
+      { cap: "Day page", sub: "balances shown", n: N.shown, c: { shown: true } },
+    ],
+    edit: [
+      { cap: "Edit", sub: "two mistakes after Save", n: N.errors, c: { shown: true, edit: "errors" } },
+      ...(p ? [{ cap: "Edit", sub: "a refreshed bank value changed", n: N.refreshEdit, c: { shown: true, edit: "errors" }, scroll: o === 3 ? 0 : (o === 1 ? 1180 : 1235), sx: o === 3 ? 0 : 0, target: o === 3 ? "" : "hdfc" }] : []),
+      { cap: "Edit", sub: "other people while editing", n: N.others, c: { shown: true, edit: "errors", pick: o === 2 ? "ravi" : undefined }, target: o === 1 ? "ravi" : "", sx: o === 3 && p ? 260 : 0 },
+      { cap: "Unsaved changes", sub: "after Cancel or another day", n: N.leave, c: { shown: true, edit: "errors", leave: true } },
+      { cap: "Save failed", sub: "changes kept", n: N.saveFail, c: { shown: true, edit: "clean", fail: true } },
+      { cap: "Saved", sub: "back to the day page", n: N.saved, c: { shown: true, saved: true, toast: true }, target: p && o !== 3 ? "asha-low" : "" },
+    ],
+    states: [
+      { cap: "3-dot menu", sub: "new Day-wise data item", n: N.menu, c: { shown: false, menu: true } },
+      { cap: "Day picker", sub: "open", n: N.list, c: { shown: false, list: true } },
+      { cap: "Empty", sub: "no days yet", n: N.empty, c: { shown: false, state: "empty" } },
+      { cap: "Loading", sub: "a day is loading", n: N.loading, c: { shown: false, state: "loading" } },
+      { cap: "Load failed", sub: "a day could not load", n: N.loadFail, c: { shown: false, state: "error" } },
+    ],
+  };
+  F.main = [F.view[0], F.view[1], F.edit[0]];
+  F.all = [...F.view, ...F.edit, ...F.states];
+  return F;
+}
+
+/* ---------- State and render ---------- */
+const OPT = { 1: "Option 1 One page", 2: "Option 2 One person at a time", 3: "Option 3 Table" };
+function readState() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  return { o: +(p.get("o") || 1), t: p.get("t") || "light", w: p.get("w") || "phone", s: p.get("s") || "main", f: p.get("f"), fit: p.get("fit") !== "0", fh: p.get("fh") === "1" };
+}
+function writeState(st) { location.hash = `o=${st.o}&t=${st.t}&w=${st.w}&s=${st.s}${st.fit ? "" : "&fit=0"}`; }
+function render() {
+  const st = readState();
+  document.querySelectorAll(".ctl button").forEach(b => b.setAttribute("aria-pressed", String(String(st[b.dataset.k]) === b.dataset.v)));
+  let list = frames(st.o, st.w)[st.s] || [];
+  if (st.f) list = st.f.split(",").map(Number).map(i => list[i]).filter(Boolean);
+  const canvas = document.getElementById("canvas");
+  canvas.style.transform = "";
+  canvas.innerHTML = list.map((sc, i) => {
+    const ctx = Object.assign({ o: st.o, w: st.w, fid: `f${i}` }, sc.c);
+    const dk = st.t === "dark" ? "dark" : "";
+    return `<div class="frame-box" style="width:${st.w === "phone" ? 390 : 1280}px"><div class="frame-cap">${OPT[st.o]}: ${sc.cap} <small>(${sc.sub}, ${st.t}, ${st.w})</small></div>${note(sc.n)}
+      <div class="frame ${st.w}" style="height:${st.w === "phone" ? 844 : 800}px;min-height:0"><div class="pf ${dk}" style="height:100%;overflow:auto" data-scroll="${sc.scroll || 0}" data-target="${sc.target || ""}" data-sx="${sc.sx || 0}">${page(ctx)}</div>
+      <div class="pf ${dk}" style="position:absolute;inset:0;background:transparent;pointer-events:none;min-height:0;overflow:hidden"><div style="pointer-events:auto">${overlay(ctx)}</div></div></div></div>`;
+  }).join("");
+  canvas.style.flexWrap = "nowrap";
+  canvas.style.flexDirection = st.w === "desktop" && list.length > 1 && !st.f ? "column" : "row";
+  canvas.querySelectorAll("[data-scroll]").forEach(el => {
+    const t = el.dataset.target;
+    if (t) { const tgt = el.querySelector(`[id$="-${t}"]`) || el.querySelector(`[id$="${t}"]`); if (tgt) el.scrollTop = tgt.getBoundingClientRect().top - el.getBoundingClientRect().top - 90; }
+    else el.scrollTop = +el.dataset.scroll;
+    if (+el.dataset.sx) el.querySelectorAll(".tscroll").forEach(s => { s.scrollLeft = +el.dataset.sx; });
+  });
+  document.getElementById("doc-tag").textContent = `${OPT[st.o]}, ${st.t}, ${st.w}`;
+  document.title = `${OPT[st.o]}, ${st.t}, ${st.w}: Day-wise data`;
+  const wrap = canvas.parentElement;
+  if (st.fit) {
+    const availW = wrap.clientWidth - 40, needW = canvas.scrollWidth;
+    let scale = Math.min(1, availW / needW);
+    if (st.fh) { const top = document.querySelector(".doc-head").getBoundingClientRect().height; scale = Math.min(scale, (innerHeight - top - 40) / canvas.scrollHeight); }
+    canvas.style.transform = `scale(${scale})`;
+    wrap.style.height = (canvas.scrollHeight * scale + 32) + "px";
+  } else wrap.style.height = "";
+}
+document.querySelectorAll(".ctl button").forEach(b => b.addEventListener("click", () => { const st = readState(); st[b.dataset.k] = b.dataset.k === "o" ? +b.dataset.v : b.dataset.v; writeState(st); }));
+addEventListener("hashchange", render);
+addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>

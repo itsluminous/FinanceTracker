@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share links: three options to pick from</title>
+<style>
+/* Page chrome (the mockup document, not the app) */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.doc { background: #e9e9e7; color: #171717; font-family: Arial, Helvetica, sans-serif; font-size: 14px; }
+.doc-head { position: sticky; top: 0; z-index: 50; background: #fafaf9; border-bottom: 1px solid #d4d4d4; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.doc-head h1 { font-size: 17px; margin: 0 16px 0 0; }
+.ctl { display: flex; align-items: center; gap: 6px; }
+.ctl > span { color: #525252; font-size: 13px; }
+.ctl button { height: 32px; min-width: 40px; padding: 0 12px; border: 1px solid #a3a3a3; background: #fff; color: #171717; border-radius: 6px; font: inherit; cursor: pointer; }
+.ctl button[aria-pressed="true"] { background: #171717; color: #fff; border-color: #171717; }
+.ctl button:focus-visible { outline: 2px solid #0d776b; outline-offset: 2px; }
+.doc-nav a { color: #0d5f56; margin-right: 12px; }
+section.opt { padding: 8px 20px 24px; border-bottom: 1px solid #d4d4d4; }
+section.opt > h2 { font-size: 19px; margin: 20px 0 6px; }
+section.opt > p.lead { max-width: 920px; line-height: 1.5; margin: 4px 0 12px; }
+.rec-tag { display: inline-block; background: #0d776b; color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12px; margin-left: 8px; vertical-align: middle; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; max-width: 1240px; margin-bottom: 14px; }
+.fact { background: #fff; border: 1px solid #d4d4d4; border-radius: 10px; padding: 10px 14px; }
+.fact h3 { font-size: 13px; margin: 0 0 6px; color: #404040; }
+.fact code, .fact pre { font-family: "Courier New", monospace; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; margin: 0; }
+.fact ul { margin: 0; padding-left: 18px; line-height: 1.5; }
+.strip { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.frame-box { display: flex; flex-direction: column; gap: 6px; }
+.frame-cap { font-size: 13px; color: #262626; font-weight: bold; max-width: 390px; }
+.frame-cap small { display: block; font-weight: normal; color: #525252; margin-top: 2px; }
+.frame { position: relative; overflow: hidden; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+.frame.phone { width: 360px; height: 680px; border-radius: 26px; border: 8px solid #262626; }
+.frame.short { height: 520px; }
+.frame.desk-wrap { width: 640px; height: 400px; border: 1px solid #a3a3a3; border-radius: 10px; }
+.frame.desk-wrap > .pf { width: 1280px; height: 800px; transform: scale(.5); transform-origin: top left; }
+.pair { display: flex; gap: 14px; }
+.pair[data-mode="light"] > .dark-copy, .pair[data-mode="dark"] > .light-copy { display: none; }
+.pc { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 1240px; margin-top: 16px; }
+.pc div { background: #fff; border: 1px solid #d4d4d4; border-radius: 10px; padding: 10px 16px; }
+.pc h3 { margin: 0 0 6px; font-size: 14px; }
+.pc ul { margin: 0; padding-left: 18px; line-height: 1.55; }
+.notes { padding: 8px 20px 48px; max-width: 1180px; line-height: 1.5; }
+.notes table { border-collapse: collapse; background: #fff; }
+.notes th, .notes td { border: 1px solid #d4d4d4; padding: 6px 10px; text-align: left; vertical-align: top; }
+
+/* App tokens, copied from app/globals.css (light and .dark) */
+.pf {
+  --background: 0 0% 100%; --foreground: 0 0% 9%;
+  --card: 0 0% 100%; --popover: 0 0% 100%;
+  --muted: 0 0% 96%; --muted-foreground: 0 0% 45%;
+  --accent: 0 0% 96%; --border: 0 0% 90%; --input: 0 0% 55%; --ring: 0 0% 9%;
+  --destructive-text: 0 72% 42%;
+  --brand: 173 80% 26%; --brand-foreground: 0 0% 100%; --brand-soft: 173 55% 94%;
+  --radius: 0.5rem;
+  background: hsl(var(--background)); color: hsl(var(--foreground));
+  font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.45;
+  height: 100%; position: relative;
+}
+.pf.dark {
+  --background: 0 0% 4%; --foreground: 0 0% 93%;
+  --card: 0 0% 6%; --popover: 0 0% 6%;
+  --muted: 0 0% 15%; --muted-foreground: 0 0% 64%;
+  --accent: 0 0% 15%; --border: 0 0% 15%; --input: 0 0% 45%; --ring: 0 0% 83%;
+  --destructive-text: 0 90% 72%;
+  --brand: 168 55% 50%; --brand-foreground: 0 0% 6%; --brand-soft: 170 40% 13%;
+}
+.pf svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.pf .muted { color: hsl(var(--muted-foreground)); }
+.pf .hdr { height: 56px; border-bottom: 1px solid hsl(var(--border)); display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.pf .logo { display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 15px; }
+.pf .logo b { width: 26px; height: 26px; border-radius: 8px; background: hsl(var(--brand)); color: hsl(var(--brand-foreground)); display: flex; align-items: center; justify-content: center; }
+.pf .back { display: flex; align-items: center; gap: 4px; font-weight: 600; padding: 8px 6px; border-radius: 6px; }
+.pf .sp { flex: 1; }
+.pf .ib { width: 40px; height: 40px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--background)); color: hsl(var(--foreground)); display: inline-flex; align-items: center; justify-content: center; }
+.pf .ib.on { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.pf .btn { height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid hsl(var(--border)); background: hsl(var(--background)); color: hsl(var(--foreground)); display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 600; }
+.pf .btn.brand { background: hsl(var(--brand)); color: hsl(var(--brand-foreground)); border-color: transparent; }
+.pf .btn.ghost { border-color: transparent; color: hsl(var(--brand)); }
+.pf .btn.sm { height: 36px; padding: 0 10px; font-size: 13px; }
+.pf main { padding: 14px; }
+.pf .card { background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
+.pf .eyebrow { font-size: 12px; color: hsl(var(--muted-foreground)); font-weight: 600; }
+.pf .big { font-size: 28px; font-weight: bold; letter-spacing: .5px; margin: 2px 0; }
+.pf .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid hsl(var(--border)); }
+.pf .row:first-child { border-top: 0; }
+.pf .tick { width: 18px; height: 18px; border-radius: 4px; background: hsl(var(--brand)); color: hsl(var(--brand-foreground)); display: flex; align-items: center; justify-content: center; }
+.pf .tick svg.i { width: 12px; height: 12px; stroke-width: 3; }
+.pf .av { width: 30px; height: 30px; border-radius: 50%; background: hsl(var(--brand-soft)); color: hsl(var(--brand)); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px; }
+.pf .amt { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pf .chart { height: 130px; margin-top: 10px; border-radius: 8px; background: linear-gradient(180deg, hsl(var(--brand-soft)), transparent); position: relative; overflow: hidden; }
+.pf .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pf .daybar { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.pf .daybar .d { flex: 1; text-align: center; font-weight: bold; font-size: 15px; }
+.pf .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.pf .tab { padding: 6px 12px; border-radius: 999px; border: 1px solid hsl(var(--border)); font-size: 13px; }
+.pf .tab.on { background: hsl(var(--foreground)); color: hsl(var(--background)); border-color: transparent; }
+.pf .note { display: flex; gap: 8px; align-items: flex-start; border: 1px solid hsl(var(--brand) / .5); background: hsl(var(--brand-soft)); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
+.pf .note .x { margin-left: auto; width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+.pf .asof { display: flex; align-items: center; gap: 8px; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; background: hsl(var(--muted)); font-size: 13px; }
+.pf .menu { position: absolute; right: 12px; top: 52px; width: 246px; background: hsl(var(--popover)); border: 1px solid hsl(var(--border)); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); padding: 4px; z-index: 5; }
+.pf .mi { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 6px; font-size: 14px; }
+.pf .mi.hl { background: hsl(var(--accent)); outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.pf .sep { height: 1px; background: hsl(var(--border)); margin: 4px 0; }
+.pf .scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .45); z-index: 6; }
+.pf .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; background: #f2f2f2; color: #1b1b1b; border-radius: 22px 22px 0 0; padding: 14px 18px 22px; font-family: Roboto, Arial, sans-serif; }
+.pf.dark .sheet { background: #2b2b2b; color: #eee; }
+.pf .sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #9e9e9e; margin: 0 auto 12px; }
+.pf .sheet .pv { background: rgb(127 127 127 / .14); border-radius: 12px; padding: 10px 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+.pf .apps { display: flex; justify-content: space-between; margin-top: 16px; font-size: 11px; text-align: center; }
+.pf .apps span i { display: block; width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 6px; background: rgb(127 127 127 / .3); }
+.pf .toast { position: absolute; left: 12px; right: 12px; bottom: 16px; z-index: 8; background: hsl(var(--foreground)); color: hsl(var(--background)); border-radius: 8px; padding: 12px 14px; font-size: 13px; display: flex; gap: 8px; align-items: center; box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
+.pf .field { height: 40px; border: 1px solid hsl(var(--input)); border-radius: 8px; padding: 0 10px; display: flex; align-items: center; color: hsl(var(--muted-foreground)); margin: 4px 0 12px; }
+.pf .lock { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(100% - 56px); gap: 14px; text-align: center; padding: 20px; }
+.pf .lock .ring { width: 64px; height: 64px; border-radius: 50%; background: hsl(var(--brand-soft)); color: hsl(var(--brand)); display: flex; align-items: center; justify-content: center; }
+.pf .lock .ring svg.i { width: 28px; height: 28px; }
+.pf .grid2 { display: grid; grid-template-columns: 340px 1fr; gap: 24px; padding: 24px 32px; }
+.pf .tag { position: absolute; z-index: 9; background: #fef3c7; color: #422006; border: 1px solid #d97706; border-radius: 6px; padding: 3px 7px; font-size: 11.5px; font-family: Arial, sans-serif; max-width: 220px; }
+.pf .cat { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: 13px; }
+.pf .cat i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+</style>
+</head>
+<body class="doc">
+<div class="doc-head">
+  <h1>Share links: three options to pick from</h1>
+  <div class="ctl" role="group" aria-label="Theme">
+    <span>Theme</span>
+    <button type="button" data-mode="both" aria-pressed="true">Both</button>
+    <button type="button" data-mode="light" aria-pressed="false">Light</button>
+    <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
+  </div>
+  <nav class="doc-nav" aria-label="Sections">
+    <a href="#optA">A. Day links</a><a href="#optB">B. Any page from the menu</a><a href="#optC">C. Home on a past day</a><a href="#recv">What the receiver sees</a><a href="#compare">Compare</a>
+  </nav>
+</div>
+
+<div class="notes">
+  <p>Every frame uses the app's own tokens and the Look 2 Side panel layout. Names and amounts are made up. Balances show as <b>&#8377; &bull;&bull;&bull;&bull;&bull;&bull;</b>, the way the eye hides them.</p>
+  <p>The rules hold for all three options. A link carries only a page and, at most, a date or a random member id. It never carries an amount, a name or a sign-in token. Opening a link goes through sign-in, the app lock and the eye, exactly like opening the app by hand. The link waits until the person is signed in and unlocked, then opens once.</p>
+</div>
+
+<section class="opt" id="optA">
+  <h2>A. Day links from Day-wise<span class="rec-tag">Recommended</span></h2>
+  <p class="lead">A link opens one day on the Day-wise page. Share sits next to the day on Day-wise, and in the 3-dot menu while Day-wise is open. Home and member pages have no Share.</p>
+  <div class="facts">
+    <div class="fact"><h3>The link</h3><code>https://the-finance-tracker-app.vercel.app/day-wise?date=2026-12-12</code></div>
+    <div class="fact"><h3>The shared text</h3><pre>Our values for 12 Dec 2026 in Finance Tracker. Sign in to see them.
+https://the-finance-tracker-app.vercel.app/day-wise?date=2026-12-12</pre></div>
+    <div class="fact"><h3>Where Share lives</h3><ul><li>A Share button beside the day on Day-wise</li><li>"Share this day" in the 3-dot menu, on Day-wise only</li></ul></div>
+  </div>
+  <div class="strip" id="stripA"></div>
+  <div class="pc">
+    <div><h3>Pros</h3><ul><li>The link holds a date and nothing else.</li><li>Day-wise already opens <code>?date=</code>, so the build is small.</li><li>The button sits where the person looks at the day.</li></ul></div>
+    <div><h3>Cons</h3><ul><li>No link to Home or to one person.</li><li>Two ways to share the same thing (button and menu item).</li></ul></div>
+  </div>
+</section>
+
+<section class="opt" id="optB">
+  <h2>B. Share any page from the 3-dot menu</h2>
+  <p class="lead">"Share link to this page" sits in the 3-dot menu on every page that has one. Home shares the app itself, a member page shares that member, Day-wise shares the day. No button on the pages.</p>
+  <div class="facts">
+    <div class="fact"><h3>The links</h3><pre>/                      Home
+/member?id=4f3c9a1e-...  a member (a random id, not the name)
+/day-wise?date=2026-12-12  a day</pre></div>
+    <div class="fact"><h3>The shared text</h3><pre>A family member's values in Finance Tracker. Sign in to see them.
+https://the-finance-tracker-app.vercel.app/member?id=4f3c9a1e-7b2d-4c55-9e01-2a6b8d3f1c70</pre></div>
+    <div class="fact"><h3>Where Share lives</h3><ul><li>The 3-dot menu only, on Home, member and Day-wise</li></ul></div>
+  </div>
+  <div class="strip" id="stripB"></div>
+  <div class="pc">
+    <div><h3>Pros</h3><ul><li>One place to share, on every page.</li><li>A member link opens that person's trend and categories.</li></ul></div>
+    <div><h3>Cons</h3><ul><li>A member link carries a random member id. It is not a name, but it does point at one person's row.</li><li>A Home link opens the app and nothing more.</li><li>Share hides in the menu, so people may not find it.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt" id="optC">
+  <h2>C. Home on a past day</h2>
+  <p class="lead">A link opens Home as it was on that day: the total, the members and the categories as they stood then. A bar says which day it is, with a way back to today. Share is a button under the total on Home and on Day-wise. This is the BankrollTracker link.</p>
+  <div class="facts">
+    <div class="fact"><h3>The link</h3><code>https://the-finance-tracker-app.vercel.app/?date=2026-12-12</code></div>
+    <div class="fact"><h3>The shared text</h3><pre>Our family on 12 Dec 2026 in Finance Tracker. Sign in to see it.
+https://the-finance-tracker-app.vercel.app/?date=2026-12-12</pre></div>
+    <div class="fact"><h3>Where Share lives</h3><ul><li>A Share button under the total on Home</li><li>A Share button beside the day on Day-wise, which links to Home on that day</li></ul></div>
+  </div>
+  <div class="strip" id="stripC"></div>
+  <div class="pc">
+    <div><h3>Pros</h3><ul><li>The receiver sees the whole family picture on that day.</li><li>Same link shape as BankrollTracker.</li></ul></div>
+    <div><h3>Cons</h3><ul><li>Home needs a new "as of a day" mode. It is the biggest build, with the most to test.</li><li>Home's trend and ticks then have two meanings, today and the linked day.</li><li>Day-wise's button sends people away from Day-wise.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt" id="recv">
+  <h2>What the receiver sees</h2>
+  <p class="lead">These states are the same for every option, except where a caption says otherwise. A note is a short line under the header with a close button. Screen readers hear it once. A link that cannot be read at all opens plain Home with a note.</p>
+  <div class="strip" id="stripR"></div>
+</section>
+
+<section class="notes" id="compare">
+  <h2>Compare</h2>
+  <table>
+    <tr><th></th><th>A. Day links</th><th>B. Any page, menu</th><th>C. Home on a day</th></tr>
+    <tr><td>What a link can name</td><td>A day</td><td>Home, a member, a day</td><td>A day on Home</td></tr>
+    <tr><td>What the link carries</td><td>A date</td><td>A date or a random member id</td><td>A date</td></tr>
+    <tr><td>Where Share lives</td><td>Button and menu, on Day-wise</td><td>Menu, on every page</td><td>Buttons on Home and Day-wise</td></tr>
+    <tr><td>New screens</td><td>None</td><td>None</td><td>Home "as of a day" mode</td></tr>
+    <tr><td>Size of the build</td><td>Small</td><td>Medium</td><td>Large</td></tr>
+  </table>
+  <h2>Shared by every option</h2>
+  <ul>
+    <li>On Android, Share opens Android's share sheet through the app's own Diagnostics plugin. No new package.</li>
+    <li>On the web, Share uses the browser's share sheet where it has one. Otherwise it copies the link and says "Link copied".</li>
+    <li>Inside the Android app the link uses the public site address, so it works for the receiver. On the website it uses the site's own address.</li>
+    <li>On Android the app opens the link only once Android trusts the site's assetlinks.json. kupraki serves that file on Vercel. Until then, links open in the browser.</li>
+  </ul>
+</section>
+
+<script>
+(function () {
+  var P = {
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/>',
+    dots: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+    eyeoff: '<path d="M9.9 4.2A10 10 0 0 1 12 4c7 0 10 8 10 8a13 13 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13 13 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.4-1.6"/><line x1="2" y1="2" x2="22" y2="22"/>',
+    left: '<polyline points="15 18 9 12 15 6"/>',
+    right: '<polyline points="9 18 15 12 9 6"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="8"/>',
+    x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    power: '<path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
+  };
+  function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>'; }
+  var M = '&#8377; &bull;&bull;&bull;&bull;&bull;&bull;';
+  var HOST = 'https://the-finance-tracker-app.vercel.app';
+
+  function hdr(o) {
+    o = o || {};
+    var left = o.back ? '<span class="back">' + ic('left') + 'Back</span>' : '<span class="logo"><b>' + ic('wallet') + '</b>Finance Tracker</span>';
+    var right = o.bare ? '' : '<span class="ib' + '" aria-label="Show balances">' + ic('eyeoff') + '</span><span class="ib' + (o.menuOn ? ' on' : '') + '" aria-label="More">' + ic('dots') + '</span>';
+    return '<div class="hdr">' + left + '<span class="sp"></span>' + right + '</div>';
+  }
+  function chart() {
+    return '<div class="chart"><svg viewBox="0 0 300 130" preserveAspectRatio="none"><polyline fill="none" stroke="hsl(var(--brand))" stroke-width="2.5" points="0,100 40,92 80,96 120,74 160,70 200,52 240,58 300,30"/></svg></div>';
+  }
+  function members(rows) {
+    return rows.map(function (r) { return '<div class="row"><span class="tick">' + ic('check') + '</span><span class="av">' + r[0] + '</span><span>' + r[1] + '</span><span class="amt">' + M + '</span></div>'; }).join('');
+  }
+  var FAM = [['AS', 'Asha <span class="muted">(you)</span>'], ['RV', 'Ravi'], ['MI', 'Mira']];
+  function homeBody(o) {
+    o = o || {};
+    return '<main>' + (o.note || '') + (o.asof || '') +
+      '<div class="card"><div class="eyebrow">' + (o.eyebrow || 'Family total') + '</div><div class="big">' + M + '</div><div class="muted" style="font-size:12px">Last 3 months</div>' +
+      (o.shareBtn ? '<div style="margin-top:10px"><span class="btn sm">' + ic('share') + 'Share this day</span></div>' : '') +
+      '</div><div class="card" style="margin-top:12px"><div style="font-weight:bold;padding-bottom:4px">Members</div>' + members(FAM) + '</div>' +
+      '<div class="card" style="margin-top:12px">' + chart() + '</div></main>';
+  }
+  function dayBody(o) {
+    o = o || {};
+    return '<main>' + (o.note || '') +
+      '<div style="font-weight:bold;font-size:18px;margin-bottom:10px">Day-wise data</div>' +
+      '<div class="daybar"><span class="ib" aria-label="Older day">' + ic('left') + '</span><span class="d">' + (o.day || '12 Dec 2026') + '</span><span class="ib" aria-label="Newer day">' + ic('right') + '</span>' +
+      (o.shareBtn ? '<span class="ib' + (o.shareOn ? ' on' : '') + '" aria-label="Share this day">' + ic('share') + '</span>' : '') + '</div>' +
+      '<div class="tabs"><span class="tab on">Asha</span><span class="tab">Ravi</span><span class="tab">Mira</span></div>' +
+      '<div class="card">' + [['Savings account', '#0d776b'], ['Fixed deposits', '#e76e50'], ['Mutual funds', '#2a9d8f'], ['Provident fund', '#e9c46a']].map(function (c) { return '<div class="cat"><i style="background:' + c[1] + '"></i>' + c[0] + '<span class="amt">' + M + '</span></div>'; }).join('') +
+      '<div class="row" style="font-weight:bold">Total<span class="amt">' + M + '</span></div></div></main>';
+  }
+  function memberBody() {
+    return '<main><div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span class="av">RV</span><b>Ravi</b></div><div class="eyebrow">Ravi\'s total</div><div class="big">' + M + '</div><p class="muted" style="font-size:13px;display:flex;gap:6px">' + ic('lock') + 'Only Ravi can change these values.</p></div><div class="card" style="margin-top:12px">' + chart() + '</div></main>';
+  }
+  function menu(items, hl) {
+    return '<div class="menu" role="menu">' + items.map(function (it) {
+      if (it === '-') return '<div class="sep"></div>';
+      return '<div class="mi' + (it[1] === hl ? ' hl' : '') + '">' + ic(it[0]) + '<span>' + it[1] + '</span></div>';
+    }).join('') + '</div>';
+  }
+  var BASE_MENU = [['refresh', 'Refresh balances'], ['cal', 'Day-wise data'], ['gear', 'Settings'], '-', ['power', 'Log out']];
+  function withShare(label) { var m = BASE_MENU.slice(); m.splice(2, 0, ['share', label]); return m; }
+  function sheet(text) {
+    return '<div class="scrim"></div><div class="sheet" role="dialog" aria-label="Share"><div class="grab"></div><div style="font-size:15px;margin-bottom:10px">Share link</div><div class="pv">' + text + '</div><div class="apps"><span><i></i>Messages</span><span><i></i>WhatsApp</span><span><i></i>Gmail</span><span><i></i>Copy</span><span><i></i>Nearby</span></div></div>';
+  }
+  function toast(t) { return '<div class="toast" role="status">' + ic('check') + t + '</div>'; }
+  function note(t) { return '<div class="note" role="status">' + ic('info') + '<span>' + t + '</span><span class="x" aria-label="Close note">' + ic('x') + '</span></div>'; }
+  function tag(t, top, left) { return '<div class="tag" style="top:' + top + 'px;left:' + left + 'px">' + t + '</div>'; }
+  function signIn() {
+    return '<main style="padding-top:40px"><div class="card"><div style="font-weight:bold;font-size:18px">Sign in</div><div class="muted" style="margin-bottom:12px">Enter your email and password.</div>Email<div class="field">you@example.com</div>Password<div class="field">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div><span class="btn brand" style="width:100%;justify-content:center">Sign in</span></div></main>';
+  }
+  function lockScreen() {
+    return '<div class="lock"><span class="ring">' + ic('lock') + '</span><div style="font-weight:bold;font-size:17px">The app is locked.</div><span class="btn brand">Unlock</span><span class="btn ghost">Log out</span></div>';
+  }
+  function desk(left, right, extra) {
+    return '<div class="grid2"><div>' + left + '</div><div>' + right + '</div></div>' + (extra || '');
+  }
+
+  var DAY_TEXT_A = 'Our values for 12 Dec 2026 in Finance Tracker. Sign in to see them.\n' + HOST + '/day-wise?date=2026-12-12';
+
+  var FRAMES = {
+    stripA: [
+      { cap: 'Day-wise, phone', sub: 'The Share button sits beside the day.', body: hdr({ back: 1 }) + dayBody({ shareBtn: 1 }) + tag('Share, 44 px, labelled "Share this day"', 158, 160) },
+      { cap: 'The 3-dot menu on Day-wise', sub: '"Share this day" shows only on Day-wise.', body: hdr({ back: 1, menuOn: 1 }) + dayBody({ shareBtn: 1 }) + menu(withShare('Share this day'), 'Share this day') },
+      { cap: 'Android: the share sheet', sub: 'The text names the day and nothing else.', body: hdr({ back: 1 }) + dayBody({ shareBtn: 1, shareOn: 1 }) + sheet(DAY_TEXT_A) },
+      { cap: 'Web with no share sheet', sub: 'The link is copied instead.', body: hdr({ back: 1 }) + dayBody({ shareBtn: 1, shareOn: 1 }) + toast('Link copied. Paste it to share this day.') },
+      { desk: 1, cap: 'Day-wise, desktop', sub: 'The same button, beside the day.', body: hdr({ back: 1 }) + '<div style="max-width:720px;margin:0 auto">' + dayBody({ shareBtn: 1 }) + '</div>' }
+    ],
+    stripB: [
+      { cap: 'Home with the menu open', sub: 'Shares the app address only.', body: hdr({ menuOn: 1 }) + homeBody() + menu(withShare('Share link to this page'), 'Share link to this page') },
+      { cap: 'Member page with the menu open', sub: 'Shares that member, by a random id.', body: hdr({ back: 1, menuOn: 1 }) + memberBody() + menu(withShare('Share link to this page'), 'Share link to this page') },
+      { cap: 'Android: sharing a member', sub: 'The id is random. The name stays out of the text.', body: hdr({ back: 1 }) + memberBody() + sheet('A family member\'s values in Finance Tracker. Sign in to see them.\n' + HOST + '/member?id=4f3c9a1e-7b2d-4c55-9e01-2a6b8d3f1c70') },
+      { desk: 1, cap: 'Home, desktop, menu open', sub: 'No button on the page itself.', body: hdr({ menuOn: 1 }) + desk(homeBody().replace('<main>', '<div>').replace('</main>', '</div>'), '<div class="card">' + chart() + chart() + '</div>') + menu(withShare('Share link to this page'), 'Share link to this page') }
+    ],
+    stripC: [
+      { cap: 'Home on a past day, phone', sub: 'The bar says which day it is.', body: hdr() + homeBody({ eyebrow: 'Family total on 12 Dec 2026', shareBtn: 1, asof: '<div class="asof">' + ic('cal') + '<span>Showing 12 Dec 2026</span><span class="sp"></span><span class="btn sm ghost">Back to today</span></div>' }) },
+      { cap: 'Android: the share sheet', sub: 'Shared from Home or from Day-wise.', body: hdr() + homeBody({ shareBtn: 1 }) + sheet('Our family on 12 Dec 2026 in Finance Tracker. Sign in to see it.\n' + HOST + '/?date=2026-12-12') },
+      { cap: 'Day-wise with its Share button', sub: 'The link opens Home, not Day-wise.', body: hdr({ back: 1 }) + dayBody({ shareBtn: 1 }) + tag('Links to Home on this day', 158, 150) },
+      { desk: 1, cap: 'Home on a past day, desktop', sub: 'The trend marks the day.', body: hdr() + desk('<div class="asof">' + ic('cal') + '<span>Showing 12 Dec 2026</span><span class="sp"></span><span class="btn sm ghost">Back to today</span></div>' + homeBody({ eyebrow: 'Family total on 12 Dec 2026', shareBtn: 1 }).replace('<main>', '<div>').replace('</main>', '</div>'), '<div class="card">' + chart() + chart() + '</div>') }
+    ],
+    stripR: [
+      { short: 1, cap: 'Signed out', sub: 'Plain sign-in, as by hand. After sign-in the link opens the day.', body: hdr({ bare: 1 }) + signIn() },
+      { short: 1, cap: 'App lock on', sub: 'The lock screen as usual. Nothing says a link is waiting. It opens after Unlock.', body: hdr({ bare: 1 }) + lockScreen() },
+      { short: 1, cap: 'Balances hidden', sub: 'The day opens with amounts hidden. The link never shows them.', body: hdr({ back: 1 }) + dayBody() },
+      { short: 1, cap: 'Not in the family', sub: 'A day link shows their own family\'s day. In B a member link says the person is not in their family. With no family they land as usual.', body: hdr({ back: 1 }) + '<main><div class="card"><div style="font-weight:bold;font-size:17px">We could not find that person in your family.</div><div style="margin-top:12px"><span class="btn">Back to Home</span></div></div></main>' + tag('B only', 70, 250) },
+      { short: 1, cap: 'A date that cannot be read', sub: 'For example ?date=2026-02-30 or ?date=hello. Plain Home with a note.', body: hdr() + homeBody({ note: note('That link had a date we could not read. Here is Home.') }) },
+      { short: 1, cap: 'A day with no values', sub: 'The nearest day with values opens, with a note. A future date opens the latest day.', body: hdr({ back: 1 }) + dayBody({ day: '12 Dec 2026', note: note('No values on 10 Dec 2026. Showing the nearest day, 12 Dec 2026.') }) },
+      { short: 1, cap: 'A link to a page the app does not have', sub: 'For example /reports. Plain Home with a note.', body: hdr() + homeBody({ note: note('That link is not a page in the app. Here is Home.') }) }
+    ]
+  };
+
+  function frameHtml(f, dark) {
+    var cls = f.desk ? 'frame desk-wrap' : 'frame phone' + (f.short ? ' short' : '');
+    return '<div class="' + cls + '"><div class="pf' + (dark ? ' dark' : '') + '">' + f.body + '</div></div>';
+  }
+  Object.keys(FRAMES).forEach(function (id) {
+    var host = document.getElementById(id);
+    host.innerHTML = FRAMES[id].map(function (f) {
+      return '<div class="frame-box"><div class="frame-cap">' + f.cap + '<small>' + f.sub + '</small></div><div class="pair" data-mode="both"><div class="light-copy">' + frameHtml(f, false) + '</div><div class="dark-copy">' + frameHtml(f, true) + '</div></div></div>';
+    }).join('');
+  });
+  var btns = document.querySelectorAll('.ctl button');
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      btns.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      document.querySelectorAll('.pair').forEach(function (p) { p.setAttribute('data-mode', b.getAttribute('data-mode')); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

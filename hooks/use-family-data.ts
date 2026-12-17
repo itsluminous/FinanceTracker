@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { onValuesChanged } from '@/lib/values-changed';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/components/auth-handler';
 import { getMyMembership, type Membership } from '@/lib/db/families';
@@ -24,9 +25,10 @@ export function useFamilyData(): { data: FamilyData; reload: () => Promise<void>
   const { db, user } = useSession();
   const [data, setData] = useState<FamilyData>({ kind: 'loading' });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     if (!db || !user) return;
-    setData({ kind: 'loading' });
+    // A quiet reload keeps what is on screen until the new totals are in.
+    if (!quiet) setData({ kind: 'loading' });
     const membership = await getMyMembership(db, user.id);
     if (!membership.ok) {
       setData({ kind: 'error' });
@@ -61,5 +63,8 @@ export function useFamilyData(): { data: FamilyData; reload: () => Promise<void>
     void load();
   }, [load]);
 
-  return { data, reload: load };
+  // Values saved elsewhere on this page (a typed balance) read the totals again.
+  useEffect(() => onValuesChanged(() => void load(true)), [load]);
+
+  return { data, reload: () => load() };
 }

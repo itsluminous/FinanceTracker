@@ -20,6 +20,12 @@ export const SCHEMA_VERIFY = 'supabase/verify_20261213_families_schema.sql';
 export const HISTORY_VERIFY = 'supabase/verify_20261213_migrate_history.sql';
 export const SCHEMA_ROLLBACK = 'supabase/ROLLBACK_20261213_families_schema.md';
 export const HISTORY_ROLLBACK = 'supabase/ROLLBACK_20261213_migrate_history.md';
+export const CARRY_MIGRATION = 'supabase/migrations/20261220000000_carry_values_forward.sql';
+export const CARRY_VERIFY = 'supabase/verify_20261220_carry_values_forward.sql';
+export const CARRY_ROLLBACK = 'supabase/ROLLBACK_20261220_carry_values_forward.md';
+export const DROP_MIGRATION = 'supabase/migrations/20261221000000_drop_old_tables.sql';
+export const DROP_VERIFY = 'supabase/verify_20261221_drop_old_tables.sql';
+export const DROP_ROLLBACK = 'supabase/ROLLBACK_20261221_drop_old_tables.md';
 
 export function repoFileExists(rel: string): boolean {
   return existsSync(resolve(REPO_ROOT, rel));

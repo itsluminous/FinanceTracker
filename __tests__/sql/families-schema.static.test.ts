@@ -6,7 +6,7 @@
  * them, owner-only tables, grants, setup parity, purge rules and the category
  * list. Running the SQL against a real server is not covered here.
  */
-import { HISTORY_MIGRATION } from './sql-test-helpers';
+import { CARRY_MIGRATION, HISTORY_MIGRATION } from './sql-test-helpers';
 import {
   SCHEMA_MIGRATION,
   SETUP_FILE,
@@ -491,7 +491,17 @@ describe('families schema: grants', () => {
 describe('families schema: setup parity', () => {
   it('DB_Setup.sql holds the same statements, without the pre-flight checks', () => {
     const setup = statementsOf(SETUP_FILE);
-    const body = stmts.filter((s) => !/^(begin|commit)$/.test(s) && !s.startsWith('do $$') && !s.startsWith('set local '));
+    // The carry-forward migration replaces three functions. DB_Setup.sql holds
+    // their new bodies in the original place.
+    const carried = new Map(
+      statementsOf(CARRY_MIGRATION)
+        .filter((s) => s.startsWith('create or replace function '))
+        .map((s) => [s.match(/^create or replace function public\.(\w+)\(/)?.[1] as string, s]),
+    );
+    const body = stmts
+      .filter((s) => !/^(begin|commit)$/.test(s) && !s.startsWith('do $$') && !s.startsWith('set local '))
+      .map((s) => carried.get(s.match(/^create or replace function public\.(\w+)\(/)?.[1] ?? '') ?? s);
+    expect([...carried.keys()].sort()).toEqual(['family_daily_totals', 'save_category_values', 'save_holding_values']);
     expect(setup[0]).toBe('begin');
     expect(setup[setup.length - 1]).toBe('commit');
     expect(setup.slice(1, -1)).toEqual(body);

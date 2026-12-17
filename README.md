@@ -48,6 +48,7 @@ The new home page, charts and entry screens are being rebuilt.
    - Navigate to SQL Editor
    - For a new project, run `supabase/DB_Setup.sql`
    - For the existing project, run the files in `supabase/migrations/` in name order, then the matching `supabase/verify_*.sql`. Each migration has a `supabase/ROLLBACK_*.md` beside it
+   - The last one, `..._drop_old_tables.sql`, deletes the old app's tables. Before it, take a backup and run the pre-check, as `supabase/ROLLBACK_20261221_drop_old_tables.md` says. After it, `supabase/verify_20261213_migrate_history.sql` no longer runs, because the old tables are gone
 
 5. Run the development server:
    ```bash
@@ -93,6 +94,7 @@ cd android
 ```
 
 The debug APK is in `android/app/build/outputs/apk/debug/`.
+CI uploads one from each run. A push to `main` or `develop` can sign in, a pull request build of this repository's code cannot. See [Test a CI build on your phone](docs/android-release.md#test-a-ci-build-on-your-phone).
 Releases are built and signed on GitHub. See [docs/android-release.md](docs/android-release.md).
 
 ## Technology Stack
@@ -126,6 +128,10 @@ npm run test:ui
 - Where a person lands after sign-in
 - No server route, service key or person picker comes back
 - Static checks of the SQL schema and history migration
+
+### Personal data
+
+Nothing personal goes into git: no page saved from a bank or EPFO site, even scrubbed, and no name, account number, PRAN, PAN, contact detail or balance from a real family. Test pages are hand-written with made-up values. Run `bash scripts/staged-check.sh` before every commit; CI runs it over the whole tree (`__tests__/personal-data.test.ts`). See `lib/refresh/__fixtures__/README.md`.
 
 ## Deployment
 
@@ -186,7 +192,7 @@ After deployment, verify:
 
 ## CI/CD
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main` and `develop`. It runs lint, typecheck, tests and the static build, then checks that `out/index.html` exists and that the build holds no dev preview. Every action is pinned to a commit. The build uses placeholder Supabase values, so it needs no secrets.
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main` and `develop`. It runs lint, typecheck, tests and the static build, then checks that `out/index.html` exists and that the build holds no dev preview. It also builds the Android app and uploads its debug APK. Every action is pinned to a commit. Pull request builds use placeholder Supabase values. Push builds of `main` and `develop` read the real public values from the environment `ci-android-apk`, which no other branch can read.
 
 ## Project Structure
 
@@ -204,7 +210,6 @@ personal-finance-tracker/
 ├── locales/en/            # Every string the app shows
 ├── __tests__/            # Test files
 ├── supabase/              # New schema, migrations, rollback notes and verify scripts
-├── sql/                   # Old schema, kept until the history check is done
 └── .github/workflows/    # CI
 ```
 

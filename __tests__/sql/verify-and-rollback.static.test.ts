@@ -2,6 +2,8 @@
  * The verify scripts are read-only, and the rollback notes read plainly.
  */
 import {
+  DROP_ROLLBACK,
+  DROP_VERIFY,
   HISTORY_ROLLBACK,
   HISTORY_VERIFY,
   SCHEMA_ROLLBACK,
@@ -13,7 +15,7 @@ import {
   withoutStrings,
 } from './sql-test-helpers';
 
-describe.each([SCHEMA_VERIFY, HISTORY_VERIFY])('%s', (file) => {
+describe.each([SCHEMA_VERIFY, HISTORY_VERIFY, DROP_VERIFY])('%s', (file) => {
   const stmts = statementsOf(file);
 
   it('holds only queries', () => {
@@ -47,7 +49,7 @@ describe('verify for the history migration', () => {
   });
 });
 
-describe.each([SCHEMA_ROLLBACK, HISTORY_ROLLBACK])('%s', (file) => {
+describe.each([SCHEMA_ROLLBACK, HISTORY_ROLLBACK, DROP_ROLLBACK])('%s', (file) => {
   const md = readRepoFile(file);
 
   it('reads plainly: no em dash, en dash, double hyphen or semicolon in the prose', () => {

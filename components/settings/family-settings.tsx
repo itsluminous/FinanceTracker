@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { MemberLevel, MemberStatus } from '@/lib/database.types';
 import type { DbErrorCode } from '@/lib/db/types';
 import {
+  claimPlaceholder,
   invitePlaceholder,
   inviteMember,
   leaveFamily,
@@ -56,6 +57,20 @@ function errorText(error: DbErrorCode): string {
   }
 }
 
+/**
+ * Taking over a placeholder is refused (not_allowed) when the admin's own row
+ * already has values or logins: claim_placeholder keeps both rows apart then.
+ */
+function claimErrorText(error: DbErrorCode): string {
+  return error === 'not_allowed' ? t('family.claimNotEmpty') : errorText(error);
+}
+
+const CONFIRM_TEXT: Record<'remove' | 'cancelInvite' | 'claim', { title: MessageKey; body: MessageKey; confirm: MessageKey; done: MessageKey }> = {
+  remove: { title: 'family.removeTitle', body: 'family.removeBody', confirm: 'family.actions.remove', done: 'family.removed' },
+  cancelInvite: { title: 'family.cancelInviteTitle', body: 'family.cancelInviteBody', confirm: 'family.actions.cancelInvite', done: 'family.inviteCancelled' },
+  claim: { title: 'family.claimTitle', body: 'family.claimBody', confirm: 'family.claimConfirm', done: 'family.claimed' },
+};
+
 const CHIP: Record<MemberStatus, { icon: typeof Check; className: string }> = {
   active: { icon: Check, className: 'border-brand/35 bg-brand-soft text-brand' },
   invited: { icon: Mail, className: 'border-dashed border-muted-foreground text-foreground' },
@@ -79,12 +94,15 @@ function subline(member: FamilyMember): string {
   return t(`family.sub.${member.status}` as MessageKey);
 }
 
-type Confirm = { kind: 'remove' | 'cancelInvite'; member: FamilyMember } | { kind: 'leave' } | null;
+type Confirm = { kind: 'remove' | 'cancelInvite' | 'claim'; member: FamilyMember } | { kind: 'leave' } | null;
 
 /**
  * Settings > Family. Admins see each person's status and level, and can
  * invite, change a level, remove with a confirmation, invite again, and give
- * an email to a placeholder. Members see who is in the family and can leave.
+ * an email to a placeholder. An admin can also take over a placeholder as
+ * their own history ("This is me"), for example their profile from the old
+ * app, while their own row has nothing saved. Members see who is in the
+ * family and can leave.
  * The database checks every change again.
  */
 export function FamilySettings() {
@@ -126,14 +144,19 @@ export function FamilySettings() {
   };
 
   /** Run one change, then read the family again. Nothing changes on screen until the database agrees. */
-  const run = async (key: string, change: () => Promise<{ ok: boolean; error?: DbErrorCode }>, success: string) => {
+  const run = async (
+    key: string,
+    change: () => Promise<{ ok: boolean; error?: DbErrorCode }>,
+    success: string,
+    failure: (error: DbErrorCode) => string = errorText,
+  ) => {
     if (busy) return false;
     setBusy(key);
     setMessage(null);
     const result = await change();
     if (result.ok) await refresh();
     setBusy(null);
-    say(result.ok ? { text: success, error: false } : { text: errorText(result.error ?? 'unknown'), error: true });
+    say(result.ok ? { text: success, error: false } : { text: failure(result.error ?? 'unknown'), error: true });
     return result.ok;
   };
 
@@ -197,6 +220,7 @@ export function FamilySettings() {
                     void run(member.id, () => restoreMember(db, member.id), t('family.restored', { name: member.displayName }))
                   }
                   onAddEmail={() => setEmailFor(member)}
+                  onClaim={() => setConfirm({ kind: 'claim', member })}
                 />
               )}
             </li>
@@ -230,12 +254,12 @@ export function FamilySettings() {
                 <DialogTitle>
                   {confirm.kind === 'leave'
                     ? t('family.leaveTitle', { family: membership.familyName })
-                    : t(confirm.kind === 'remove' ? 'family.removeTitle' : 'family.cancelInviteTitle', { name: confirm.member.displayName })}
+                    : t(CONFIRM_TEXT[confirm.kind].title, { name: confirm.member.displayName })}
                 </DialogTitle>
                 <DialogDescription>
                   {confirm.kind === 'leave'
                     ? t('family.leaveBody')
-                    : t(confirm.kind === 'remove' ? 'family.removeBody' : 'family.cancelInviteBody', { name: confirm.member.displayName })}
+                    : t(CONFIRM_TEXT[confirm.kind].body, { name: confirm.member.displayName })}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="gap-2">
@@ -243,7 +267,7 @@ export function FamilySettings() {
                   {t('family.keep')}
                 </Button>
                 <Button
-                  variant="destructive"
+                  variant={confirm.kind === 'claim' ? 'default' : 'destructive'}
                   aria-disabled={busy !== null || undefined}
                   onClick={async () => {
                     if (confirm.kind === 'leave') {
@@ -252,14 +276,16 @@ export function FamilySettings() {
                     }
                     if (busy) return;
                     const { member } = confirm;
-                    const done = t(confirm.kind === 'remove' ? 'family.removed' : 'family.inviteCancelled', { name: member.displayName });
+                    const done = t(CONFIRM_TEXT[confirm.kind].done, { name: member.displayName });
                     setConfirm(null);
+                    if (confirm.kind === 'claim') {
+                      await run(member.id, () => claimPlaceholder(db, member.id), done, claimErrorText);
+                      return;
+                    }
                     await run(member.id, () => revokeMember(db, member.id), done);
                   }}
                 >
-                  {confirm.kind === 'leave'
-                    ? t('family.leave')
-                    : t(confirm.kind === 'remove' ? 'family.actions.remove' : 'family.actions.cancelInvite')}
+                  {confirm.kind === 'leave' ? t('family.leave') : t(CONFIRM_TEXT[confirm.kind].confirm)}
                 </Button>
               </DialogFooter>
             </>
@@ -303,6 +329,7 @@ function AdminActions({
   onRemove,
   onRestore,
   onAddEmail,
+  onClaim,
 }: {
   member: FamilyMember;
   busy: boolean;
@@ -310,12 +337,15 @@ function AdminActions({
   onRemove: () => void;
   onRestore: () => void;
   onAddEmail: () => void;
+  onClaim: () => void;
 }) {
   const name = member.displayName;
   const label = (action: MessageKey) => t('family.actionLabel', { action: t(action), name });
   const disabled = busy || undefined;
   const actions: { key: MessageKey; onClick: () => void; danger?: boolean }[] = [];
-  if (member.status === 'placeholder') actions.push({ key: 'family.actions.addEmail', onClick: onAddEmail });
+  if (member.status === 'placeholder') {
+    actions.push({ key: 'family.actions.addEmail', onClick: onAddEmail }, { key: 'family.actions.claim', onClick: onClaim });
+  }
   if (member.status === 'revoked' || member.status === 'declined') actions.push({ key: 'family.actions.inviteAgain', onClick: onRestore });
   // Level changes are offered on active members only (kupraki's call); an invite carries the level chosen when it was sent.
   if (member.status === 'active') {

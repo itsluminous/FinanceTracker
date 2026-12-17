@@ -1,6 +1,7 @@
 'use client';
 
 import { AppHeader } from '@/components/app-header';
+import { LinkNote } from '@/components/app-links/link-note';
 import { HomeView } from '@/components/home-view';
 import { PageState } from '@/components/page-state';
 import { useFamilyData } from '@/hooks/use-family-data';
@@ -20,6 +21,7 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-background">
       <AppHeader />
+      <LinkNote />
       {data.kind === 'ready' ? (
         <HomeView key={data.membership.familyId} membership={data.membership} members={data.members} history={data.history} />
       ) : (

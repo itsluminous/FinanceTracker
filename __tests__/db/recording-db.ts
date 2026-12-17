@@ -2,7 +2,9 @@ import type { Db } from '@/lib/db/types';
 
 export interface RecordedQuery {
   table: string;
-  op: 'select' | 'insert' | 'update';
+  op: 'select' | 'insert' | 'update' | 'upsert';
+  /** upsert options (onConflict), when there were any. */
+  options?: unknown;
   payload: unknown;
   columns: string | null;
   filters: [string, ...unknown[]][];
@@ -64,6 +66,11 @@ export function recordingDb(replies: Reply[] = [], user: { id: string; email: st
         },
         update(payload: unknown) {
           const q: RecordedQuery = { table, op: 'update', payload, columns: null, filters: [] };
+          queries.push(q);
+          return builder(q);
+        },
+        upsert(payload: unknown, options?: unknown) {
+          const q: RecordedQuery = { table, op: 'upsert', payload, options, columns: null, filters: [] };
           queries.push(q);
           return builder(q);
         },

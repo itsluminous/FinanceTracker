@@ -77,22 +77,22 @@ describe('listValueDates', () => {
 });
 
 describe('readDayValues', () => {
-  it('reads one date for every member, with holding totals beside the category values, each holding once', async () => {
+  it('reads each member as of one date, with holding totals beside the category values, each holding once', async () => {
     const { db, queries } = recordingDb([
       {
         data: [
-          { member_id: 'm-1', category: 'ppf', value_paise: 50000 },
-          { member_id: 'm-1', category: 'epf', value_paise: 70000 },
-          { member_id: 'm-2', category: 'bank_balance', value_paise: 1000 },
+          { id: 'c-1', member_id: 'm-1', category: 'ppf', value_date: '2026-11-30', value_paise: 50000 },
+          { id: 'c-2', member_id: 'm-1', category: 'epf', value_date: '2026-11-30', value_paise: 70000 },
+          { id: 'c-3', member_id: 'm-2', category: 'bank_balance', value_date: '2026-11-30', value_paise: 1000 },
         ],
         error: null,
       },
       {
         data: [
-          { id: 'h-1', member_id: 'm-1', value_paise: 30000, holdings: { category: 'epf' } },
-          { id: 'h-1', member_id: 'm-1', value_paise: 30000, holdings: { category: 'epf' } },
-          { id: 'h-2', member_id: 'm-1', value_paise: 5000, holdings: [{ category: 'epf' }] },
-          { id: 'h-3', member_id: 'm-2', value_paise: 900, holdings: { category: 'nps' } },
+          { id: 'v-1', holding_id: 'h-1', member_id: 'm-1', value_date: '2026-11-30', value_paise: 30000, holdings: { category: 'epf' } },
+          { id: 'v-1', holding_id: 'h-1', member_id: 'm-1', value_date: '2026-11-30', value_paise: 30000, holdings: { category: 'epf' } },
+          { id: 'v-2', holding_id: 'h-2', member_id: 'm-1', value_date: '2026-11-30', value_paise: 5000, holdings: [{ category: 'epf' }] },
+          { id: 'v-3', holding_id: 'h-3', member_id: 'm-2', value_date: '2026-11-30', value_paise: 900, holdings: { category: 'nps' } },
         ],
         error: null,
       },
@@ -120,13 +120,49 @@ describe('readDayValues', () => {
       ],
     });
     for (const q of queries) {
-      expect(q.filters).toEqual(expect.arrayContaining([['eq', 'value_date', '2026-11-30'], ['in', 'member_id', ['m-1', 'm-2']]]));
+      expect(q.filters).toEqual(expect.arrayContaining([['lte', 'value_date', '2026-11-30'], ['in', 'member_id', ['m-1', 'm-2']]]));
     }
+  });
+
+  it('carries each value forward: the latest on or before the date wins, per category and per holding', async () => {
+    const { db } = recordingDb([
+      {
+        data: [
+          { id: 'c-1', member_id: 'm-1', category: 'ppf', value_date: '2026-11-01', value_paise: 100 },
+          { id: 'c-2', member_id: 'm-1', category: 'ppf', value_date: '2026-11-20', value_paise: 0 },
+          { id: 'c-3', member_id: 'm-1', category: 'epf', value_date: '2026-10-01', value_paise: 700 },
+        ],
+        error: null,
+      },
+      {
+        data: [
+          { id: 'v-1', holding_id: 'h-1', member_id: 'm-1', value_date: '2026-11-25', value_paise: 4750, holdings: { category: 'bank_balance' } },
+          { id: 'v-2', holding_id: 'h-1', member_id: 'm-1', value_date: '2026-11-02', value_paise: 4500, holdings: { category: 'bank_balance' } },
+          { id: 'v-3', holding_id: 'h-2', member_id: 'm-1', value_date: '2026-11-05', value_paise: 1000, holdings: { category: 'bank_balance' } },
+        ],
+        error: null,
+      },
+      EMPTY,
+      EMPTY,
+    ]);
+    expect(await readDayValues(db, ['m-1'], '2026-11-30')).toEqual({
+      ok: true,
+      value: [
+        {
+          memberId: 'm-1',
+          categories: {
+            ppf: { categoryPaise: 0, holdingsPaise: null, effectivePaise: 0, editable: true },
+            epf: { categoryPaise: 700, holdingsPaise: null, effectivePaise: 700, editable: true },
+            bank_balance: { categoryPaise: null, holdingsPaise: 5750, effectivePaise: 5750, editable: false },
+          },
+        },
+      ],
+    });
   });
 
   it('drops rows for members it did not ask for', async () => {
     const { db } = recordingDb([
-      { data: [{ member_id: 'stranger', category: 'ppf', value_paise: 1 }], error: null },
+      { data: [{ id: 'c-9', member_id: 'stranger', category: 'ppf', value_date: '2026-11-30', value_paise: 1 }], error: null },
       EMPTY,
       EMPTY,
     ]);

@@ -13,7 +13,8 @@ import { DatabaseUnavailable } from '@/components/database-unavailable';
 import { LoadingScreen } from '@/components/loading-screen';
 import { getDb } from '@/lib/db/client';
 import { t, type MessageKey } from '@/lib/i18n';
-import { resolveLanding } from '@/lib/landing';
+import { resolveLanding, ROUTES } from '@/lib/landing';
+import { takeLinkTarget } from '@/lib/app-links/link-target';
 import { authErrorKey } from '@/lib/auth-errors';
 import { useHydrated } from '@/lib/use-hydrated';
 import { useDocumentTitle } from '@/lib/use-document-title';
@@ -43,7 +44,10 @@ export default function LoginPage() {
     db.auth.getSession().then(async ({ data }) => {
       if (cancelled || !data.session) return;
       const route = await resolveLanding(db);
-      if (!cancelled && route !== '/auth/login') router.replace(route);
+      if (cancelled || route === '/auth/login') return;
+      // A kept shared link goes the same way as after the form: only in place of Home.
+      const link = route === ROUTES.home ? takeLinkTarget() : null;
+      router.replace(link ?? route);
     });
     return () => {
       cancelled = true;
@@ -91,7 +95,10 @@ export default function LoginPage() {
         setFormError('auth.network');
         return;
       }
-      router.replace(route);
+      // A member who opened a shared link while signed out goes to it. Invitations and a new
+      // family still come first.
+      const link = route === ROUTES.home ? takeLinkTarget() : null;
+      router.replace(link ?? route);
     } catch (error) {
       setFormError(authErrorKey(error));
     } finally {

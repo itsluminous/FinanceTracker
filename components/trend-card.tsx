@@ -1,12 +1,15 @@
 'use client';
 
 import * as React from 'react';
-import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, CartesianGrid, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import { format, parseISO, differenceInCalendarDays } from 'date-fns';
 import { Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MASKED_BALANCE_COMPACT, useBalanceVisibility } from '@/components/balance-visibility';
 import { Money } from '@/components/money';
+import { categoryName } from '@/components/category-breakdown';
+import { categoryColor, categoryDash, categoryMarker, type MarkerShape } from '@/lib/category-colors';
+import type { CategoryKey } from '@/lib/database.types';
 import { t, type MessageKey } from '@/lib/i18n';
 import { compactUnit, formatInr, formatInrCompact } from '@/lib/money';
 import { TREND_RANGES, type SeriesPoint, type TrendRange } from '@/lib/home-data';
@@ -38,6 +41,10 @@ import { cn } from '@/lib/utils';
  * ctrl+scroll (what a trackpad pinch sends) and the plus and minus buttons
  * change the spacing, and the grouping moves between days, weeks, months
  * and years. A range opens fitted to the card's width.
+ *
+ * Show split draws one line per category instead of the total, summed over
+ * the same members as the total, with a legend under the chart. Categories
+ * that are zero over the whole range get no line.
  */
 interface TrendCardProps {
   points: readonly SeriesPoint[];
@@ -113,6 +120,54 @@ export function chartSpacing(zoom: ZoomState, plotWidth: number, count: number):
   return pointSpacing(zoom.pxPerDay, zoom.level, plotWidth, count);
 }
 
+/** One line of the split view. */
+export interface SplitLine {
+  key: CategoryKey;
+  label: string;
+  color: string;
+  /** SVG stroke-dasharray and marker shape, so a line is told apart by more than its colour. */
+  dash?: string;
+  marker: MarkerShape;
+}
+
+/**
+ * The split view's lines: every category with a value other than zero on some
+ * day in `points`, largest on the last day first, then by name. With `byValue`
+ * false (balances hidden) they go by name only. The lines are still drawn to
+ * scale while hidden, which kupraki chose, so only the amounts are masked.
+ */
+export function splitLines(points: readonly SeriesPoint[], byValue = true): SplitLine[] {
+  const seen = new Set<CategoryKey>();
+  for (const p of points) {
+    for (const [category, paise] of Object.entries(p.categories ?? {}) as [CategoryKey, number][]) {
+      if (paise !== 0) seen.add(category);
+    }
+  }
+  const last = points[points.length - 1]?.categories ?? {};
+  return [...seen]
+    .map((key) => ({ key, label: categoryName(key), color: categoryColor(key), dash: categoryDash(key), marker: categoryMarker(key) }))
+    .sort((a, b) => (byValue ? (last[b.key] ?? 0) - (last[a.key] ?? 0) : 0) || a.label.localeCompare(b.label));
+}
+
+/** A point's value in each split line, largest first, or by name with `byValue` false. */
+export function splitValues(
+  p: TrendPoint,
+  lines: readonly SplitLine[],
+  byValue = true,
+): { line: SplitLine; paise: number }[] {
+  return lines
+    .map((line) => ({ line, paise: p.categories?.[line.key] ?? 0 }))
+    .sort((a, b) => (byValue ? b.paise - a.paise : 0) || a.line.label.localeCompare(b.line.label));
+}
+
+/** What a screen reader hears about the split view: which lines it draws. Never an amount. */
+export function splitSummary(subject: string, range: TrendRange, lines: readonly SplitLine[]): string {
+  const over = t(`range.${range}.over` as MessageKey);
+  const names = lines.map((l) => l.label).join(t('trend.listSeparator'));
+  if (lines.length === 1) return t('trend.splitSummaryOne', { subject, over, names });
+  return t('trend.splitSummary', { subject, over, count: String(lines.length), names });
+}
+
 /** The words a screen reader hears for the chart. With balances hidden it says only which way the line goes. */
 export function trendSummary(subject: string, range: TrendRange, points: readonly SeriesPoint[], shown: boolean): string {
   const over = t(`range.${range}.over` as MessageKey);
@@ -136,7 +191,15 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
   const [width, setWidth] = React.useState(0);
   const [zoom, setZoom] = React.useState<ZoomState>({ pxPerDay: MAX_PX_PER_DAY, level: 'day' });
   const [visibleRange, setVisibleRange] = React.useState('');
+  const [splitOn, setSplitOn] = React.useState(false);
+  // The hover tooltip renders here, outside the scroller, so a tall split list is not clipped by the chart's edges.
+  const [tooltipHost, setTooltipHost] = React.useState<HTMLDivElement | null>(null);
+  // True while the hover or touch tooltip is on screen.
+  const [tooltipShown, setTooltipShown] = React.useState(false);
   const enough = points.length >= 2;
+  const lines = React.useMemo(() => splitLines(points, balancesVisible), [points, balancesVisible]);
+  const canSplit = lines.length > 0;
+  const split = splitOn && canSplit && enough;
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -151,7 +214,7 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
   }, [enough]);
 
   const daily = React.useMemo(
-    () => points.map((p) => ({ date: parseISO(p.date), totalBalance: p.totalPaise })),
+    () => points.map((p) => ({ date: parseISO(p.date), totalBalance: p.totalPaise, categories: p.categories })),
     [points],
   );
   const seriesByLevel = React.useMemo(() => {
@@ -366,17 +429,31 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
     }
   };
   const activePoint = active !== null ? chartData[active] : undefined;
-  const activeText = activePoint
+  const pointText = activePoint
     ? t('trend.pointLine', {
         period: pointName(activePoint, zoom.level),
         amount: balancesVisible ? formatInr(activePoint.totalBalance) : t('common.hidden'),
       })
     : '';
+  const activeText =
+    activePoint && split
+      ? t('trend.splitPointLine', {
+          point: pointText,
+          items: splitValues(activePoint, lines, balancesVisible)
+            .map(({ line, paise }) =>
+              balancesVisible ? t('trend.splitItem', { category: line.label, amount: formatInr(paise) }) : line.label,
+            )
+            .join(t('trend.listSeparator')),
+        })
+      : pointText;
 
-  const unit = compactUnit(chartData.reduce((max, p) => Math.max(max, Math.abs(p.totalBalance)), 0));
+  const largest = split
+    ? chartData.reduce((max, p) => Math.max(max, ...lines.map((l) => Math.abs(p.categories?.[l.key] ?? 0))), 0)
+    : chartData.reduce((max, p) => Math.max(max, Math.abs(p.totalBalance)), 0);
+  const unit = compactUnit(largest);
   const yTick = (value: number) => (balancesVisible ? formatInrCompact(value, unit) : MASKED_BALANCE_COMPACT);
   const xTick = (value: string) => format(parseISO(value), TICK_FORMAT[zoom.level]);
-  const summary = trendSummary(subject, range, points, balancesVisible);
+  const summary = split ? splitSummary(subject, range, lines) : trendSummary(subject, range, points, balancesVisible);
   const gradientId = React.useId().replace(/:/g, '');
 
   return (
@@ -386,12 +463,13 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
           {t('home.trend')}
         </h2>
         <div className="flex flex-wrap items-center gap-3">
+          {enough && canSplit && <SplitToggle on={split} onChange={setSplitOn} />}
           <RangePicker value={range} onChange={onRangeChange} />
           {enough && <ZoomControls level={zoom.level} pxPerDay={zoom.pxPerDay} onStep={stepZoom} className="hidden md:flex" />}
         </div>
       </div>
       <p className="sr-only">{summary}</p>
-      <div ref={containerRef} className="mt-3 w-full" style={{ height }}>
+      <div ref={containerRef} className="relative mt-3 w-full" style={{ height }}>
         {!enough ? (
           <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
             {t('trend.notEnough')}
@@ -438,22 +516,96 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
                   domain={['auto', 'auto']}
                   tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
                 />
-                <Tooltip cursor={{ stroke: 'hsl(var(--border))' }} content={<TrendTooltip level={zoom.level} />} />
-                <Area
-                  type="linear"
-                  dataKey="totalBalance"
-                  stroke="hsl(var(--brand))"
-                  strokeWidth={2.5}
-                  fill={`url(#${gradientId})`}
-                  dot={spacing >= 28 ? { r: 3, fill: 'hsl(var(--brand))', strokeWidth: 0 } : false}
-                  activeDot={{ r: 5, fill: 'hsl(var(--brand))', stroke: 'hsl(var(--card))', strokeWidth: 2 }}
+                <Tooltip
+                  cursor={{ stroke: 'hsl(var(--border))' }}
+                  portal={tooltipHost}
                   isAnimationActive={false}
+                  content={
+                    <FloatingTooltip scroller={scrollerEl} onShownChange={split ? setTooltipShown : undefined}>
+                      <TrendTooltip level={zoom.level} split={split ? lines : undefined} byValue={balancesVisible} />
+                    </FloatingTooltip>
+                  }
                 />
+                {split &&
+                  lines.map((line) => (
+                    <Line
+                      key={line.key}
+                      type="linear"
+                      name={line.label}
+                      dataKey={(p: TrendPoint) => p.categories?.[line.key] ?? 0}
+                      stroke={line.color}
+                      strokeWidth={2}
+                      strokeDasharray={line.dash}
+                      dot={(props: { cx?: number; cy?: number; index?: number }) => {
+                        // Markers sit at least 28px apart, so every line keeps its shape at any zoom.
+                        const step = Math.max(1, Math.ceil(28 / Math.max(spacing, 1)));
+                        const show = typeof props.index === 'number' && props.index % step === 0;
+                        return (
+                          <g key={`${line.key}-${props.index}`}>
+                            {show && typeof props.cx === 'number' && typeof props.cy === 'number' && (
+                              <MarkerGlyph shape={line.marker} cx={props.cx} cy={props.cy} size={3} color={line.color} />
+                            )}
+                          </g>
+                        );
+                      }}
+                      activeDot={(props: { cx?: number; cy?: number }) => (
+                        <g>
+                          {typeof props.cx === 'number' && typeof props.cy === 'number' && (
+                            <MarkerGlyph
+                              shape={line.marker}
+                              cx={props.cx}
+                              cy={props.cy}
+                              size={4.5}
+                              color={line.color}
+                              outline="hsl(var(--card))"
+                            />
+                          )}
+                        </g>
+                      )}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                {!split && (
+                  <Area
+                    type="linear"
+                    dataKey="totalBalance"
+                    stroke="hsl(var(--brand))"
+                    strokeWidth={2.5}
+                    fill={`url(#${gradientId})`}
+                    dot={spacing >= 28 ? { r: 3, fill: 'hsl(var(--brand))', strokeWidth: 0 } : false}
+                    activeDot={{ r: 5, fill: 'hsl(var(--brand))', stroke: 'hsl(var(--card))', strokeWidth: 2 }}
+                    isAnimationActive={false}
+                  />
+                )}
               </AreaChart>
             )}
           </div>
         )}
+        {enough && (
+          <div
+            ref={setTooltipHost}
+            className="pointer-events-none absolute inset-0 z-20 overflow-visible"
+            data-testid="trend-tooltip-host"
+          />
+        )}
       </div>
+      {enough && split && (
+        // Below md (a phone) the open tooltip lists every line, so the legend it
+        // would cover goes invisible until the tooltip closes. Its space stays,
+        // so nothing moves. Wider screens keep both.
+        <ul
+          className={cn('mt-3 flex flex-wrap gap-x-4 gap-y-1.5', tooltipShown && 'max-md:invisible')}
+          aria-label={t('trend.splitLegend')}
+          data-testid="trend-legend"
+        >
+          {lines.map((line) => (
+            <li key={line.key} className="flex items-center gap-1.5 text-xs">
+              <LineKey line={line} />
+              {line.label}
+            </li>
+          ))}
+        </ul>
+      )}
       {enough && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <span id={`${gradientId}-range`} className="text-xs text-muted-foreground">
@@ -467,6 +619,35 @@ export function TrendCard({ points, range, onRangeChange, subject, height = 260 
         </div>
       )}
     </section>
+  );
+}
+
+/** Show split: a pressed button, so a screen reader hears its name and whether it is on. */
+function SplitToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => onChange(!on)}
+      data-testid="trend-split"
+      className={cn(
+        'inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-[13px] font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        on && 'border-brand bg-brand/10 font-bold',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn('relative h-4 w-7 shrink-0 rounded-full border border-brand transition-colors', on ? 'bg-brand' : 'bg-background')}
+      >
+        <span
+          className={cn(
+            'absolute top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full transition-all',
+            on ? 'left-[14px] bg-brand-foreground' : 'left-0.5 bg-brand',
+          )}
+        />
+      </span>
+      {t('trend.split')}
+    </button>
   );
 }
 
@@ -545,7 +726,199 @@ export function pointName(p: TrendPoint, level: TrendLevel): string {
         : format(p.start, 'yyyy');
 }
 
-export function TrendTooltip({ active, payload, level }: { active?: boolean; payload?: { payload: TrendPoint }[]; level: TrendLevel }) {
+/** A split line's marker: one of five shapes, so lines differ by more than colour. */
+export function MarkerGlyph({
+  shape,
+  cx,
+  cy,
+  size,
+  color,
+  outline,
+}: {
+  shape: MarkerShape;
+  cx: number;
+  cy: number;
+  size: number;
+  color: string;
+  /** A ring around the marker, for the active point. */
+  outline?: string;
+}) {
+  const ring = outline ? { stroke: outline, strokeWidth: 1.5 } : { strokeWidth: 0 };
+  const r = size;
+  switch (shape) {
+    case 'square':
+      return <rect x={cx - r} y={cy - r} width={r * 2} height={r * 2} fill={color} {...ring} data-marker={shape} />;
+    case 'triangle':
+      return (
+        <polygon points={`${cx},${cy - r * 1.2} ${cx + r * 1.1},${cy + r * 0.9} ${cx - r * 1.1},${cy + r * 0.9}`} fill={color} {...ring} data-marker={shape} />
+      );
+    case 'diamond':
+      return (
+        <polygon points={`${cx},${cy - r * 1.3} ${cx + r * 1.3},${cy} ${cx},${cy + r * 1.3} ${cx - r * 1.3},${cy}`} fill={color} {...ring} data-marker={shape} />
+      );
+    case 'cross': {
+      const d = `M${cx - r},${cy - r}L${cx + r},${cy + r}M${cx + r},${cy - r}L${cx - r},${cy + r}`;
+      const w = Math.max(1.5, r * 0.7);
+      return (
+        <g data-marker={shape}>
+          {outline && <path d={d} stroke={outline} strokeWidth={w + 3} strokeLinecap="round" fill="none" />}
+          <path d={d} stroke={color} strokeWidth={w} strokeLinecap="round" fill="none" />
+        </g>
+      );
+    }
+    default:
+      return <circle cx={cx} cy={cy} r={r} fill={color} {...ring} data-marker={shape} />;
+  }
+}
+
+/** A line's key, in the legend and the tooltip: its dash, long enough to read, then its marker. */
+function LineKey({ line }: { line: SplitLine }) {
+  return (
+    <svg width="36" height="10" className="shrink-0" aria-hidden="true" data-testid="trend-line-key">
+      <line x1="0" y1="5" x2="27" y2="5" stroke={line.color} strokeWidth="2" strokeDasharray={line.dash} />
+      <MarkerGlyph shape={line.marker} cx={31.5} cy={5} size={3} color={line.color} />
+    </svg>
+  );
+}
+
+/** Room between the pointer and the tooltip's near edge. */
+const TOOLTIP_GAP = 12;
+
+/**
+ * Places the hover tooltip in the host over the chart. The host is outside the
+ * scroller, which clips vertically because it scrolls sideways, so a tall
+ * tooltip can grow past the chart's bottom edge. Sideways it sits right of the
+ * pointer on the left half and left of it on the right half, and is kept inside
+ * the chart's width. Up and down it sits below the pointer, or above it when it
+ * would pass the chart's bottom, as recharts places it. A tooltip taller than
+ * either side starts at the top of the plot and runs past the bottom. With no
+ * room beside the pointer (a phone), it sits under the chart, over the legend.
+ * It reports when it shows and hides through onShownChange, so the card can
+ * hide that legend on a phone while it is open.
+ */
+export function FloatingTooltip({
+  scroller,
+  children,
+  ...props
+}: {
+  scroller: HTMLDivElement | null;
+  children: React.ReactElement<{ active?: boolean; payload?: unknown }>;
+  /** Told whether the tooltip is on screen, and false when it goes away or unmounts. */
+  onShownChange?: (shown: boolean) => void;
+  active?: boolean;
+  payload?: unknown;
+  coordinate?: { x?: number; y?: number };
+}) {
+  const { active, payload, coordinate, onShownChange } = props;
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  const [size, setSize] = React.useState({ w: 0, h: 0 });
+  const [scrollLeft, setScrollLeft] = React.useState(0);
+
+  // Follow a sideways scroll or pan, so the tooltip stays by its point.
+  React.useEffect(() => {
+    if (!scroller) return;
+    const onScroll = () => setScrollLeft(scroller.scrollLeft);
+    onScroll();
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [scroller]);
+
+  // Measure the tooltip before it is painted, to keep it inside the chart's width.
+  useBrowserLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    setSize((cur) => (cur.w === w && cur.h === h ? cur : { w, h }));
+  });
+
+  const width = scroller?.clientWidth ?? 0;
+  const height = scroller?.clientHeight ?? 0;
+  const x = typeof coordinate?.x === 'number' ? coordinate.x - scrollLeft : -1;
+  const cx = coordinate?.x;
+  const cy = coordinate?.y;
+
+  // recharts hides its tooltip on Escape until the pointer moves to another
+  // point, while still passing active. Track that here so the card is not told
+  // the tooltip is up when nobody can see it. recharts listens whether or not
+  // the tooltip is active and keeps the last point after the pointer leaves,
+  // so this does too.
+  const [dismissedAt, setDismissedAt] = React.useState<{ x?: number; y?: number } | null>(null);
+  // The point moves with every pointer move, so keep it in a ref and listen
+  // once; an Escape then always records the point on screen.
+  const pointRef = React.useRef<{ x?: number; y?: number }>({ x: cx, y: cy });
+  useBrowserLayoutEffect(() => {
+    pointRef.current = { x: cx, y: cy };
+  }, [cx, cy]);
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDismissedAt({ ...pointRef.current });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  const dismissed = dismissedAt !== null && dismissedAt.x === cx && dismissedAt.y === cy;
+  // Like recharts, forget the dismissal once the pointer reaches another point,
+  // so coming back to the dismissed one shows the tooltip again.
+  React.useEffect(() => {
+    if (dismissedAt !== null && !dismissed) setDismissedAt(null);
+  }, [dismissedAt, dismissed]);
+
+  // recharts shows nothing without a payload, and a point scrolled out of view
+  // has no tooltip.
+  const hasPayload = Array.isArray(payload) && payload.length > 0;
+  const shown = !!active && hasPayload && !dismissed && x >= 0 && !(width > 0 && x > width);
+
+  // Tell the card when the tooltip comes and goes, so a phone can hide the
+  // legend the tooltip would cover. Unmounting counts as going away.
+  React.useEffect(() => {
+    onShownChange?.(shown);
+  }, [shown, onShownChange]);
+  React.useEffect(() => () => onShownChange?.(false), [onShownChange]);
+
+  if (!shown) return null;
+  const roomBeside = Math.max(width - x, x) - TOOLTIP_GAP >= size.w;
+  const under = width > 0 && !roomBeside;
+  const y = typeof coordinate?.y === 'number' ? coordinate.y : MARGIN.top;
+  const placeRight = x <= width / 2;
+  let left = placeRight ? x + TOOLTIP_GAP : x - TOOLTIP_GAP - size.w;
+  if (width > 0) left = Math.max(0, Math.min(left, width - size.w));
+  let top = y + TOOLTIP_GAP;
+  // On a narrow chart with no room beside the pointer, the tooltip goes under
+  // the chart instead of over the point being read.
+  if (under) {
+    top = height;
+  } else if (top + size.h > height) {
+    const above = y - TOOLTIP_GAP - size.h;
+    top = above >= 0 ? above : MARGIN.top;
+  }
+  return (
+    <div
+      ref={boxRef}
+      className="absolute w-max max-w-[min(18rem,100%)]"
+      style={{ top, left }}
+      data-testid="trend-tooltip-float"
+    >
+      {React.cloneElement(children, { active, payload })}
+    </div>
+  );
+}
+
+export function TrendTooltip({
+  active,
+  payload,
+  level,
+  split,
+  byValue = true,
+}: {
+  active?: boolean;
+  payload?: { payload: TrendPoint }[];
+  level: TrendLevel;
+  /** The split view's lines. Given, the tooltip lists each one's value, largest first. */
+  split?: readonly SplitLine[];
+  /** False while balances are hidden: the rows are listed by name instead of by amount. */
+  byValue?: boolean;
+}) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   const name = pointName(p, level);
@@ -558,6 +931,17 @@ export function TrendTooltip({ active, payload, level }: { active?: boolean; pay
       <Money paise={p.totalBalance} className="block text-sm font-semibold" />
       {level !== 'day' && (
         <div className="text-muted-foreground">{t('trend.closing', { date: format(p.date, 'd MMM yyyy') })}</div>
+      )}
+      {split && (
+        <ul className="mt-1.5 space-y-0.5 border-t border-border pt-1.5" data-testid="trend-tooltip-split">
+          {splitValues(p, split, byValue).map(({ line, paise }) => (
+            <li key={line.key} className="flex items-center gap-2">
+              <LineKey line={line} />
+              <span className="flex-1">{line.label}</span>
+              <Money paise={paise} className="font-medium" />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

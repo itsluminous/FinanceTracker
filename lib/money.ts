@@ -13,6 +13,14 @@ export function formatInr(paise: number): string {
   return `${sign}₹${RUPEES.format(Math.abs(rupees))}`;
 }
 
+const RUPEES_EXACT = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** ₹2,85,410.40 from 28541040 paise. For the Day-wise page, where the exact saved amount matters. */
+export function formatInrExact(paise: number): string {
+  const sign = paise < 0 ? '-' : '';
+  return `${sign}₹${RUPEES_EXACT.format(Math.abs(paise) / 100)}`;
+}
+
 /**
  * Short form for chart axes and the ring centre: ₹92.4L, ₹1.2Cr, ₹45K.
  * The divisor is picked from the largest value on the axis, so every tick

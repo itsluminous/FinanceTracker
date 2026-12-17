@@ -507,6 +507,34 @@ describe('Settings > Accounts', () => {
     expect(fake.snapshot().provider_login_secrets ?? []).toHaveLength(0);
   }, 90_000);
 
+  it('re-reads the vault key before encrypting, and saves nothing when another device replaced it', async () => {
+    await createVaultInUi();
+    document.body.innerHTML = '';
+    render(<Shell page="accounts" />);
+    await screen.findByText('No logins yet. Add one to let the Android app read your balances.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Punjab National Bank' }));
+    type('Passphrase', POISON.passphrase, dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+    await within(dialog).findByLabelText('User ID', {}, { timeout: 10_000 });
+    // Another device resets the vault while this one is unlocked: the key this tab holds is gone.
+    const other = await createVault(session.user!.id, 'made-up-other-device-passphrase');
+    other.vault.lock();
+    await (session.db as Db).from('vault_keys').update(toVaultKeysRow(other.record) as never).eq('user_id', session.user!.id);
+    type('Name', 'Joint account', dialog);
+    type('User ID', POISON.user, dialog);
+    type('Password', POISON.password, dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    // The vault locks with the new key, which closes the dialog and drops what was typed. The
+    // reason stays on the page as an alert.
+    expect(await screen.findByRole('alert', {}, { timeout: 10_000 })).toHaveTextContent('The vault changed on another device. Look at it again and retry.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.snapshot().provider_logins ?? []).toHaveLength(0);
+    expect(fake.snapshot().provider_login_secrets ?? []).toHaveLength(0);
+  }, 60_000);
+
   it('another user cannot read the logins, even as an admin of the same family', async () => {
     await createVaultInUi();
     const owner = session.user!.id;

@@ -9,6 +9,8 @@ import { initialState, isLocked, reduce, type AppLockState } from '@/lib/app-loc
 import { appStorage, lockActive, readSettings, writeSettings, type AppLockSettings } from '@/lib/app-lock/settings';
 import { webAuthenticator } from '@/lib/app-lock/web-authenticator';
 import { hasNativeAppLock } from '@/lib/native/app-lock';
+import { useRefreshBusy } from '@/lib/app-lock/refresh-activity';
+import { setAppCovered } from '@/lib/app-lock/lock-cover';
 import { t } from '@/lib/i18n';
 
 /** How long the account password check may take before it counts as failed. */
@@ -111,9 +113,16 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
   const [busy, setBusy] = useState(false);
   const [covered, setCovered] = useState(false);
   const [promptRequest, setPromptRequest] = useState(0);
+  // A refresh in progress holds a due lock until it ends (pf-security D7), so an OTP or CAPTCHA
+  // prompt is never covered. It only ever delays a lock; it never unlocks.
+  const refreshBusy = useRefreshBusy();
+  const refreshBusyRef = useRef(refreshBusy);
 
   const settingsRef = useRef(settings);
   const passwordModeRef = useRef(passwordMode);
+  useIsoLayoutEffect(() => {
+    refreshBusyRef.current = refreshBusy;
+  }, [refreshBusy]);
   useIsoLayoutEffect(() => {
     clock.current = now ?? Date.now;
     settingsRef.current = settings;
@@ -142,6 +151,13 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
   const showLock = signedIn && isLocked(state);
   const showOffer = signedIn && !showLock && offerOff && state.status === 'unlocked';
   const showCover = signedIn && active && !showLock && !showOffer && covered;
+
+  // The native provider page sits above the app's WebView, so it hides itself while the lock or
+  // its cover is up (lib/app-lock/lock-cover.ts): an HTML lock screen cannot cover it.
+  useIsoLayoutEffect(() => {
+    setAppCovered(showLock || showCover);
+  }, [showLock, showCover]);
+  useEffect(() => () => setAppCovered(false), []);
 
   // Anything sensitive on screen goes when the lock closes over it.
   useIsoLayoutEffect(() => {
@@ -178,11 +194,13 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
       const at = clock.current();
       if (isHidden()) {
         dispatch({ type: 'hidden', now: at });
-        setCovered(true);
+        // While a refresh runs the person may step out to read an SMS: the provider page under
+        // the cover would hide the OTP box on return, so nothing is covered until it ends.
+        if (!refreshBusyRef.current) setCovered(true);
         return;
       }
       flushSync(() => {
-        dispatch({ type: 'shown', now: at, timeoutMs: settingsRef.current.timeoutMs, refreshBusy: false });
+        dispatch({ type: 'shown', now: at, timeoutMs: settingsRef.current.timeoutMs, refreshBusy: refreshBusyRef.current });
         setCovered(false);
       });
       setPromptRequest((n) => n + 1);
@@ -193,6 +211,16 @@ export function AppLockProvider({ userId, onSignOut, verifyPassword, authenticat
       setCovered(false);
     };
   }, [active]);
+
+  // A lock held for a refresh shows once the refresh ends; a refresh that ends while the app is
+  // away covers it until it returns.
+  useEffect(() => {
+    if (refreshBusy) return;
+    dispatch({ type: 'refresh-idle' });
+    // The page's visibility is the outside state this syncs with.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (active && isHidden()) setCovered(true);
+  }, [refreshBusy, active]);
 
   // Leaving the unlocked state ends a pending "turn it off?" offer, and leaving the lock screen
   // drops its password mode and note. Adjusted during render, as React advises.

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EPFO | Member Passbook</title>
+</head>
+<body>
+<div class="py-1"><div class="container"><header><div class="row"><div class="col-md-6"><div class="logo">
+<a href="/MemberPassBook/login" title="Home"><img class="epfo_logo" src="/MemberPassBook/static/images/epfo_logo.png" alt="epfo"></a>
+<p class="th2">Employees' Provident Fund Organisation</p>
+<p class="th3">(Ministry of Labour &amp; Employment, Govt. of India)</p>
+</div></div></div></header></div></div>
+<div class="container content"><section>
+<div class="row"><div class="col-sm-4" id="login-main-box"><div class="card mb-12 card-login">
+<div class="row login-from-title"><div id="login-sub-title"><i class="fa fa-lock"></i> Member Passbook</div></div>
+<div class="card-body cbody10 card-body-login">
+<form class="form-inline">
+<input type="hidden" name="login-token">
+<div class="form-group row"><label for="username" class="col-md-4 form-control-login bold">UAN</label>
+<div class="col-md-8"><input class="form-control form-control-login" id="username" maxlength="12" autocomplete="off" placeholder="UAN Number"></div></div>
+<div class="form-group row"><label for="password" class="col-md-4 form-control-login bold">Password</label>
+<div class="col-md-8"><input type="password" class="form-control form-control-login" id="password" maxlength="50" autocomplete="off" placeholder="Password">
+<input type="hidden" class="form-control password1" id="password1" name="password1" autocomplete="off"></div></div>
+<div class="form-group row"><label for="captcha" class="col-md-4 form-control-login bold"></label>
+<div class="col-md-8"><div class="col-sm-12" id="captcha-img"><img id="captcha_id" name="imgCaptcha" src="data:image/png;base64,SYNTHETIC">
+<a id="new_cap" href="#"><i class="fa fa-fw fa-refresh refresh"></i></a></div></div></div>
+<div class="form-group row"><label for="captcha" class="col-md-4 form-control-login bold"></label>
+<div class="col-md-8" id="captcha-input"><input id="captcha" class="form-control captcha" name="captcha" maxlength="6" type="text" placeholder="Enter Captcha"></div></div>
+<div class="form-group row"><button id="login" class="btn btn-primary btn-block fa-md login-button" type="button">Sign In <i class="fa fa-sign-in" aria-hidden="true"></i></button></div>
+</form>
+</div></div></div></div>
+</section></div>
+<div class="footer"><div class="footer-div"><span class="footer-epfo">&copy; Employees' Provident Fund Organisation</span></div></div>
+<div class="modal-div"><div class="row">
+<div class="modal" aria-hidden="true" id="loginotpmodal" tabindex="-1" role="dialog" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="loginotpmodal">
+<div class="modal-dialog modal-lg" role="document"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title" id="loginotpmodaltitle"></h5>
+<button type="button" class="close" data-dismiss="modal" name="login-otp-close" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+<div class="modal-body"><div id="loginotpmodalbody"></div></div>
+</div></div>
+</div>
+</div></div>
+</body>
+</html>

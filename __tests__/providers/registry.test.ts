@@ -62,14 +62,16 @@ describe('provider registry', () => {
     expect(ids('mutual_funds')).toEqual(expect.arrayContaining(['groww', 'zerodha', 'cams']));
     expect(ids('nps')).toEqual(expect.arrayContaining(['protean_cra', 'kfintech']));
     expect(ids('epf')).toEqual(['epfo']);
-    expect(ids('ppf')).toContain('sbi');
+    // SBI's reader reads banks only: PPF is not on the YONO page it reads (pf-p3-sbi D7).
+    expect(ids('ppf')).toEqual(expect.arrayContaining(['india_post']));
+    expect(ids('ppf')).not.toContain('sbi');
     for (const c of ['stocks', 'gold']) expect(ids(c)).toEqual(expect.arrayContaining(['groww', 'zerodha']));
     for (const c of ['bonds', 'us_stocks']) expect(ids(c)).toContain('groww');
   });
 
   it('gives exact https origins only to ported providers, and none to planned ones', () => {
     const ported = PROVIDERS.filter((p) => p.reader === 'ported');
-    expect(ported.map((p) => p.id)).toEqual(['hdfc', 'pnb']);
+    expect(ported.map((p) => p.id)).toEqual(['hdfc', 'icici', 'sbi', 'pnb', 'canara', 'protean_cra', 'epfo']);
     for (const p of ported) {
       expect(p.method).toBe('webview');
       for (const o of [...p.origins, ...p.maintenancePages]) expect(new URL(o).protocol).toBe('https:');

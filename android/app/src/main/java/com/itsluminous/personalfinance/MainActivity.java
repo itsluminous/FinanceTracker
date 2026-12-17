@@ -24,6 +24,7 @@ import com.itsluminous.personalfinance.applock.AppLockPlugin;
 import com.itsluminous.personalfinance.applock.SecureWindow;
 import com.itsluminous.personalfinance.apptheme.AppThemePlugin;
 import com.itsluminous.personalfinance.apptheme.ThemeMode;
+import com.itsluminous.personalfinance.bankwebview.BankWebViewPlugin;
 import com.itsluminous.personalfinance.diagnostics.DiagnosticsPlugin;
 import com.itsluminous.personalfinance.navigation.BackNavigation;
 
@@ -42,11 +43,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppLockPlugin.class);
         registerPlugin(AppLinksPlugin.class);
         registerPlugin(DiagnosticsPlugin.class);
+        registerPlugin(BankWebViewPlugin.class);
         // Added now, before the bridge loads its plugins, and without a lifecycle owner (with one it
-        // would join the queue only at ON_START, after them).
+        // would join the queue only at ON_START, after them). The dispatcher asks the newest callback
+        // first, so the provider page's own Back handling (BankWebViewController, added while the
+        // bridge loads) is asked before this one while a refresh shows it.
         getOnBackPressedDispatcher().addCallback(settingsBack);
         // With the app lock on, the window is secure from the first frame: recent apps show a blank
-        // preview and screenshots are blocked.
+        // preview and screenshots are blocked, for the app and the provider windows of a refresh alike.
         SecureWindow.apply(getWindow(), SecureWindow.stored(this));
         // The theme chosen in the app (system, light or dark), before anything is drawn.
         getDelegate().setLocalNightMode(ThemeMode.stored(this));
@@ -91,7 +95,8 @@ public class MainActivity extends BridgeActivity {
     /**
      * The activity handles uiMode itself (AndroidManifest configChanges), so turning the phone's dark
      * theme on or off, or a choice in the app (AppThemePlugin), does not restart it. The theme is
-     * re-read so the WebView's prefers-color-scheme, the window and the bars follow the change.
+     * re-read so the WebView's prefers-color-scheme, the window and the bars follow the change. A
+     * restart would also end a running refresh.
      */
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {

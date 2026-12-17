@@ -1,0 +1,630 @@
+{
+  "provider": "canara",
+  "_synthetic": "Every page here is HAND-WRITTEN by make-synthetic.py: Canara's markup in the shape the reader needs, with a made-up owner, accounts, deposits, amounts, counts and dates. No real page and no value from one is in this folder. synthetic/ holds the pages of one visit, where every amount and count reads 0 so a read of them is refused; mobile/ holds the same pages with made-up rows, and one page per rule the reader enforces.",
+  "_real": "Canara's own pages stay outside the repo and are checked only on kupraki's machine, by __tests__/canara-capture.local.test.ts with CANARA_CAPTURE_DIR set.",
+  "fixtures": [
+    {
+      "file": "synthetic/login.html",
+      "url": "https://online.canarabank.bank.in/?module=login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "synthetic/after-back.html",
+      "url": "https://online.canarabank.bank.in/?module=login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "synthetic/login-otp.html",
+      "url": "https://online.canarabank.bank.in/?module=login&page=login-otp",
+      "view": "otp",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "synthetic/mobile-landing.html",
+      "url": "https://online.canarabank.bank.in/?module=customer",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/landing-app-qr.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=wide",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/mobile-phone-menu-open-landing.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=menu",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "synthetic/mobile-phone-menu-open.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=menu",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "synthetic/mobile-account-summary.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/mobile-account-summary-term-deposits.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=td",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ],
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/account-summary.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=wide",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "synthetic/mobile-logged-out.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=out",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "mobile/accounts.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-accounts",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "4321",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 21050025
+          },
+          {
+            "ref": "8765",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 150000
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-overdrawn.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-overdrawn",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "4321",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": 21050025
+          },
+          {
+            "ref": "8765",
+            "kind": "savings",
+            "label": "Savings",
+            "valuePaise": -150000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-deposits",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-1111",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": 10000000,
+            "maturityDate": "2027-03-31"
+          },
+          {
+            "ref": "fd-2222",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": 5000000,
+            "maturityDate": "2028-06-15"
+          }
+        ],
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-none.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-none",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": []
+      }
+    },
+    {
+      "file": "mobile/landing-app-qr.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=s-qr",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/landing-other-notice.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=s-other",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "mobile/landing-two-notices.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=s-two",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "mobile/landing-password.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=s-password",
+      "view": "security_prompt",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "mobile/login.html",
+      "url": "https://online.canarabank.bank.in/?module=login&fx=lean",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "mobile/home.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=lean",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ],
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/menu.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&fx=lean-menu",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "mobile/logged-out.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=lean-out",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login"
+    },
+    {
+      "file": "mobile/accounts-mismatch.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-mismatch",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-count.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-count",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-counts-differ.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-counts-differ",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-unknown-type.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-unknown-type",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-title-differs.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-title-differs",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-bad-number.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-bad-number",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-bad-amount.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-bad-amount",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-duplicate.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-duplicate",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-empty.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-empty",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/accounts-stale.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-stale",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "balances": [
+          {
+            "ref": "0000",
+            "kind": "account",
+            "label": "Account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-mismatch.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-d-mismatch",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-count.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-d-count",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-bad-date.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-d-bad-date",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-no-suffix.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-d-no-suffix",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-negative.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-d-negative",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-duplicate.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-d-duplicate",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/deposits-stale.html",
+      "url": "https://online.canarabank.bank.in/?module=customer&page=X&fx=s-d-stale",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Canara Bank - Netbanking Login",
+      "holdings": {
+        "deposits": [
+          {
+            "ref": "fd-0000",
+            "kind": "fixed_deposit",
+            "label": "Fixed deposit",
+            "valuePaise": null,
+            "maturityDate": ""
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "_note": "HDFC page addresses the reader has met (path only), for the diagnostics path-word test. The pages themselves are not in git: lib/refresh/__tests__/hdfc-capture.local.test.ts reads them from HDFC_CAPTURE_DIR.",
+  "provider": "hdfc",
+  "urls": [
+    "https://now.hdfc.bank.in/auth/realms/retail/protocol/openid-connect/auth",
+    "https://now.hdfc.bank.in/retail-app/dashboard",
+    "https://now.hdfc.bank.in/retail-app/deposits/fixed-deposits",
+    "https://now.hdfc.bank.in/retail-app/logoutuser",
+    "https://now.hdfc.bank.in/retail-app/my-accounts/list"
+  ]
+}

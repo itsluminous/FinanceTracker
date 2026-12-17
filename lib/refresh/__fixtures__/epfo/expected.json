@@ -1,0 +1,293 @@
+{
+  "provider": "epfo",
+  "_pages": "Every page here is hand-written by make-synthetic.py: made-up member IDs, names, dates and amounts in the shape of EPFO's pages. No real page is in git. The real captures stay on kupraki's machine and are checked by lib/refresh/__tests__/epfo-capture.local.test.ts.",
+  "_synthetic": "synthetic/ holds the pages a session goes through (login, the OTP modal, home, passbook, service history, the login page after Logout); every balance on them reads 0, so a read of that home is refused (total 0). desktop/ holds the home with made-up member IDs (ZZ...) and balances, that home with one thing changed per file, a made-up notice and password dialog, and a made-up error page.",
+  "fixtures": [
+    {
+      "file": "synthetic/passbook-login.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/login",
+      "view": "login",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook"
+    },
+    {
+      "file": "synthetic/passbook-login-otp.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/login?fx=otp",
+      "view": "otp",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook"
+    },
+    {
+      "file": "synthetic/passbook-home.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=TOKEN",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/mobile-passbook-home.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=TOKEN&fx=mobile",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/passbook-view-member1.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/passbook?token=TOKEN",
+      "view": "home",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Passbook",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "synthetic/mobile-passbook-view-member1.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/passbook?token=TOKEN&fx=mobile",
+      "view": "home",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Passbook"
+    },
+    {
+      "file": "synthetic/passbook-service-history.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/service-history?token=TOKEN",
+      "view": "home",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Service History"
+    },
+    {
+      "file": "synthetic/passbook-logged-out.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/login?fx=logged-out",
+      "view": "login",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook"
+    },
+    {
+      "file": "synthetic/passbook-back-after-logout.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/login?error=TOKEN",
+      "view": "login",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook"
+    },
+    {
+      "file": "desktop/home.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-home",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-1234",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 45231000
+          },
+          {
+            "ref": "mid-5678",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 10500000
+          },
+          {
+            "ref": "mid-9012",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          },
+          {
+            "ref": "mid-3456",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          },
+          {
+            "ref": "mid-7890",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          },
+          {
+            "ref": "mid-2345",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/home-duplicate-last4.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-dup",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-0001234",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 45231000
+          },
+          {
+            "ref": "mid-0011234",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 10500000
+          },
+          {
+            "ref": "mid-0009012",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          },
+          {
+            "ref": "mid-0003456",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          },
+          {
+            "ref": "mid-0007890",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          },
+          {
+            "ref": "mid-0002345",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/home-mismatch.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-mismatch",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/home-zero.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-zero",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/home-bad-amount.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-bad",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/home-loading.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-loading",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/home-dialog.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-dialog",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "mid-unreadable",
+            "kind": "epf_account",
+            "label": "EPF account",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/security-prompt.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-security",
+      "view": "security_prompt",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook | Home"
+    },
+    {
+      "file": "desktop/unknown.html",
+      "url": "https://passbook.epfindia.gov.in/MemberPassBook/home?token=X&fx=d-unknown",
+      "view": "unknown",
+      "layout": "desktop",
+      "title": "EPFO | Member Passbook"
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 /**
  * DEV AND TEST ONLY. An in-memory stand-in for the parts of supabase-js the
  * app uses: auth (password sign-in and sign-up), from(...) queries on
- * families, family_members and category_values, and the schema's RPCs. It
+ * families, family_members, category_values, holdings and holding_values,
+ * and the schema's RPCs. It
  * makes no network call and holds only made-up data.
  *
  * The owner-only tables (vault_keys, provider_logins, provider_login_secrets)
@@ -17,6 +18,7 @@
  * The app reaches it only through lib/dev-preview/fake-browser-client.ts,
  * which next.config.ts aliases in under `npm run dev:preview`.
  */
+import { carryForward, type CarryHoldingRow } from './carry-forward';
 import type { CategoryKey, MemberLevel, MemberStatus, ValueSource } from '@/lib/database.types';
 import { CATEGORIES } from '@/lib/categories';
 
@@ -59,6 +61,26 @@ interface ValueRow {
   created_at: string;
   updated_at: string;
 }
+interface HoldingRow {
+  id: string;
+  member_id: string;
+  category: CategoryKey;
+  kind: string;
+  label: string;
+  ref?: string | null;
+  provider_login_id?: string | null;
+  created_at: string;
+}
+interface HoldingValueRow {
+  id: string;
+  holding_id: string;
+  member_id: string;
+  value_date: string;
+  value_paise: number;
+  source: 'manual' | 'refresh' | 'import' | 'migrated';
+  created_at: string;
+  updated_at: string;
+}
 export interface FakeState {
   users: FakeUser[];
   sessionUserId: string | null;
@@ -69,13 +91,17 @@ export interface FakeState {
   vault_keys?: Row[];
   provider_logins?: Row[];
   provider_login_secrets?: Row[];
-  holdings?: Row[];
+  /** Accounts that a bank refresh or a statement fills in. Optional so older seeds still load. */
+  holdings?: HoldingRow[];
+  holding_values?: HoldingValueRow[];
   /** When true, every call fails as if the network were down. */
   offline: boolean;
   /** Preview only: every answer waits this long, to show loading states. */
   latencyMs?: number;
   /** Preview only: these RPCs fail with a server error, to show error states. */
   failRpc?: string[];
+  /** Preview only: reads of category_values and holding_values for these dates fail, to show a day that cannot load. */
+  failDates?: string[];
   seq: number;
 }
 
@@ -127,6 +153,8 @@ const byteLength = (v: unknown) => (typeof v === 'string' && HEX_RE.test(v) ? (v
 /** A thenable query in the shape supabase-js returns. */
 class FakeQuery implements PromiseLike<Result> {
   private filters: Filter[] = [];
+  /** The eq('value_date', ...) filter, kept so the preview can fail a chosen day. */
+  private valueDate: string | null = null;
   private orderBy: { column: string; ascending: boolean } | null = null;
   private max: number | null = null;
   private skip = 0;
@@ -148,6 +176,7 @@ class FakeQuery implements PromiseLike<Result> {
     return this;
   }
   eq(column: string, value: unknown) {
+    if (column === 'value_date' && typeof value === 'string') this.valueDate = value;
     this.filters.push((row) => row[column] === value);
     return this;
   }
@@ -168,6 +197,7 @@ class FakeQuery implements PromiseLike<Result> {
     return this;
   }
   lte(column: string, value: string) {
+    if (column === 'value_date') this.valueDate = value;
     this.filters.push((row) => String(row[column]) <= value);
     return this;
   }
@@ -205,6 +235,7 @@ class FakeQuery implements PromiseLike<Result> {
         offset: this.skip,
         returning: this.returning,
         single: this.single,
+        valueDate: this.valueDate,
       }))
       .then(onFulfilled, onRejected);
   }
@@ -250,10 +281,11 @@ export class FakeSupabase {
     return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
   }
   /** Change the preview knobs without touching the data or the session. */
-  configure(knobs: Pick<FakeState, 'latencyMs' | 'failRpc'>) {
+  configure(knobs: Pick<FakeState, 'latencyMs' | 'failRpc' | 'failDates'>) {
     const state = this.read();
     state.latencyMs = knobs.latencyMs;
     state.failRpc = knobs.failRpc;
+    state.failDates = knobs.failDates;
     this.write(state);
   }
   reset(state: FakeState) {
@@ -388,7 +420,7 @@ export class FakeSupabase {
     if (table === 'family_members') {
       return (uid !== null && row.user_id === uid) || this.isMember(state, uid, row.family_id as string);
     }
-    if (table === 'category_values' || table === 'holdings') {
+    if (table === 'category_values' || table === 'holdings' || table === 'holding_values') {
       const target = state.family_members.find((m) => m.id === row.member_id && m.deleted_at === null);
       return !!target && this.isMember(state, uid, target.family_id);
     }
@@ -477,7 +509,10 @@ export class FakeSupabase {
     const out: Row = {};
     for (const part of columns.split(/,(?![^(]*\))/).map((c) => c.trim()).filter(Boolean)) {
       const embed = /^(\w+)\(([^)]*)\)$/.exec(part);
-      if (embed && embed[1] === 'families') {
+      if (embed && embed[1] === 'holdings') {
+        const holding = (state.holdings ?? []).find((h) => h.id === row.holding_id);
+        out.holdings = holding ? this.project(state, uid, holding as unknown as Row, embed[2]) : null;
+      } else if (embed && embed[1] === 'families') {
         const family = state.families.find((f) => f.id === row.family_id);
         out.families = family && this.canSee(state, uid, 'families', family as unknown as Row)
           ? this.project(state, uid, family as unknown as Row, embed[2])
@@ -494,7 +529,14 @@ export class FakeSupabase {
     op: QueryOp,
     payload: Row | Row[] | null,
     filters: Filter[],
-    options: { order: { column: string; ascending: boolean } | null; limit: number | null; offset?: number; returning: string | null; single: 'maybe' | 'one' | null },
+    options: {
+      order: { column: string; ascending: boolean } | null;
+      limit: number | null;
+      offset?: number;
+      returning: string | null;
+      single: 'maybe' | 'one' | null;
+      valueDate?: string | null;
+    },
   ): Result {
     try {
       return this.transact((state) => {
@@ -504,15 +546,26 @@ export class FakeSupabase {
           const store = state as unknown as Record<string, Row[] | undefined>;
           store[table] ??= [];
         }
-        // The preview has no holding values yet, so they read as none.
-        const rows =
-          (state as unknown as Record<string, Row[]>)[table] ?? (table === 'holding_values' && op === 'select' ? [] : undefined);
+        // A seed without holdings reads them as none. The preview has no refresh runs (refresh
+        // runs in the Android app), so they read as none too.
+        const readsAsNone = ['holdings', 'holding_values', 'refresh_runs', 'refresh_steps'].includes(table) && op === 'select';
+        const rows = (state as unknown as Record<string, Row[]>)[table] ?? (readsAsNone ? [] : undefined);
         if (!rows) throw new Rejected(pgError('42P01', 'unknown table'));
+        if (
+          op === 'select' &&
+          options.valueDate &&
+          (table === 'category_values' || table === 'holding_values') &&
+          state.failDates?.includes(options.valueDate)
+        ) {
+          throw new Rejected(pgError('XX000', 'preview failure'));
+        }
         let touched: Row[];
         if (op === 'select') {
           touched = rows.filter((r) => this.canSee(state, uid, table, r) && filters.every((f) => f(r)));
         } else if (isOwnerTable(table)) {
           touched = this.ownerWrite(state, uid, table, op, payload, filters);
+        } else if (table === 'holdings' && (op === 'insert' || op === 'delete' || op === 'upsert')) {
+          touched = this.holdingsWrite(state, uid, op, payload, filters);
         } else if (op === 'insert' && !Array.isArray(payload)) {
           touched = [this.insert(state, uid, table, payload as Row)];
         } else if (op === 'update') {
@@ -733,6 +786,8 @@ export class FakeSupabase {
             return this.saveValues(state, uid, args);
           case 'family_daily_totals':
             return this.totals(state, uid, args);
+          case 'save_holding_values':
+            return this.saveHoldingValues(state, uid, args);
           case 'claim_placeholder':
             return this.claim(state, uid, args);
           default:
@@ -789,9 +844,8 @@ export class FakeSupabase {
       const index = state.category_values.findIndex(
         (v) => v.member_id === member.id && v.value_date === args.p_date && v.category === key,
       );
-      if (value === 0) {
-        if (index >= 0) state.category_values.splice(index, 1);
-      } else if (index >= 0) {
+      // Since the carry-forward migration a 0 is kept as a row, so a cleared category stays cleared.
+      if (index >= 0) {
         Object.assign(state.category_values[index], { value_paise: value, source: args.p_source ?? 'manual' });
       } else {
         state.category_values.push({
@@ -818,10 +872,110 @@ export class FakeSupabase {
         .filter((m) => m.family_id === familyId && !m.deleted_at && (!wanted || wanted.includes(m.id)))
         .map((m) => m.id),
     );
-    return state.category_values
-      .filter((v) => memberIds.has(v.member_id) && this.canSee(state, uid, 'category_values', v as unknown as Row))
-      .filter((v) => (!args.p_from || v.value_date >= String(args.p_from)) && (!args.p_to || v.value_date <= String(args.p_to)))
-      .map((v) => ({ member_id: v.member_id, value_date: v.value_date, category: v.category, value_paise: v.value_paise }));
+    // As in the schema: each holding and category is carried forward until it is replaced.
+    const holdingRows: CarryHoldingRow[] = [];
+    for (const v of state.holding_values ?? []) {
+      const holding = (state.holdings ?? []).find((h) => h.id === v.holding_id);
+      if (!holding || !memberIds.has(v.member_id) || (args.p_to && v.value_date > String(args.p_to))) continue;
+      if (!this.canSee(state, uid, 'holding_values', v as unknown as Row)) continue;
+      holdingRows.push({ holding_id: v.holding_id, member_id: v.member_id, category: holding.category, value_date: v.value_date, value_paise: v.value_paise });
+    }
+    const categoryRows = state.category_values.filter(
+      (v) => memberIds.has(v.member_id) && (!args.p_to || v.value_date <= String(args.p_to)) && this.canSee(state, uid, 'category_values', v as unknown as Row),
+    );
+    return carryForward(categoryRows, holdingRows, { from: args.p_from as string | null, to: args.p_to as string | null }).map((r) => ({
+      ...r,
+      category: r.category as CategoryKey,
+    }));
+  }
+
+  /** The caller's own active, not deleted member row in a family, else null. */
+  private ownMember(state: FakeState, uid: string, memberId: unknown): MemberRow | null {
+    const m = state.family_members.find((x) => x.id === memberId);
+    return m && m.user_id === uid && m.status === 'active' && !m.deleted_at ? m : null;
+  }
+
+  /**
+   * Inserts and deletes on holdings: RLS (your own member only), the column checks and the unique
+   * key of supabase/DB_Setup.sql, in short. Deleting a holding removes its values, as the foreign
+   * key does.
+   */
+  private holdingsWrite(state: FakeState, uid: string, op: QueryOp, payload: Row | Row[] | null, filters: Filter[]): Row[] {
+    const deny = (code: string, message: string): never => {
+      throw new Rejected(pgError(code, message));
+    };
+    state.holdings ??= [];
+    if (op === 'delete') {
+      const gone = state.holdings.filter((h) => this.ownMember(state, uid, h.member_id) && filters.every((f) => f(h as unknown as Row)));
+      const ids = new Set(gone.map((h) => h.id));
+      state.holdings = state.holdings.filter((h) => !ids.has(h.id));
+      state.holding_values = (state.holding_values ?? []).filter((v) => !ids.has(v.holding_id));
+      return gone as unknown as Row[];
+    }
+    const out: Row[] = [];
+    for (const p of Array.isArray(payload) ? payload : [payload as Row]) {
+      if (!this.ownMember(state, uid, p.member_id)) deny('42501', 'new row violates row-level security policy');
+      if (!(CATEGORIES as readonly string[]).includes(String(p.category))) deny('23514', 'check');
+      if (typeof p.kind !== 'string' || !/^[a-z][a-z0-9_]{1,39}$/.test(p.kind)) deny('23514', 'check');
+      const label = typeof p.label === 'string' ? p.label.trim() : '';
+      if (label.length < 1 || label.length > 200) deny('23514', 'check');
+      const ref = p.ref ?? null;
+      if (ref !== null && (typeof ref !== 'string' || !/^[A-Za-z0-9._-]{1,40}$/.test(ref))) deny('23514', 'check');
+      const clash = state.holdings.find((h) => h.member_id === p.member_id && h.category === p.category && h.kind === p.kind && (h.ref ?? null) === ref);
+      // An upsert on (member, category, kind, ref), as the refresh sink sends it, keeps the row.
+      if (clash && op === 'upsert') {
+        Object.assign(clash, { label: p.label as string, provider_login_id: (p.provider_login_id as string | null) ?? null });
+        out.push(clash as unknown as Row);
+        continue;
+      }
+      if (clash) deny('23505', 'duplicate key value violates unique constraint');
+      const row = {
+        id: uuid(state),
+        member_id: String(p.member_id),
+        provider_login_id: (p.provider_login_id as string | null) ?? null,
+        category: p.category as CategoryKey,
+        kind: p.kind,
+        label: p.label as string,
+        ref,
+        maturity_date: null,
+        created_at: NOW,
+      };
+      state.holdings.push(row as HoldingRow);
+      out.push(row as unknown as Row);
+    }
+    return out;
+  }
+
+  private saveHoldingValues(state: FakeState, uid: string, args: Record<string, unknown>): number {
+    const member = this.ownMember(state, uid, args.p_member);
+    if (!member) throw new Rejected(pgError('42501', 'You can only save your own values.'));
+    const source = args.p_source ?? 'refresh';
+    if (source !== 'manual' && source !== 'refresh' && source !== 'import') throw new Rejected(pgError('22023', 'This kind of save is not allowed.'));
+    const items = args.p_values as Record<string, unknown>[];
+    if (!Array.isArray(items) || items.length < 1 || items.length > 200) throw new Rejected(pgError('22023', 'Send 1 to 200 holdings in one save.'));
+    state.holding_values ??= [];
+    for (const item of items) {
+      const holding = (state.holdings ?? []).find((h) => h.id === item.holding_id && h.member_id === member.id);
+      if (!holding || typeof item.value_paise !== 'number' || !Number.isSafeInteger(item.value_paise)) {
+        throw new Rejected(pgError('22023', 'The values could not be read.'));
+      }
+      const date = String(args.p_date);
+      const existing = state.holding_values.find((v) => v.holding_id === holding.id && v.value_date === date);
+      if (existing) Object.assign(existing, { value_paise: item.value_paise, source, updated_at: NOW });
+      else {
+        state.holding_values.push({
+          id: uuid(state),
+          holding_id: holding.id,
+          member_id: member.id,
+          value_date: date,
+          value_paise: item.value_paise,
+          source: source as HoldingValueRow['source'],
+          created_at: NOW,
+          updated_at: NOW,
+        });
+      }
+    }
+    return items.length;
   }
 
   private claim(state: FakeState, uid: string, args: Record<string, unknown>): string {
@@ -830,8 +984,12 @@ export class FakeSupabase {
       throw new Rejected(pgError('42501', 'Only an admin of this family can take over a placeholder.'));
     }
     const mine = this.activeRow(state, uid, placeholder.family_id) as MemberRow;
-    if (state.category_values.some((v) => v.member_id === mine.id)) {
-      throw new Rejected(pgError('42501', 'You already have values of your own.'));
+    if (
+      state.category_values.some((v) => v.member_id === mine.id)
+      || (state.holdings ?? []).some((h) => h.member_id === mine.id)
+      || (state.provider_logins ?? []).some((l) => l.member_id === mine.id)
+    ) {
+      throw new Rejected(pgError('42501', 'You already have values or logins of your own.'));
     }
     Object.assign(placeholder, { user_id: uid, accepted_user_id: uid, status: 'active', level: mine.level, invited_email: mine.invited_email });
     Object.assign(mine, { user_id: null, accepted_user_id: null, status: 'placeholder', invited_email: null, level: 'member', deleted_at: NOW });

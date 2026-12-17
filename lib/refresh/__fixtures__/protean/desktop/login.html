@@ -1,0 +1,32 @@
+<html>
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=Edge">
+<title>Welcome to Central Record Keeping Agency</title>
+<link rel="stylesheet" type="text/css" href="/Static/css/CRA.css">
+<link href="/Static/css/jqueryslidemenu.css" rel="stylesheet" type="text/css">
+<script src="/Static/jsFiles/jquery.min.js"></script>
+<style></style>
+</head>
+<body>
+<h3>Subscribers</h3>
+<form name="logonPwdForm" method="post" action="/CRA/LogonPwd.do" autocomplete="off">
+<input type="radio" id="npsradio" name="plantype" checked> NPS <input type="radio" id="upsradio" name="plantype"> UPS
+<input type="radio" id="loginOpt" name="loginOpt" checked> PRAN <input type="radio" id="loginOpt1" name="loginOpt"> PAN
+<input type="hidden" id="saltpwd1" name="s"><input type="hidden" id="fourpwd1" name="f"><input type="hidden" id="keypwd1" name="k">
+<label id="userlabel">PRAN NPS</label> <input type="text" name="userID" maxlength="12">
+<label>Password</label> <input type="password" id="passwordId1" name="password" maxlength="25">
+<table><tr><td id="captcha"><img class="captch_img" src="data:image/jpg;base64,SYNTHETIC"></td></tr></table>
+<label>Enter Captcha</label> <input type="text" id="captchaVal" name="subCaptchaVal" maxlength="4">
+<div class="shadow-element1"><ul><input type="checkbox" name="terms"> I understand that, <li>My User ID/PRAN &amp; Password is confidential &amp; not to be disclosed.</li></ul></div>
+<input type="submit" class="submitbutton" value="Submit">
+</form>
+<form name="logonPwdForm" method="post" action="/CRA/LogonPwd.do" style="display: none;">
+<input type="text" id="pan" maxlength="10"> <input type="password" id="URN" maxlength="6"> <input type="button" id="sendOTP" value="Send OTP">
+<input type="text" name="userID" maxlength="12">
+</form>
+<form id="LogonDSC"><input type="password" id="passwordId" maxlength="25"></form>
+<div class="popupContainer" id="showPopUp" style="display: none;"><div class="popupWindow"><h5>Please wait..</h5></div></div>
+<h3>Nodal Offices / Other Intermediaries</h3>
+<div class="footer"><a href="https://npscra.proteantech.in" style="text-align:left;">Home</a></div>
+</body>
+</html>

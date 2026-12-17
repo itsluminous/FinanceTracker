@@ -12,8 +12,9 @@ import {
 
 /**
  * Ported from BankrollTracker src/lib/trend-buckets.ts at commit
- * 1d44ecd3e37e82608b78afbad3a3ae547d2c84e2. One change: range text joins
- * two dates with "to", because on-screen text carries no dashes.
+ * 1d44ecd3e37e82608b78afbad3a3ae547d2c84e2. Two changes: range text joins
+ * two dates with "to", because on-screen text carries no dashes, and a point
+ * carries its closing record's split by category for the trend's split view.
  *
  * Trend graph zoom levels and the rule that groups daily totals into them.
  *
@@ -49,6 +50,8 @@ export const LABEL_MIN_SPACING_PX = 60;
 export interface DailyTotal {
   date: Date;
   totalBalance: number;
+  /** The total split by category, carried onto the point when given. */
+  categories?: Readonly<Record<string, number>>;
 }
 
 export interface TrendPoint {
@@ -67,6 +70,8 @@ export interface TrendPoint {
   count: number;
   /** The period's last day is after the newest record, so the period is not finished. */
   inProgress: boolean;
+  /** The closing record's split by category, when the records carry one. */
+  categories?: Readonly<Record<string, number>>;
 }
 
 export function periodStart(date: Date, level: TrendLevel): Date {
@@ -126,6 +131,7 @@ export function bucketize(points: readonly DailyTotal[], level: TrendLevel): Tre
     }
     cur.date = p.date;
     cur.totalBalance = p.totalBalance;
+    if (p.categories) cur.categories = p.categories;
     cur.low = Math.min(cur.low, p.totalBalance);
     cur.high = Math.max(cur.high, p.totalBalance);
     cur.count += 1;

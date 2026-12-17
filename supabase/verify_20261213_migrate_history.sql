@@ -12,6 +12,11 @@
 -- profile and date: the old total, the new total, the difference and a
 -- status. Rows that differ come first. Expected: every status is 'same' and
 -- every difference is 0.00. Compare a few dates with the old app.
+--
+-- Once 20261221000000_drop_old_tables.sql has run, the old tables are gone
+-- and this file stops with an error. Use
+-- supabase/verify_20261221_drop_old_tables.sql instead. It compares the new
+-- tables with the backups.
 
 -- Query 1: summary.
 with

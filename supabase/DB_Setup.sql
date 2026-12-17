@@ -2,12 +2,13 @@
 -- later and the pg_cron extension (Supabase has both).
 --
 -- It creates the same end state as
--- supabase/migrations/20261213000000_families_schema.sql, without the
--- migration's pre-flight checks. A static test checks the two stay the same
--- statement for statement (__tests__/sql/families-schema.static.test.ts).
+-- supabase/migrations/20261213000000_families_schema.sql followed by
+-- 20261220000000_carry_values_forward.sql, without the pre-flight checks or
+-- the data backfill. A static test checks they stay the same statement for
+-- statement (__tests__/sql/families-schema.static.test.ts).
 --
--- A fresh install has no old data, so it needs neither the old tables
--- (sql/database-setup.sql) nor the history migration.
+-- A fresh install has no old data. It needs neither the history migration
+-- nor the drop of the old tables, and it never creates the old tables.
 --
 -- Keep two Supabase Auth settings on, because an invitation is matched to an
 -- account by its confirmed email: "Confirm email" and "Secure email change".
@@ -1087,8 +1088,8 @@ $$;
 
 -- Save the caller's own values for one day, by category. p_values is an
 -- object of category to whole paise, for example {"bank_balance": 1234500}.
--- A category set to 0 is removed for that day. Categories not given are left
--- as they are. Any invalid entry raises and nothing is saved.
+-- A category set to 0 is kept as a 0 row, so it stays cleared on later days.
+-- Categories not given are left as they are. Any invalid entry raises and nothing is saved.
 create or replace function public.save_category_values(
   p_member uuid, p_date date, p_values jsonb, p_source text default 'manual')
 returns integer
@@ -1129,19 +1130,14 @@ begin
       'ppf', 'structured_products_debt', 'gold_etfs_funds', 'bonds') then
       raise exception 'One of the categories is not known.' using errcode = '22023';
     end if;
-    if jsonb_typeof(v_val) is distinct from 'number' or (v_val #>> '{}') !~ '^-?[0-9]{1,18}$' then
-      raise exception 'Each amount must be a whole number of paise.' using errcode = '22023';
+    if jsonb_typeof(v_val) is distinct from 'number' or (v_val #>> '{}') !~ '^[0-9]{1,18}$' then
+      raise exception 'Each amount must be a whole number of paise, 0 or more.' using errcode = '22023';
     end if;
     v_paise := (v_val #>> '{}')::bigint;
-    if v_paise = 0 then
-      delete from public.category_values c
-      where c.member_id = p_member and c.value_date = p_date and c.category = v_key;
-    else
-      insert into public.category_values (member_id, value_date, category, value_paise, source)
-      values (p_member, p_date, v_key, v_paise, p_source)
-      on conflict (member_id, value_date, category)
-      do update set value_paise = excluded.value_paise, source = excluded.source;
-    end if;
+    insert into public.category_values (member_id, value_date, category, value_paise, source)
+    values (p_member, p_date, v_key, v_paise, p_source)
+    on conflict (member_id, value_date, category)
+    do update set value_paise = excluded.value_paise, source = excluded.source;
     v_count := v_count + 1;
   end loop;
   return v_count;
@@ -1215,6 +1211,11 @@ begin
     if not exists (select 1 from public.holdings h where h.id = v_holding and h.member_id = p_member) then
       raise exception 'One of the holdings is not yours.' using errcode = '42501';
     end if;
+    if (v_item ->> 'value_paise')::bigint < 0 and not exists (
+        select 1 from public.holdings h
+        where h.id = v_holding and h.kind in ('savings', 'current', 'account')) then
+      raise exception 'Only a bank account can be below 0.' using errcode = '22023';
+    end if;
     insert into public.holding_values (holding_id, member_id, value_date, value_paise, units, price_micros, source, refreshed_at)
     values (v_holding, p_member, p_date, (v_item ->> 'value_paise')::bigint, v_units, v_price, p_source,
             case when p_source = 'refresh' then now() end)
@@ -1228,8 +1229,10 @@ begin
 end
 $$;
 
--- Per member, day and category for the charts. A category's value is the sum
--- of its holdings that day when it has any, else its category_values row.
+-- Per member, day and category for the charts, on every day the member saved
+-- anything. Each value is carried forward until it is replaced: a category's
+-- value is the sum of its holdings at their latest value on or before that
+-- day when it has any, else its latest category_values row on or before it.
 -- p_members null means every member. Runs as the caller, so a non-member gets
 -- no rows.
 create or replace function public.family_daily_totals(
@@ -1253,25 +1256,44 @@ begin
     select m.id from public.family_members m
     where m.family_id = p_family and m.deleted_at is null
       and (p_members is null or m.id = any(p_members))
-  ), held as (
-    select v.member_id, v.value_date, h.category, sum(v.value_paise)::bigint as value_paise
-    from public.holding_values v
-    join public.holdings h on h.id = v.holding_id
+  ), days as (
+    select v.member_id, v.value_date from public.holding_values v
     where v.member_id in (select id from members)
       and (p_from is null or v.value_date >= p_from)
       and (p_to is null or v.value_date <= p_to)
-    group by v.member_id, v.value_date, h.category
+    union
+    select c.member_id, c.value_date from public.category_values c
+    where c.member_id in (select id from members)
+      and (p_from is null or c.value_date >= p_from)
+      and (p_to is null or c.value_date <= p_to)
+  ), held as (
+    select d.member_id, d.value_date, h.category, sum(lv.value_paise)::bigint as value_paise
+    from days d
+    join public.holdings h on h.member_id = d.member_id
+    join lateral (
+      select v.value_paise from public.holding_values v
+      where v.holding_id = h.id and v.value_date <= d.value_date
+      order by v.value_date desc
+      limit 1
+    ) lv on true
+    group by d.member_id, d.value_date, h.category
+  ), typed as (
+    select d.member_id, d.value_date, lc.category, lc.value_paise
+    from days d
+    join lateral (
+      select distinct on (c.category) c.category, c.value_paise
+      from public.category_values c
+      where c.member_id = d.member_id and c.value_date <= d.value_date
+      order by c.category, c.value_date desc
+    ) lc on true
   )
   select held.member_id, held.value_date, held.category, held.value_paise from held
   union all
-  select c.member_id, c.value_date, c.category, c.value_paise
-  from public.category_values c
-  where c.member_id in (select id from members)
-    and (p_from is null or c.value_date >= p_from)
-    and (p_to is null or c.value_date <= p_to)
-    and not exists (
-      select 1 from held
-      where held.member_id = c.member_id and held.value_date = c.value_date and held.category = c.category);
+  select typed.member_id, typed.value_date, typed.category, typed.value_paise from typed
+  where not exists (
+    select 1 from held
+    where held.member_id = typed.member_id and held.value_date = typed.value_date
+      and held.category = typed.category);
 end
 $$;
 

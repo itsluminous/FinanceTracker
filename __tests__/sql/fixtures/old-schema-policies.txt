@@ -1,0 +1,14 @@
+user_profiles: Users can view their own profile.
+user_profiles: Admins can view all profiles.
+user_profiles: Admins update profiles
+user_profiles: Users insert own profile
+profiles: Users view linked profiles
+profiles: Approved users create profiles
+profiles: Admins update profiles
+profiles: Admins delete profiles
+user_profile_links: Users view own links
+user_profile_links: Admins manage links
+financial_entries: Users view linked entries
+financial_entries: Users insert entries
+financial_entries: Users update entries
+financial_entries: Users delete entries

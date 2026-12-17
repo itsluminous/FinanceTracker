@@ -31,6 +31,10 @@ export const PREVIEW_IDS = {
   leelaMember: id(29),
   arjunRevoked: id(30),
   zoyaDeclined: id(40),
+  kiran: id(8),
+  menon: id(14),
+  kiranMember: id(41),
+  kiranPlaceholder: id(42),
 } as const;
 
 /** The accounts a person can sign in with in the preview, and what each one shows. */
@@ -41,6 +45,7 @@ export const PREVIEW_ACCOUNTS = [
   { email: 'asha@example.com', shows: 'Admin of a family' },
   { email: 'neha@example.com', shows: 'No account yet. Sign up to see an invitation' },
   { email: 'leela@example.com', shows: 'Admin of a family with no saved values yet' },
+  { email: 'kiran@example.com', shows: 'Admin after the history migration: an empty own row, and their old history in a placeholder' },
 ] as const;
 
 function member(
@@ -75,8 +80,9 @@ function wobble(n: number): number {
 
 /**
  * Made-up history for the preview: a saved day each month for three years
- * (and each week for the last three months for Asha), growing slowly with a
- * little noise. Amounts are in paise.
+ * (and each week for the last year for Asha, so the Day-wise list has more
+ * than one page of days), growing slowly with a little noise. Amounts are
+ * in paise.
  */
 function previewHistory(): ValueRowSeed[] {
   const P = PREVIEW_IDS;
@@ -98,7 +104,7 @@ function previewHistory(): ValueRowSeed[] {
     dates.push(d.toISOString().slice(0, 10));
   }
   const weekly: string[] = [];
-  for (let w = 12; w >= 0; w -= 1) {
+  for (let w = 52; w >= 0; w -= 1) {
     const d = new Date(Date.UTC(2026, 11, 12) - w * 7 * 86_400_000);
     weekly.push(d.toISOString().slice(0, 10));
   }
@@ -129,15 +135,21 @@ function previewHistory(): ValueRowSeed[] {
 /**
  * The made-up state. With history, it adds three years of values, a removed
  * member, a declined invitation and a family with no values (Leela), so the
- * dev preview can show every screen. Tests use the plain seed.
+ * dev preview can show every screen. With typed as well, Asha has accounts
+ * she types in by hand. Tests use the plain seed.
  */
-export function previewSeed(options: { history?: boolean } = {}): FakeState {
+export function previewSeed(options: { history?: boolean; typed?: boolean } = {}): FakeState {
   const base = plainSeed();
   if (!options.history) return base;
   const P = PREVIEW_IDS;
   const user = (userId: string, email: string) => ({ id: userId, email, password: PREVIEW_PASSWORD, confirmed: true });
-  base.users.push(user(P.leela, 'leela@example.com'), user(P.zoya, 'zoya@example.com'));
-  base.families.push({ id: P.rao, name: 'The Rao family', created_by: P.leela, created_at: NOW, updated_at: NOW });
+  base.users.push(user(P.leela, 'leela@example.com'), user(P.zoya, 'zoya@example.com'), user(P.kiran, 'kiran@example.com'));
+  base.families.push(
+    { id: P.rao, name: 'The Rao family', created_by: P.leela, created_at: NOW, updated_at: NOW },
+    // As the history migration leaves it: the old admin gets a new, empty row,
+    // and their own old profile is a placeholder that holds the history.
+    { id: P.menon, name: 'Family', created_by: P.kiran, created_at: NOW, updated_at: NOW },
+  );
   base.family_members.push(
     member(P.arjunRevoked, P.sharma, { display_name: 'Arjun', invited_email: 'arjun@example.com', status: 'revoked' }),
     member(P.zoyaDeclined, P.sharma, { display_name: 'Zoya', invited_email: 'zoya@example.com', user_id: P.zoya, accepted_user_id: null, status: 'declined' }),
@@ -149,11 +161,100 @@ export function previewSeed(options: { history?: boolean } = {}): FakeState {
       level: 'admin',
       status: 'active',
     }),
+    member(P.kiranMember, P.menon, {
+      display_name: 'kiran',
+      invited_email: 'kiran@example.com',
+      user_id: P.kiran,
+      accepted_user_id: P.kiran,
+      level: 'admin',
+      status: 'active',
+    }),
+    member(P.kiranPlaceholder, P.menon, { display_name: 'Kiran Menon', status: 'placeholder', legacy_profile_id: id(43) }),
   );
   // The history replaces the few sample values of the plain seed.
   const sharmaMembers = new Set<string>([P.ashaMember, P.raviMember, P.meeraPlaceholder]);
   base.category_values = [...base.category_values.filter((v) => !sharmaMembers.has(v.member_id)), ...previewHistory()];
+  for (const [n, date, category, paise] of [
+    [44, '2026-10-01', 'bank_balance', 41_000_00],
+    [45, '2026-10-01', 'ppf', 3_10_000_00],
+    [46, '2026-11-01', 'bank_balance', 43_500_00],
+    [47, '2026-11-01', 'ppf', 3_12_000_00],
+  ] as const) {
+    base.category_values.push({ id: id(n), member_id: P.kiranPlaceholder, value_date: date, category, value_paise: paise, source: 'migrated', created_at: NOW, updated_at: NOW });
+  }
+  const refreshed = previewRefresh();
+  const typed = options.typed ? previewTyped() : { holdings: [], holding_values: [] };
+  base.holdings = [...(refreshed.holdings ?? []), ...(typed.holdings ?? [])];
+  base.holding_values = [...(refreshed.holding_values ?? []), ...(typed.holding_values ?? [])];
   return base;
+}
+
+/** The RPCs the preview's fail switches break: the home totals, and saving values. */
+export function previewFailRpc(knobs: { totals: boolean; save?: boolean }): string[] {
+  return [...(knobs.totals ? ['family_daily_totals'] : []), ...(knobs.save ? ['save_category_values', 'save_holding_values'] : [])];
+}
+
+/** The newest day with a balance refresh in the preview. */
+export const PREVIEW_REFRESH_DATE = '2026-12-12';
+
+/**
+ * Asha's bank accounts and fixed deposit, filled in by a balance refresh on
+ * her newest day. On that day these categories count the refresh, so the
+ * Day-wise page shows them as not editable.
+ */
+function previewRefresh(): Pick<FakeState, 'holdings' | 'holding_values'> {
+  const P = PREVIEW_IDS;
+  const accounts = [
+    { n: 0x200001, category: 'bank_balance', kind: 'savings', label: 'HDFC savings', paise: 2_85_410_40 },
+    { n: 0x200002, category: 'bank_balance', kind: 'savings', label: 'PNB savings', paise: 1_27_450_00 },
+    { n: 0x200003, category: 'fixed_deposits', kind: 'fixed_deposit', label: 'HDFC fixed deposit', paise: 6_00_000_00 },
+  ] as const;
+  return {
+    holdings: accounts.map((a) => ({
+      id: id(a.n),
+      member_id: P.ashaMember,
+      category: a.category,
+      kind: a.kind,
+      label: a.label,
+      created_at: NOW,
+    })),
+    holding_values: accounts.map((a) => ({
+      id: id(a.n + 0x100),
+      holding_id: id(a.n),
+      member_id: P.ashaMember,
+      value_date: PREVIEW_REFRESH_DATE,
+      value_paise: a.paise,
+      source: 'refresh' as const,
+      created_at: NOW,
+      updated_at: NOW,
+    })),
+  };
+}
+
+/**
+ * Accounts Asha types in by hand, for providers the app cannot read yet. Two are a week old or
+ * more, so Refresh balances asks for them. They sit on days the history already has.
+ */
+function previewTyped(): Pick<FakeState, 'holdings' | 'holding_values'> {
+  const P = PREVIEW_IDS;
+  const accounts = [
+    { n: 0x300001, category: 'ppf', ref: 'sbi.t00a1b2c3', label: 'PPF', date: '2026-12-05', paise: 3_10_000_00 },
+    { n: 0x300002, category: 'us_stocks', ref: 'vested.t00d4e5f6', label: 'US stocks', date: '2026-11-28', paise: 1_45_000_00 },
+    { n: 0x300003, category: 'bank_balance', ref: 'kotak.t0a7b8c9d', label: 'Salary', date: PREVIEW_REFRESH_DATE, paise: 62_000_00 },
+  ] as const;
+  return {
+    holdings: accounts.map((a) => ({ id: id(a.n), member_id: P.ashaMember, category: a.category, kind: 'typed', label: a.label, ref: a.ref, provider_login_id: null, created_at: NOW })),
+    holding_values: accounts.map((a) => ({
+      id: id(a.n + 0x100),
+      holding_id: id(a.n),
+      member_id: P.ashaMember,
+      value_date: a.date,
+      value_paise: a.paise,
+      source: 'manual' as const,
+      created_at: NOW,
+      updated_at: NOW,
+    })),
+  };
 }
 
 function plainSeed(): FakeState {
