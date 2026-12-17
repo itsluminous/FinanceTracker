@@ -124,6 +124,16 @@ export const HOLDING_KINDS = {
   demat_share: 'direct_equity',
   /** One bond, debenture or government security held in one demat account at a depository. */
   demat_bond: 'bonds',
+  /** One gold ETF held at a broker, saved under gold. */
+  gold_etf: 'gold_etfs_funds',
+  /** One sovereign gold bond (SGB) held at a broker, saved under gold. */
+  gold_bond: 'gold_etfs_funds',
+  /** One equity mutual fund scheme held at a broker or platform. */
+  fund_equity: 'equity_mutual_funds',
+  /** One debt mutual fund scheme held at a broker or platform. */
+  fund_debt: 'debt_mutual_funds',
+  /** One gold mutual fund scheme (a gold fund of funds) held at a broker or platform. */
+  fund_gold: 'gold_etfs_funds',
 } as const satisfies Record<string, CategoryKey>;
 export type HoldingKind = keyof typeof HOLDING_KINDS;
 
@@ -132,13 +142,13 @@ export type HoldingKind = keyof typeof HOLDING_KINDS;
  * of the same login was sold or matured, so the sink saves a 0 for it on that day (saveMyHoldings).
  * Other kinds keep their last value when a read does not show them.
  */
-export const CLOSED_WHEN_ABSENT: readonly HoldingKind[] = ['demat_share', 'demat_bond'];
+export const CLOSED_WHEN_ABSENT: readonly HoldingKind[] = ['demat_share', 'demat_bond', 'gold_etf', 'gold_bond', 'fund_equity', 'fund_debt', 'fund_gold'];
 
 /** The holding kinds each target may return. */
 export const TARGET_HOLDING_KINDS: Readonly<Record<TargetKind, readonly HoldingKind[]>> = {
   balances: ['savings', 'current', 'account'],
   deposits: ['fixed_deposit'],
-  holdings: ['epf_account', 'nps_scheme', 'demat_share', 'demat_bond'],
+  holdings: ['epf_account', 'nps_scheme', 'demat_share', 'demat_bond', 'gold_etf', 'gold_bond', 'fund_equity', 'fund_debt', 'fund_gold'],
 };
 
 export type StepStatus = 'pending' | 'running' | 'needs_user' | 'done' | 'failed' | 'skipped';

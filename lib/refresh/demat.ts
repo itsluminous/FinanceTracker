@@ -1,7 +1,8 @@
 /**
- * Checks shared by the two depository readers (CDSL Easi in adapters/cdsl.ts, NSDL IDeAS in
- * adapters/nsdl.ts). Nothing here knows either site's pages: an adapter finds a demat account's
- * rows and its total on its own page, then hands the raw cell text here.
+ * Checks shared by the readers of demat holdings: the depositories (CDSL Easi in adapters/cdsl.ts,
+ * NSDL IDeAS in adapters/nsdl.ts) and the brokers (Zerodha in adapters/zerodha.ts). Nothing here
+ * knows any site's pages: an adapter finds a demat account's rows and its total on its own page,
+ * decides each row's kind, then hands the raw cell text here.
  *
  * A section (one demat account's list, or one kind within it, as the page totals it) is saved
  * whole or not at all. It is refused when:
@@ -12,10 +13,11 @@
  * - a row's value is not its units times its price within the rounding the page's decimals allow
  * - the rows do not add up to the section's total to the paisa, or the total is 0 (what a page
  *   that has not finished loading shows)
- * Rows of a kind the reader does not save (a mutual fund unit, an ETF, a gold bond) still count
- * toward the total, so a total that covers them is checked, but they are not saved.
+ * Rows of a kind the reader does not save ('other': for a depository, a mutual fund unit, an ETF or
+ * a gold bond) still count toward the total, so a total that covers them is checked, but they are
+ * not saved. A kind a reader cannot name at all is the adapter's to refuse before it gets here.
  */
-import { dematHoldings, isIsin, type DematRow } from './holdings';
+import { DEMAT_HOLDING_KINDS, dematHoldings, isIsin, type DematRow } from './holdings';
 
 export { isIsin };
 import type { HoldingRead } from './types';
@@ -86,7 +88,7 @@ export interface DematLine {
   maturityDate?: string;
 }
 
-const KINDS: readonly DematKind[] = ['demat_share', 'demat_bond', 'other'];
+const KINDS: readonly DematKind[] = [...DEMAT_HOLDING_KINDS, 'other'];
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 

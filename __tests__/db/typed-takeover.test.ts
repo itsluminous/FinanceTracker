@@ -27,7 +27,7 @@ async function signIn() {
  * provider that is read, so it is seeded as it would have been saved then).
  */
 let seq = 0;
-function seedTypedSbi(fake: FakeSupabase, category: 'bank_balance' | 'fixed_deposits' | 'ppf' | 'nps' | 'direct_equity' | 'bonds', valuePaise: number, date: string, provider = 'sbi'): string {
+function seedTypedSbi(fake: FakeSupabase, category: 'bank_balance' | 'fixed_deposits' | 'ppf' | 'nps' | 'direct_equity' | 'bonds' | 'equity_mutual_funds' | 'debt_mutual_funds' | 'gold_etfs_funds', valuePaise: number, date: string, provider = 'sbi'): string {
   seq += 1;
   const n = String(seq).padStart(4, '0');
   const holdingId = `7a7a7a7a-0000-4000-8000-00000000${n}`;
@@ -287,5 +287,53 @@ describe('a depository reader taking over typed demat accounts', () => {
     await saveMyHoldings(db, userId, cdslRead('2026-12-10', [share]));
     const values = (fake.snapshot().holding_values ?? []).filter((v) => v.holding_id === bonds);
     expect(values.map((v) => v.source)).toEqual(['manual']);
+  });
+});
+
+describe('the Zerodha reader taking over typed Zerodha accounts', () => {
+  // Made-up ISINs (issuer code ZZ, as in lib/refresh/__tests__/zerodha-skeleton.test.ts).
+  const share = { ref: '0042-INEZZ0A01010', kind: 'demat_share' as const, label: 'Share', valuePaise: 1_234_50, units: 10, priceMicros: 123_450_000 };
+  const goldEtf = { ref: '0042-INFZZ0A01019', kind: 'gold_etf' as const, label: 'Gold ETF', valuePaise: 6_012_00, units: 100, priceMicros: 60_120_000 };
+  const fund = { ref: '0042-INFZZ0B01017', kind: 'fund_equity' as const, label: 'Equity fund', valuePaise: 563_91, units: 12.345, priceMicros: 45_678_900 };
+  type Row = typeof share | typeof goldEtf | typeof fund;
+  const zerodhaRead = (recordDate: string, holdings: Row[]) => ({
+    loginId: LOGIN,
+    loginMemberId: PREVIEW_IDS.ashaMember,
+    provider: 'zerodha',
+    providerName: 'Zerodha',
+    recordDate,
+    target: 'holdings' as const,
+    holdings,
+  });
+
+  it('stops typed Zerodha stocks, equity funds and gold on the read day, keeps their history, and leaves debt funds typed', async () => {
+    const { fake, db, userId } = await signIn();
+    const stocks = seedTypedSbi(fake, 'direct_equity', 2_00_000_00, '2026-12-02', 'zerodha');
+    const funds = seedTypedSbi(fake, 'equity_mutual_funds', 1_00_000_00, '2026-12-02', 'zerodha');
+    const gold = seedTypedSbi(fake, 'gold_etfs_funds', 50_000_00, '2026-12-02', 'zerodha');
+    const debt = seedTypedSbi(fake, 'debt_mutual_funds', 30_000_00, '2026-12-02', 'zerodha');
+
+    await saveMyHoldings(db, userId, zerodhaRead('2026-12-10', [share, goldEtf, fund]));
+
+    const values = fake.snapshot().holding_values ?? [];
+    const of = (id: string) => values.filter((v) => v.holding_id === id).map((v) => [v.value_date, v.value_paise, v.source]);
+    for (const [id, typed] of [[stocks, 2_00_000_00], [funds, 1_00_000_00], [gold, 50_000_00]] as const) {
+      expect(of(id)).toEqual([['2026-12-02', typed, 'manual'], ['2026-12-10', 0, 'refresh']]);
+    }
+    expect(of(debt)).toEqual([['2026-12-02', 30_000_00, 'manual']]);
+    const held = fake.snapshot().holdings ?? [];
+    expect(held.find((h) => h.kind === 'gold_etf')).toMatchObject({ category: 'gold_etfs_funds', ref: 'zerodha.0042-INFZZ0A01019' });
+    expect(held.find((h) => h.kind === 'fund_equity')).toMatchObject({ category: 'equity_mutual_funds', ref: 'zerodha.0042-INFZZ0B01017' });
+  });
+
+  it('closes a fund a later read no longer shows, once, and keeps the rest', async () => {
+    const { fake, db, userId } = await signIn();
+    await saveMyHoldings(db, userId, zerodhaRead('2026-12-10', [share, goldEtf, fund]));
+    await saveMyHoldings(db, userId, zerodhaRead('2026-12-11', [share, goldEtf]));
+    await saveMyHoldings(db, userId, zerodhaRead('2026-12-12', [share, goldEtf]));
+    const held = fake.snapshot().holdings ?? [];
+    const id = held.find((h) => h.kind === 'fund_equity')?.id;
+    const values = (fake.snapshot().holding_values ?? []).filter((v) => v.holding_id === id).map((v) => [v.value_date, v.value_paise]);
+    expect(values).toEqual([['2026-12-10', 563_91], ['2026-12-11', 0]]);
   });
 });

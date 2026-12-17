@@ -24,6 +24,11 @@ const KIND_LABEL: Readonly<Record<HoldingKind, string>> = {
   nps_scheme: 'NPS scheme',
   demat_share: 'Share',
   demat_bond: 'Bond',
+  gold_etf: 'Gold ETF',
+  gold_bond: 'Gold bond',
+  fund_equity: 'Equity fund',
+  fund_debt: 'Debt fund',
+  fund_gold: 'Gold fund',
 };
 
 /** A bank account read from a list: its last 4 digits are its ref. `kind` null: the page did not say. */
@@ -145,12 +150,16 @@ export function isIsin(raw: string): boolean {
   return (10 - (sum % 10)) % 10 === Number(raw[11]);
 }
 
+/** The kinds a security held in a demat account (at a depository or a broker) is saved as. */
+export const DEMAT_HOLDING_KINDS = ['demat_share', 'demat_bond', 'gold_etf', 'gold_bond', 'fund_equity', 'fund_debt', 'fund_gold'] as const;
+export type DematHoldingKind = (typeof DEMAT_HOLDING_KINDS)[number];
+
 export interface DematRow {
   /** Last 4 digits of the demat account's own number (BO ID or client ID). */
   account: string;
   /** The security's ISIN, already checked by the adapter. */
   isin: string;
-  kind: 'demat_share' | 'demat_bond';
+  kind: DematHoldingKind;
   units: number;
   /** Price in rupees per unit, as the page shows it. */
   priceRupees: number;
@@ -161,6 +170,7 @@ export interface DematRow {
 
 /**
  * Demat holdings: one per security per demat account, ref `<account last 4>-<ISIN>`, with its
+ * kind (a share, a bond, a gold ETF or bond, or a fund scheme held in demat), its
  * units, price (in millionths of a rupee) and value. The ISIN is a public security code, not a
  * person's number. A row whose account, ISIN or maturity does not check out gets an empty ref, and an unreadable number
  * becomes NaN, so the engine refuses both. A list that repeats a ref is refused by the engine too.

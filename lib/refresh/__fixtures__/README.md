@@ -36,6 +36,9 @@ variable is unset, so CI and every other machine run none of it:
 `cdsl/` and `nsdl/` will hold only hand-written pages once their readers are built; their local tests read
 `CDSL_CAPTURE_DIR` and `NSDL_CAPTURE_DIR`, and `depository-skeletons.test.ts` fails if a `real/` folder or
 `real.json` shows up in them.
+`zerodha/` the same: hand-written pages only, read through `ZERODHA_CAPTURE_DIR`, and
+`zerodha-skeleton.test.ts` fails if a `real/` folder or `real.json` shows up there. The Zerodha local test
+also refuses a client ID shape (two or three capital letters, then four to six digits) anywhere but `AA0000`.
 `.gitignore` refuses `__fixtures__/*/real/`, `real.json` and `*-capture/` folders.
 
 ## Before every commit
