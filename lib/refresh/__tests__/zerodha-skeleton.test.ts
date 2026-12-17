@@ -99,6 +99,8 @@ describe('holdsClientId', () => {
     expect(holdsClientId('Hi, ZZ4321')).toBe(true); // pf-made-up
     expect(holdsClientId('<div id="ZZX43210">')).toBe(true); // pf-made-up
     expect(holdsClientId('AA0000 and ZZ000000')).toBe(false);
+    for (const zeroed of ['AA00000', 'AAA0000', 'AAA000000']) expect(holdsClientId(zeroed)).toBe(false);
+    expect(holdsClientId('ZZ00001')).toBe(true); // pf-made-up
     expect(holdsClientId('INE000000000 GOLDBEES NIFTY00 h2 col12')).toBe(false);
   });
 });

@@ -96,6 +96,9 @@ export function zerodhaKind(row: ZerodhaInstrument): Exclude<DematKind, 'other'>
  * Whether text holds a Zerodha client ID shape (two or three capital letters, then four to six
  * digits) other than the capture's placeholder AA0000 or another all-zero one. For the local
  * capture test only: a saved page must hold no client ID anywhere, not even in an id or a path.
+ * Capitals only: Zerodha shows client IDs in capitals, and lowercase letters with digits are common
+ * in generated class names and file hashes. A client ID in page text is caught anyway, because the
+ * scrub check refuses any digit 1 to 9 in text.
  */
 export function holdsClientId(text: string): boolean {
   return /(?<![A-Za-z0-9])[A-Z]{2,3}(?!0+(?![0-9]))[0-9]{4,6}(?![0-9A-Za-z])/.test(text);
