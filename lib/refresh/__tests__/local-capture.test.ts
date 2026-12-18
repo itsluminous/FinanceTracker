@@ -62,6 +62,12 @@ describe('scrub checks on a saved page', () => {
     expect(scrubLeaks('<table><tr><td>INE000000000</td><td>IN000000</td><td>0,000.00</td></tr></table><input value="">')).toEqual([]);
   });
 
+  it('lets digits stand in form limits, drawing values and id references, but still finds an identifier there', () => {
+    expect(scrubLeaks('<input minlength="6" pattern="[0-9]+" aria-controls="menu-45"><svg><line x2="415" y2="110" opacity="1"/></svg><meta name="msapplication-square150x150logo" content="/i/150.png">')).toEqual([]);
+    expect(scrubLeaks('<button aria-controls="INEZZ0A01010">x</button>')).toEqual(['isin']);
+    expect(scrubLeaks('<meta name="description" content="Since 2010">')).toEqual(['digits']);
+  });
+
   it('names each leak, even with letters around it and in attributes', () => {
     // Digits zeroed but the issuer letter left: the ISIN still shows which company it is.
     expect(scrubLeaks('<table><tr><td>NAMEINE000A00000Equity</td></tr></table>')).toEqual(['isin']);

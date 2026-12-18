@@ -1,0 +1,478 @@
+{
+  "provider": "zerodha",
+  "_synthetic": "mobile/ and desktop/ hold SYNTHETIC pages written by make-synthetic.py in the shape of Zerodha Kite's pages (kupraki's capture of 2026-12-18): the same tags, ids, classes and table layout, with made-up symbols, ISINs, quantities, prices and amounts. No real page is in the repository, not even a scrubbed one (kupraki, 2026-12-17). The real pages are checked on kupraki's machine only, by zerodha-capture.local.test.ts.",
+  "fixtures": [
+    {
+      "file": "mobile/login.html",
+      "url": "https://kite.zerodha.com/",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Login to Kite by Zerodha - Fast, easy trading and investment platform"
+    },
+    {
+      "file": "mobile/twofa.html",
+      "url": "https://kite.zerodha.com/",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Login to Kite by Zerodha - Fast, easy trading and investment platform"
+    },
+    {
+      "file": "mobile/logged-out.html",
+      "url": "https://kite.zerodha.com/#loggedout",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Login to Kite by Zerodha - Fast, easy trading and investment platform"
+    },
+    {
+      "file": "mobile/dashboard-disclosure.html",
+      "url": "https://kite.zerodha.com/dashboard",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Dashboard / Kite by Zerodha"
+    },
+    {
+      "file": "mobile/dashboard.html",
+      "url": "https://kite.zerodha.com/dashboard",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Dashboard / Kite by Zerodha"
+    },
+    {
+      "file": "mobile/dashboard-menu.html",
+      "url": "https://kite.zerodha.com/dashboard",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Dashboard / Kite by Zerodha"
+    },
+    {
+      "file": "mobile/holdings-equity.html",
+      "url": "https://kite.zerodha.com/holdings/equity",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Equity holdings / Kite by Zerodha"
+    },
+    {
+      "file": "mobile/holdings-all.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "0000-INEZZ0A01010",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 123450,
+            "units": 10,
+            "priceMicros": 123450000
+          },
+          {
+            "ref": "0000-INEZZ0B01018",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 750030,
+            "units": 3,
+            "priceMicros": 2500100000
+          },
+          {
+            "ref": "0000-INFZZ0A01019",
+            "kind": "gold_etf",
+            "label": "Gold ETF",
+            "valuePaise": 601200,
+            "units": 100,
+            "priceMicros": 60120000
+          },
+          {
+            "ref": "0000-IN00ZZ0A0012",
+            "kind": "gold_bond",
+            "label": "Gold bond",
+            "valuePaise": 1020000,
+            "units": 2,
+            "priceMicros": 5100000000
+          },
+          {
+            "ref": "0000-INFZZ0C01015",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 1252750,
+            "units": 50,
+            "priceMicros": 250550000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-menu.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "0000-INEZZ0A01010",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 123450,
+            "units": 10,
+            "priceMicros": 123450000
+          },
+          {
+            "ref": "0000-INEZZ0B01018",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 750030,
+            "units": 3,
+            "priceMicros": 2500100000
+          },
+          {
+            "ref": "0000-INFZZ0A01019",
+            "kind": "gold_etf",
+            "label": "Gold ETF",
+            "valuePaise": 601200,
+            "units": 100,
+            "priceMicros": 60120000
+          },
+          {
+            "ref": "0000-IN00ZZ0A0012",
+            "kind": "gold_bond",
+            "label": "Gold bond",
+            "valuePaise": 1020000,
+            "units": 2,
+            "priceMicros": 5100000000
+          },
+          {
+            "ref": "0000-INFZZ0C01015",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 1252750,
+            "units": 50,
+            "priceMicros": 250550000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-loading.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-value-off.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-total-off.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-count-off.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-silver-etf.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-debenture.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-bad-isin.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-tag.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-masked.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-columns.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-other-tab-rows.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-order-window.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/holdings-all-dialog.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/security.html",
+      "url": "https://kite.zerodha.com/dashboard",
+      "view": "security_prompt",
+      "layout": "mobile",
+      "title": "Dashboard / Kite by Zerodha"
+    },
+    {
+      "file": "mobile/unknown.html",
+      "url": "https://kite.zerodha.com/",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "Kite"
+    },
+    {
+      "file": "desktop/dashboard-disclosure.html",
+      "url": "https://kite.zerodha.com/dashboard",
+      "view": "login",
+      "layout": "desktop",
+      "title": "Dashboard / Kite by Zerodha"
+    },
+    {
+      "file": "desktop/dashboard.html",
+      "url": "https://kite.zerodha.com/dashboard",
+      "view": "home",
+      "layout": "desktop",
+      "title": "Dashboard / Kite by Zerodha"
+    },
+    {
+      "file": "desktop/holdings-mutualfund.html",
+      "url": "https://kite.zerodha.com/holdings/mutualfund",
+      "view": "home",
+      "layout": "desktop",
+      "title": "Mutual funds / Kite by Zerodha"
+    },
+    {
+      "file": "desktop/holdings-all.html",
+      "url": "https://kite.zerodha.com/holdings/all",
+      "view": "accounts",
+      "layout": "desktop",
+      "title": "All holdings / Kite by Zerodha",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "0000-INEZZ0A01010",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 123450,
+            "units": 10,
+            "priceMicros": 123450000
+          },
+          {
+            "ref": "0000-INEZZ0B01018",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 750030,
+            "units": 3,
+            "priceMicros": 2500100000
+          },
+          {
+            "ref": "0000-INFZZ0A01019",
+            "kind": "gold_etf",
+            "label": "Gold ETF",
+            "valuePaise": 601200,
+            "units": 100,
+            "priceMicros": 60120000
+          },
+          {
+            "ref": "0000-IN00ZZ0A0012",
+            "kind": "gold_bond",
+            "label": "Gold bond",
+            "valuePaise": 1020000,
+            "units": 2,
+            "priceMicros": 5100000000
+          },
+          {
+            "ref": "0000-INFZZ0C01015",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 1252750,
+            "units": 50,
+            "priceMicros": 250550000
+          }
+        ]
+      }
+    },
+    {
+      "file": "desktop/security.html",
+      "url": "https://kite.zerodha.com/dashboard",
+      "view": "security_prompt",
+      "layout": "desktop",
+      "title": "Dashboard / Kite by Zerodha"
+    },
+    {
+      "file": "desktop/unknown.html",
+      "url": "https://kite.zerodha.com/",
+      "view": "unknown",
+      "layout": "desktop",
+      "title": "Kite"
+    }
+  ]
+}

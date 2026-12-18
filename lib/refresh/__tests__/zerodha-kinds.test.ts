@@ -1,7 +1,7 @@
-/** The Zerodha reader file before its pages are captured: planned, loaded nowhere, refused if used, and its kind rules. */
+/** The Zerodha reader's kind rules, its section check and its client ID scrub check. Made-up values only. */
 import * as fs from 'fs';
 import * as path from 'path';
-import { clientLast4, holdsClientId, readZerodhaSection, ZERODHA_ENTRY, ZERODHA_UNREADABLE, zerodhaKind, type ZerodhaInstrument, type ZerodhaRow } from '../adapters/zerodha';
+import { holdsClientId, readZerodhaSection, ZERODHA_ENTRY, ZERODHA_UNREADABLE, zerodhaKind, type ZerodhaInstrument, type ZerodhaRow } from '../adapters/zerodha';
 import { ADAPTER_CODE } from '../adapters';
 import { cleanHoldings } from '../engine';
 import { isIsin, readDematSection, type DematLine } from '../demat';
@@ -13,18 +13,18 @@ const SHARE = 'INEZZ0A01010';
 const GOLD_ETF = 'INFZZ0A01019';
 const FUND = 'INFZZ0B01017';
 const SGB = 'IN00ZZ0A0012';
+const EQUITY_ETF = 'INFZZ0C01015';
+const BOND = 'INEZZ0C07013';
 
 const stock = (isin: string, symbol: string): ZerodhaInstrument => ({ isin, symbol, section: 'stocks' });
 const fund = (fundCategory: string, isin = FUND): ZerodhaInstrument => ({ isin, symbol: '', fundCategory, section: 'funds' });
 
 describe('the Zerodha reader file', () => {
-  it('stays planned with no origins, and no adapter runs it, until its reader is built', () => {
-    if (ZERODHA_ENTRY.reader === 'planned') {
-      expect(ZERODHA_ENTRY.origins).toEqual([]);
-      expect(ZERODHA_ENTRY.loginUrl).toBeNull();
-      expect(ADAPTER_CODE.zerodha).toBeUndefined();
-    }
+  it('is read with the person typing every login field, from Kite only', () => {
+    expect(ZERODHA_ENTRY.reader).toBe('ported');
     expect(ZERODHA_ENTRY.maxLoginMode).toBe('user_types');
+    expect(ZERODHA_ENTRY.origins).toEqual(['https://kite.zerodha.com']);
+    expect(ADAPTER_CODE.zerodha.provider).toBe('zerodha');
   });
 
   it('gives a holding the engine refuses when a read is in doubt', () => {
@@ -47,12 +47,19 @@ describe('the Zerodha reader file', () => {
 
 describe('zerodhaKind', () => {
   it('names a listed share, a gold ETF and a gold bond from the ISIN prefix and the symbol', () => {
-    expect([SHARE, GOLD_ETF, FUND, SGB].every(isIsin)).toBe(true);
+    expect([SHARE, GOLD_ETF, FUND, SGB, EQUITY_ETF, BOND].every(isIsin)).toBe(true);
     expect(zerodhaKind(stock(SHARE, 'ZZTESTCO'))).toBe('demat_share');
     expect(zerodhaKind(stock(SHARE, 'ZZTESTCO-BE'))).toBe('demat_share');
     expect(zerodhaKind(stock(SHARE, 'Z&ZCO'))).toBe('demat_share');
     expect(zerodhaKind(stock(GOLD_ETF, 'ZZGOLDBEES'))).toBe('gold_etf');
+    expect(zerodhaKind(stock(GOLD_ETF, 'ZZGOLDIETF'))).toBe('gold_etf');
     expect(zerodhaKind(stock(SGB, 'SGBZZ00-GB'))).toBe('gold_bond');
+    // Kite's holdings show a gold bond's symbol with no series.
+    expect(zerodhaKind(stock(SGB, 'SGBZZ00'))).toBe('gold_bond');
+  });
+
+  it('counts an equity index ETF as an equity fund (kupraki, 2026-12-18)', () => {
+    for (const s of ['ZZNIFTYBEES', 'ZZBANKBEES', 'ZZNIFTYIETF', 'SETFNIF50', 'ZZCPSEETF', 'ZZSENSEXETF']) expect(zerodhaKind(stock(EQUITY_ETF, s))).toBe('fund_equity');
   });
 
   it('names a fund by the category the page shows', () => {
@@ -62,10 +69,16 @@ describe('zerodhaKind', () => {
   });
 
   it.each([
-    ['an equity ETF', stock(GOLD_ETF, 'ZZNIFTYBEES')],
     ['a silver ETF', stock(GOLD_ETF, 'ZZSILVERGOLD')],
+    ['a silver ETF with no gold in its name', stock(EQUITY_ETF, 'ZZSILVERBEES')],
+    ['a liquid ETF', stock(EQUITY_ETF, 'ZZLIQUIDBEES')],
+    ['a gilt ETF on an equity index word', stock(EQUITY_ETF, 'ZZGILTNIFTYBEES')],
+    ['an ETF outside India', stock(EQUITY_ETF, 'ZZNASDAQ100ETF')],
+    ['an ETF that names no index', stock(EQUITY_ETF, 'ZZABCETF')],
+    ['a fund unit with no ETF in its symbol', stock(EQUITY_ETF, 'ZZNIFTY')],
+    ['an INE security that is not an equity share (a debenture)', stock(BOND, 'ZZTESTCO')],
     ['a share in another series (an NCD)', stock(SHARE, 'ZZTESTCO-N1')],
-    ['a gold bond symbol without the GB series', stock(SGB, 'SGBZZ00')],
+    ['a gold bond in another series', stock(SGB, 'SGBZZ00-N1')],
     ['a gold bond series on a share ISIN', stock(SHARE, 'SGBZZ00-GB')],
     ['an unknown ISIN prefix', stock('USZZ0A010101', 'ZZTESTCO')],
     ['a symbol with a space', stock(SHARE, 'ZZ TEST')],
@@ -109,29 +122,21 @@ describe('readZerodhaSection', () => {
   const row = (over: Partial<ZerodhaRow>): ZerodhaRow => ({ isin: SHARE, symbol: 'ZZTESTCO', section: 'stocks', units: '10', price: '123.45', value: '1,234.50', ...over });
   const goldRow = row({ isin: GOLD_ETF, symbol: 'ZZGOLDBEES', units: '100', price: '60.12', value: '6,012.00' });
 
-  it('reads a known section with the client ID last 4 as the account', () => {
-    const out = readZerodhaSection('ZZ0042', [row({}), goldRow], '7,246.50');
+  it('reads a known section, every row under the one Kite account key', () => {
+    const out = readZerodhaSection([row({}), goldRow], '7,246.50');
     expect(out?.map((h) => [h.ref, h.kind, h.valuePaise, h.units, h.priceMicros])).toEqual([
-      ['0042-INEZZ0A01010', 'demat_share', 1_234_50, 10, 123_450_000],
-      ['0042-INFZZ0A01019', 'gold_etf', 6_012_00, 100, 60_120_000],
+      ['0000-INEZZ0A01010', 'demat_share', 1_234_50, 10, 123_450_000],
+      ['0000-INFZZ0A01019', 'gold_etf', 6_012_00, 100, 60_120_000],
     ]);
   });
 
   it.each([
-    ['a client ID that does not read', 'Z0042', [row({})], '1,234.50'],
-    ['a scrubbed client ID with letters only', 'ZZ', [row({})], '1,234.50'],
-    ['no rows', 'ZZ0042', [], '0.00'],
-    ['an unknown kind beside a known one', 'ZZ0042', [row({}), row({ isin: GOLD_ETF, symbol: 'ZZNIFTYBEES', units: '1', price: '1.00', value: '1.00' })], '1,235.50'],
-    ['a value off units times price', 'ZZ0042', [row({ value: '1,234.60' })], '1,234.60'],
-    ['a total off by a paisa', 'ZZ0042', [row({}), goldRow], '7,246.51'],
-    ['the same security twice', 'ZZ0042', [row({}), row({})], '2,469.00'],
-  ] as const)('refuses %s', (_name, client, rows, total) => {
-    expect(readZerodhaSection(client, rows, total)).toBeNull();
-  });
-
-  it('reads a client ID with up to six digits by its last 4', () => {
-    expect(clientLast4('ZZX000042')).toBe('0042');
-    expect(clientLast4(' ZZ0042 ')).toBe('0042');
-    expect(clientLast4('zz0042')).toBeNull();
+    ['no rows', [], '0.00'],
+    ['an unknown kind beside a known one', [row({}), row({ isin: GOLD_ETF, symbol: 'ZZSILVERBEES', units: '1', price: '1.00', value: '1.00' })], '1,235.50'],
+    ['a value off units times price', [row({ value: '1,234.60' })], '1,234.60'],
+    ['a total off by a paisa', [row({}), goldRow], '7,246.51'],
+    ['the same security twice', [row({}), row({})], '2,469.00'],
+  ] as const)('refuses %s', (_name, rows, total) => {
+    expect(readZerodhaSection(rows, total)).toBeNull();
   });
 });

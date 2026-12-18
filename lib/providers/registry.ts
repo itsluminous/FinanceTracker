@@ -294,7 +294,26 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   },
   // Brokers and platforms. Groww and Zerodha are kupraki's list.
   planned('groww', ['mutual_funds', 'stocks', 'gold', 'bonds', 'us_stocks'], 'Groww', [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')]),
-  planned('zerodha', ['stocks', 'mutual_funds', 'gold'], 'Zerodha', [field(USERNAME, 'providers.field.clientId'), PASSWORD]),
+  {
+    // Kite on the web (kupraki's capture, 2026-12-18). User ID and password, then the app code or an
+    // SMS or email OTP, all typed by the person on Kite's page; no CAPTCHA. Every page loads from one
+    // origin, and the holdings come by XHR from it. Its fonts come from Google's font hosts, not page loads.
+    id: 'zerodha',
+    categories: ['stocks', 'mutual_funds', 'gold'],
+    displayName: 'Zerodha',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.clientId'), PASSWORD],
+    origins: ['https://kite.zerodha.com'],
+    loginUrl: 'https://kite.zerodha.com/',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp'],
+    yields: ['holding_value', 'units'],
+    statement: null,
+    reader: 'ported',
+  },
   planned('mf_central', ['mutual_funds'], 'MF Central', [field(USERNAME, 'providers.field.emailOrPan'), PASSWORD]),
   planned('angel_one', ['stocks'], 'Angel One', [field(USERNAME, 'providers.field.clientId'), field(PASSWORD, 'providers.field.pin')]),
   planned('upstox', ['stocks'], 'Upstox', [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')]),

@@ -9,6 +9,7 @@ import { sbiAdapter } from '@/lib/refresh/adapters/sbi';
 import { iciciAdapter } from '@/lib/refresh/adapters/icici';
 import { canaraAdapter } from '@/lib/refresh/adapters/canara';
 import { proteanAdapter } from '@/lib/refresh/adapters/protean';
+import { zerodhaAdapter } from '@/lib/refresh/adapters/zerodha';
 import { actionText, ADAPTER_LABELS, PROVIDER_HOSTS, ENGINE_PHRASES, pageText } from '../allowlist';
 import { formatLog, runOutcome } from '../format';
 import type { LogEntry, LogRecord } from '../record';
@@ -70,8 +71,8 @@ describe('path rule', () => {
 describe('path word list', () => {
   // Every bank page address the adapters and their recorded fixtures name (not images or other assets).
   const sources = [
-    ...['hdfc.ts', 'pnb.ts', 'epfo.ts', 'sbi.ts', 'icici.ts', 'canara.ts', 'protean.ts'].map((f) => path.join(ROOT, 'lib', 'refresh', 'adapters', f)),
-    ...['hdfc', 'pnb', 'epfo', 'sbi', 'icici', 'canara', 'protean'].flatMap((b) => ['pages.json', 'expected.json'].map((f) => path.join(ROOT, 'lib', 'refresh', '__fixtures__', b, f))),
+    ...['hdfc.ts', 'pnb.ts', 'epfo.ts', 'sbi.ts', 'icici.ts', 'canara.ts', 'protean.ts', 'zerodha.ts'].map((f) => path.join(ROOT, 'lib', 'refresh', 'adapters', f)),
+    ...['hdfc', 'pnb', 'epfo', 'sbi', 'icici', 'canara', 'protean', 'zerodha'].flatMap((b) => ['pages.json', 'expected.json'].map((f) => path.join(ROOT, 'lib', 'refresh', '__fixtures__', b, f))),
   ].filter((f) => fs.existsSync(f));
   const named = new Set<string>();
   for (const f of sources) {
@@ -81,14 +82,14 @@ describe('path word list', () => {
     }
   }
 
-  it('is exactly the path words of the pages hdfc.ts, pnb.ts, epfo.ts, sbi.ts, icici.ts, canara.ts, protean.ts and their fixtures name', () => {
+  it('is exactly the path words of the pages hdfc.ts, pnb.ts, epfo.ts, sbi.ts, icici.ts, canara.ts, protean.ts, zerodha.ts and their fixtures name', () => {
     expect(named.size).toBeGreaterThan(10);
     expect([...named].sort()).toEqual([...PATH_WORDS].sort());
   });
 });
 
 describe('label code list', () => {
-  for (const [file, adapter] of [['hdfc.ts', hdfcAdapter], ['pnb.ts', pnbAdapter], ['epfo.ts', epfoAdapter], ['sbi.ts', sbiAdapter], ['icici.ts', iciciAdapter], ['canara.ts', canaraAdapter], ['protean.ts', proteanAdapter]] as const) {
+  for (const [file, adapter] of [['hdfc.ts', hdfcAdapter], ['pnb.ts', pnbAdapter], ['epfo.ts', epfoAdapter], ['sbi.ts', sbiAdapter], ['icici.ts', iciciAdapter], ['canara.ts', canaraAdapter], ['protean.ts', proteanAdapter], ['zerodha.ts', zerodhaAdapter]] as const) {
     it(`${file} lists exactly the labels it gives its actions, so a new one is reviewed before it is logged`, () => {
       const source = fs.readFileSync(path.join(ROOT, 'lib', 'refresh', 'adapters', file), 'utf8');
       const declared = new Set<string>();
@@ -99,7 +100,7 @@ describe('label code list', () => {
   }
 
   it('is the union of the adapters\' label lists', () => {
-    expect([...ADAPTER_LABELS].sort()).toEqual([...new Set([...hdfcAdapter.actionLabels, ...pnbAdapter.actionLabels, ...epfoAdapter.actionLabels, ...sbiAdapter.actionLabels, ...iciciAdapter.actionLabels, ...canaraAdapter.actionLabels, ...proteanAdapter.actionLabels])].sort());
+    expect([...ADAPTER_LABELS].sort()).toEqual([...new Set([...hdfcAdapter.actionLabels, ...pnbAdapter.actionLabels, ...epfoAdapter.actionLabels, ...sbiAdapter.actionLabels, ...iciciAdapter.actionLabels, ...canaraAdapter.actionLabels, ...proteanAdapter.actionLabels, ...zerodhaAdapter.actionLabels])].sort());
   });
 
   it("holds every fixed phrase the engine's act() uses", () => {

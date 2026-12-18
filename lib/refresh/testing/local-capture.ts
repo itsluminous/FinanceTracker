@@ -62,7 +62,9 @@ export function describeLocalCapture(envVar: string, name: string, body: (dir: s
 const NAME_ATTRS = new Set(['id', 'name', 'class', 'for', 'type', 'role', 'maxlength', 'autocomplete', 'style', 'width', 'height', 'colspan', 'rowspan', 'border', 'cellpadding', 'cellspacing', 'align', 'valign', 'size', 'tabindex',
   'xmlns', 'language', 'charset', 'bgcolor', 'color', 'face', 'hspace', 'vspace', 'frameborder', 'scrolling', 'marginwidth',
   'marginheight', 'nowrap', 'rel', 'media', 'lang', 'dir', 'http-equiv', 'crossorigin', 'integrity', 'sizes', 'viewbox', 'd',
-  'fill', 'stroke', 'stroke-width', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'version', 'xmlns:xlink']);
+  'fill', 'stroke', 'stroke-width', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'version', 'xmlns:xlink',
+  // A form field's limits, SVG drawing values, and references to an element's own id (Kite, 2026-12-18).
+  'minlength', 'pattern', 'opacity', 'font-size', 'x1', 'x2', 'y1', 'y2', 'aria-controls', 'aria-labelledby', 'aria-describedby']);
 /** URL attributes: their path stays, so only the query is checked. */
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction']);
 
@@ -131,7 +133,7 @@ export function scrubLeaks(html: string): string[] {
             const q = v.indexOf('?');
             if (q >= 0) parts.push(v.slice(q + 1).replace(/SCRUBBED/g, ''));
             kept.push(v);
-          } else if (a === 'content' && el.tagName.toUpperCase() === 'META' && (el.getAttribute('http-equiv') || el.getAttribute('name') === 'viewport')) kept.push(v);
+          } else if (a === 'content' && el.tagName.toUpperCase() === 'META' && (el.getAttribute('http-equiv') || el.getAttribute('name') === 'viewport' || /^msapplication-/i.test(el.getAttribute('name') ?? ''))) kept.push(v);
           else if (NAME_ATTRS.has(a)) kept.push(v);
           else parts.push(v);
         }

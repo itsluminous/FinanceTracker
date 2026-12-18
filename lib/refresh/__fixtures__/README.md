@@ -6,7 +6,7 @@ personal information to git).
 
 - `example/`, `hdfc/desktop`, `hdfc/mobile`, `pnb/desktop`, `pnb/mobile`: hand-written pages first made
   in BankrollTracker (commit 1d44ecd3e37e82608b78afbad3a3ae547d2c84e2, src/lib/refresh/__fixtures__).
-- `<provider>/make-synthetic.py` (pnb, epfo, sbi, icici, canara, protean): writes that provider's pages
+- `<provider>/make-synthetic.py` (pnb, epfo, sbi, icici, canara, protean, zerodha): writes that provider's pages
   from hand-written templates with made-up values, in the structure its reader uses (the tags, ids,
   classes, table layout and labels the adapter's selectors read). It reads no other file. Run it from
   its own folder after changing a template, then run the tests.
@@ -32,12 +32,13 @@ variable is unset, so CI and every other machine run none of it:
 
     HDFC_CAPTURE_DIR=~/repo/pf-fixtures-capture/hdfc npx vitest run lib/refresh/__tests__/hdfc-capture.local.test.ts
 
-(and PNB_, EPFO_, SBI_, ICICI_, CANARA_ the same way; NPS_CAPTURE_DIR=~/repo/nps-capture for Protean).
+(and PNB_, EPFO_, SBI_, ICICI_, CANARA_ the same way; NPS_CAPTURE_DIR=~/repo/nps-capture for Protean,
+ZERODHA_CAPTURE_DIR=~/repo/zerodha-capture for Zerodha).
 `cdsl/` and `nsdl/` will hold only hand-written pages once their readers are built; their local tests read
 `CDSL_CAPTURE_DIR` and `NSDL_CAPTURE_DIR`, and `depository-skeletons.test.ts` fails if a `real/` folder or
 `real.json` shows up in them.
-`zerodha/` the same: hand-written pages only, read through `ZERODHA_CAPTURE_DIR`, and
-`zerodha-skeleton.test.ts` fails if a `real/` folder or `real.json` shows up there. The Zerodha local test
+`zerodha/` holds hand-written pages only (`zerodha/make-synthetic.py`), and `zerodha-kinds.test.ts` fails if a
+`real/` folder or `real.json` shows up there. The Zerodha local test
 also refuses a client ID shape (two or three capital letters, then four to six digits) anywhere but `AA0000`.
 `.gitignore` refuses `__fixtures__/*/real/`, `real.json` and `*-capture/` folders.
 
