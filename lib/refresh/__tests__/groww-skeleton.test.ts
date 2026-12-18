@@ -18,8 +18,23 @@ describe('the Groww reader file', () => {
   });
 
   it('finds an email address in a capture, but not the placeholder or an image name', () => {
-    for (const t of ['mail zz.person@example.com here', 'href="mailto:zz@zz.example"', '<b>A.B@example.in</b>']) expect(holdsEmail(t)).toBe(true);
+    for (const t of [
+      'mail zz.person@example.com here',
+      'href="mailto:zz@zz.example"',
+      '<b>A.B@example.in</b>',
+      'zz*****@example.com',
+      'zz.person&#64;example.com',
+      'zz.person&#x40;example.com',
+      '<span>zz.person</span>@<span>example.com</span>',
+      'zz.person<wbr>@example.com',
+      'zz.person%40example.com',
+    ])
+      expect(holdsEmail(t)).toBe(true);
     for (const t of ['aaaa@aaaa.aaa', 'AAAA@AAAA.AAA', 'srcset="/img/logo@2x.png 2x"', 'icon@3x.webp', 'no address', '@media (min-width: 0)']) expect(holdsEmail(t)).toBe(false);
+    // A long run of address characters is read in linear time.
+    const start = Date.now();
+    expect(holdsEmail('a'.repeat(200_000))).toBe(false);
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 
   it('keeps no real page in its fixtures, not even a scrubbed one', () => {

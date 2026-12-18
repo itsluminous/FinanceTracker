@@ -9,6 +9,7 @@ import { PROVIDERS, providerById } from '@/lib/providers/registry';
 import { PROVIDER_HOSTS, PROVIDER_IDS, STEP_KINDS, TARGETS, VIEWS } from '@/lib/diagnostics/allowlist';
 import { ADAPTER_CODE, refreshAdapters } from '../adapters';
 import { TARGET_KINDS, TARGET_HOLDING_KINDS } from '../types';
+import { sectionsDeclarationOk } from '../engine';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const ported = PROVIDERS.filter((p) => p.reader === 'ported');
@@ -50,18 +51,19 @@ describe('adapters and the registry', () => {
     }
   });
 
-  it.each(ported.map((p) => [p.id]))('%s: any target split over pages names distinct plain-word parts, for a target it reads, with no pager or detail reader', (id) => {
+  it.each(ported.map((p) => [p.id]))('%s: any target split over pages is declared as the engine reads it', (id) => {
     const adapter = ADAPTER_CODE[id];
-    for (const [t, parts] of Object.entries(adapter.sections ?? {})) {
-      expect(adapter.targets).toContain(t);
-      expect(Array.isArray(parts)).toBe(true);
-      expect(parts!.length).toBeGreaterThan(0);
-      expect(parts!.length).toBeLessThanOrEqual(8);
-      for (const part of parts!) expect(part).toMatch(/^[a-z][a-z0-9_]{0,23}$/);
-      expect(new Set(parts).size).toBe(parts!.length);
-      expect(adapter.pagers?.[t as keyof typeof adapter.pagers]).toBeUndefined();
-      expect(adapter.detailReaders?.[t as keyof typeof adapter.detailReaders]).toBeUndefined();
-    }
+    for (const t of TARGET_KINDS) expect(sectionsDeclarationOk(adapter, t)).toBe(true);
+    for (const t of Object.keys(adapter.sections ?? {})) expect(adapter.targets).toContain(t);
+  });
+
+  it('the declaration check refuses what the engine would refuse at run time', () => {
+    const a = { targets: ['holdings'] as const, sections: { holdings: ['stocks', 'funds'] } };
+    expect(sectionsDeclarationOk(a, 'holdings')).toBe(true);
+    expect(sectionsDeclarationOk({ ...a, targets: ['balances'] }, 'holdings')).toBe(false);
+    expect(sectionsDeclarationOk({ ...a, sections: { holdings: ['Stocks'] } }, 'holdings')).toBe(false);
+    expect(sectionsDeclarationOk({ ...a, sections: { holdings: [] } }, 'holdings')).toBe(false);
+    expect(sectionsDeclarationOk({ ...a, pagers: { holdings: { position: () => null, next: () => null } } }, 'holdings')).toBe(false);
   });
 
   it('the Android platform takes its adapters from the registry, not a list of its own', () => {

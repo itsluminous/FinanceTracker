@@ -145,7 +145,7 @@ describe('RefreshEngine: a target split over pages (sections)', () => {
   it('a part that cannot be reached after another was read saves nothing', async () => {
     const r = run({ noFundsLink: true });
     const summary = await r.run();
-    expect(summary.steps[1]).toMatchObject({ target: 'holdings', status: 'failed' });
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
     expect(r.host.clicks()).toEqual(['#go', 'a#to-stocks']);
     expect(r.sink.saves).toEqual([]);
   });
@@ -153,7 +153,7 @@ describe('RefreshEngine: a target split over pages (sections)', () => {
   it('a session that ends between two parts saves nothing', async () => {
     const r = run({ fundsToLogin: true });
     const summary = await r.run();
-    expect(summary.steps[1]).toMatchObject({ target: 'holdings', status: 'failed' });
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(session_lost)']);
     expect(r.host.clicks()).toEqual(['#go', 'a#to-stocks', 'a#to-funds']);
     expect(r.sink.saves).toEqual([]);
   });

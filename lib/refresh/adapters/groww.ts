@@ -47,11 +47,17 @@ export const GROWW_UNREADABLE: HoldingRead = { ref: 'unreadable', kind: 'demat_s
 /**
  * Whether text holds an email address other than the capture's placeholder aaaa@aaaa.aaa. For the
  * local capture test only: Groww logs in with an email or a phone, and the shared scrub checks
- * catch digits but not an address. An image name such as icon@2x.png is not an address.
+ * catch digits but not an address. The text is read as a page shows it too: tags are dropped and
+ * encoded @ signs decoded, so an address split by markup or written as &#64; or %40 is found. A
+ * masked address (zz****@example.com) counts, and an image name such as icon@2x.png does not.
  */
 export function holdsEmail(text: string): boolean {
-  return Array.from(text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g)).some((m) => {
-    const a = m[0].toLowerCase();
-    return a !== 'aaaa@aaaa.aaa' && !/@[0-9]+(?:\.[0-9]+)*x?\.(?:png|jpe?g|webp|svg|gif|avif)$/.test(a);
-  });
+  const shown = text.replace(/<[^>]*>/g, '').replace(/&#0*64;|&#x0*40;|&commat;|%40/gi, '@');
+  for (const t of [text, shown]) {
+    for (const m of t.matchAll(/(?<![A-Za-z0-9._%+*-])[A-Za-z0-9._%+*-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g)) {
+      const a = m[0].toLowerCase();
+      if (a !== 'aaaa@aaaa.aaa' && !/@[0-9]+(?:\.[0-9]+)*x?\.(?:png|jpe?g|webp|svg|gif|avif)$/.test(a)) return true;
+    }
+  }
+  return false;
 }

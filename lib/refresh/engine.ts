@@ -1570,15 +1570,7 @@ export class RefreshEngine {
    * be reached or read ends the step the way a single page would, so no part is saved alone.
    */
   private async readSections(ctx: StepCtx, target: TargetKind, sections: readonly string[]): Promise<HoldingRead[]> {
-    const ok =
-      Array.isArray(sections) &&
-      sections.length >= 1 &&
-      sections.length <= MAX_SECTIONS &&
-      sections.every((s) => typeof s === 'string' && SECTION_WORD.test(s)) &&
-      new Set(sections).size === sections.length &&
-      !ctx.adapter.pagers?.[target] &&
-      !ctx.adapter.detailReaders?.[target];
-    if (!ok) return fail('layout_changed');
+    if (!sectionsDeclarationOk(ctx.adapter, target)) return fail('layout_changed');
     const all: HoldingRead[] = [];
     for (const section of sections) {
       const goal: Goal = { kind: 'read', target: { kind: target, section } };
@@ -2107,10 +2099,31 @@ const MAX_SECTIONS = 8;
 const SECTION_WORD = /^[a-z][a-z0-9_]{0,23}$/;
 /**
  * The most holdings one read split over parts may save: each part still holds at most
- * MAX_LIST_ROWS. Kept well under the 200 values save_holding_values takes in one call, which also
- * carries a 0 for each sold position and each typed account taken over.
+ * MAX_LIST_ROWS. The database saves at most 200 values in one call, which also carries a 0 for
+ * each sold position and each typed account taken over. A save over that is refused (the step
+ * ends save_refused and no value is saved), so 100 leaves room for the rest.
  */
 const MAX_SECTIONS_ROWS = 100;
+
+/**
+ * Whether `adapter` splits `target` over parts in a way the engine reads: a list of 1 to
+ * MAX_SECTIONS distinct plain words, for a target it reads, with no pager or detail reader for it.
+ * True also when it does not split `target` at all. adapter-registry.test.ts runs it on every ported adapter.
+ */
+export function sectionsDeclarationOk(adapter: Pick<ProviderAdapter, 'sections' | 'targets' | 'pagers' | 'detailReaders'>, target: TargetKind): boolean {
+  const sections = adapter.sections?.[target];
+  if (sections === undefined) return true;
+  return (
+    Array.isArray(sections) &&
+    sections.length >= 1 &&
+    sections.length <= MAX_SECTIONS &&
+    sections.every((s) => typeof s === 'string' && SECTION_WORD.test(s)) &&
+    new Set(sections).size === sections.length &&
+    adapter.targets.includes(target) &&
+    !adapter.pagers?.[target] &&
+    !adapter.detailReaders?.[target]
+  );
+}
 /** Row keys are short and value-free (an index), so they can never carry page text. */
 const ROW_REF = /^[A-Za-z0-9_-]{1,16}$/;
 /** holdings.ref: a short value-free id (last 4 digits, a scheme code, a date key). Matches the column check. */

@@ -221,7 +221,8 @@ export interface ProviderAdapter {
    * are read. The engine reaches each part with a goal whose target carries that `section`, reads
    * it with `extractHoldings`, and checks and saves all the parts as one read. A part that cannot
    * be read refuses the whole read, so a holding is closed only when a whole read no longer shows
-   * it. Not combined with a pager or a detail reader for the same target.
+   * it. Not combined with a pager or a detail reader for the same target. At most 8 parts, 50
+   * holdings each and 100 in all.
    *
    * An empty list for one part is a claim that the part holds nothing now: the sink saves a 0 for
    * every earlier position of that part, because the read as a whole is not empty (an empty whole
