@@ -8,6 +8,7 @@ import { iciciAdapter } from '../adapters/icici';
 import { canaraAdapter } from '../adapters/canara';
 import { proteanAdapter } from '../adapters/protean';
 import { zerodhaAdapter } from '../adapters/zerodha';
+import { growwAdapter } from '../adapters/groww';
 import { blockNetwork } from '../testing/network-guard';
 import { describeAdapterFixtures } from '../testing/fixture-harness';
 
@@ -22,3 +23,4 @@ describeAdapterFixtures(iciciAdapter, path.join(__dirname, '../__fixtures__/icic
 describeAdapterFixtures(canaraAdapter, path.join(__dirname, '../__fixtures__/canara'));
 describeAdapterFixtures(proteanAdapter, path.join(__dirname, '../__fixtures__/protean'));
 describeAdapterFixtures(zerodhaAdapter, path.join(__dirname, '../__fixtures__/zerodha'));
+describeAdapterFixtures(growwAdapter, path.join(__dirname, '../__fixtures__/groww'));

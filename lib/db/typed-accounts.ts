@@ -20,7 +20,7 @@ import { isDate, localToday } from '@/lib/db/dates';
 import { readDayValues } from '@/lib/db/day-values';
 import { getMyMembership } from '@/lib/db/families';
 import { fail, ok, toErrorCode, type Db, type DbResult } from '@/lib/db/types';
-import { categoryById, providerById, typedEntryProviders } from '@/lib/providers/registry';
+import { categoryById, providerById, typedEntryProviders, typedRegistryCategories } from '@/lib/providers/registry';
 
 export const TYPED_KIND = 'typed';
 /** A typed account is asked for again once its value is this many days old. */
@@ -53,11 +53,15 @@ export interface NewTypedAccount {
   date: string;
 }
 
-/** The value categories a provider can hold, in registry order. Empty for a provider that is read, or unknown. */
+/**
+ * The value categories a provider's accounts are typed in for, in registry order: all it holds
+ * while it has no reader, the ones its reader cannot read once it has one. Empty for a provider
+ * that is read in full, or unknown.
+ */
 export function typedCategoriesFor(providerId: string): CategoryKey[] {
   const p = typedEntryProviders().find((x) => x.id === providerId);
   if (!p) return [];
-  return [...new Set(p.categories.flatMap((c) => categoryById(c)?.covers ?? []))];
+  return [...new Set(typedRegistryCategories(p).flatMap((c) => categoryById(c)?.covers ?? []))];
 }
 
 /** The provider of a typed account's ref, or null when the ref is not a typed one. */

@@ -55,7 +55,7 @@ describe('refresh inside the Android app', () => {
     const deps = productionRefreshDeps({ client: seeded().client, userId: FAKE_USER_ID, getUnlockedVault: async () => null });
     expect(deps.platform).not.toBeNull();
     expect(deps.platform?.device).toBe('Android app');
-    expect(deps.platform?.adapters.map((a) => a.provider)).toEqual(['hdfc', 'icici', 'sbi', 'pnb', 'canara', 'protean_cra', 'epfo', 'zerodha']);
+    expect(deps.platform?.adapters.map((a) => a.provider)).toEqual(['hdfc', 'icici', 'sbi', 'pnb', 'canara', 'protean_cra', 'epfo', 'groww', 'zerodha']);
     // The log of a run that did not finish is kept on the phone.
     expect(deps.refreshLogs).not.toBeNull();
   });

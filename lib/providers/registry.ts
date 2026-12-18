@@ -67,6 +67,12 @@ export interface ProviderEntry {
   /** For statement: accepted files, a password hint (never the password) and the parser. Unused so far. */
   statement: null;
   reader: ReaderStatus;
+  /**
+   * For a ported reader: the categories in `categories` its reader cannot read (its site has no
+   * page for them). The person types these in by hand, as for a planned provider, and the reader's
+   * read never saves into them.
+   */
+  typedCategories?: readonly string[];
 }
 
 /**
@@ -293,7 +299,29 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     reader: 'ported',
   },
   // Brokers and platforms. Groww and Zerodha are kupraki's list.
-  planned('groww', ['mutual_funds', 'stocks', 'gold', 'bonds', 'us_stocks'], 'Groww', [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')]),
+  {
+    // Groww's phone site (kupraki's capture, 2026-12-18, the Android WebView's own user agent). The
+    // email, a password, an OTP and the Groww PIN, all typed by the person on Groww's pages; no
+    // CAPTCHA. Every page loads from one origin, and the holdings come by XHR from it. The site
+    // shows stocks (with ETFs) and mutual funds only: bonds and US stocks stay typed by hand. Its
+    // scripts and images come from Groww's asset hosts, not page loads.
+    id: 'groww',
+    categories: ['mutual_funds', 'stocks', 'gold', 'bonds', 'us_stocks'],
+    displayName: 'Groww',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')],
+    origins: ['https://groww.in'],
+    loginUrl: 'https://groww.in/',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp'],
+    yields: ['holding_value', 'units'],
+    statement: null,
+    reader: 'ported',
+    typedCategories: ['bonds', 'us_stocks'],
+  },
   {
     // Kite on the web (kupraki's capture, 2026-12-18). User ID and password, then the app code or an
     // SMS or email OTP, all typed by the person on Kite's page; no CAPTCHA. Every page loads from one
@@ -349,9 +377,17 @@ export function manualCategories(): ProviderCategory[] {
   return PROVIDER_CATEGORIES.filter((c) => c.entry === 'manual');
 }
 
-/** The providers whose values are typed in by hand for now: every one with no reader yet. */
+/**
+ * The providers whose values are typed in by hand for now: every one with no reader yet, and a
+ * ported one with categories its reader cannot read (typedCategories).
+ */
 export function typedEntryProviders(): ProviderEntry[] {
-  return PROVIDERS.filter((p) => p.reader === 'planned');
+  return PROVIDERS.filter((p) => p.reader === 'planned' || (p.typedCategories ?? []).length > 0);
+}
+
+/** The registry categories a provider's values are typed in for: all of them while planned, else its typedCategories. */
+export function typedRegistryCategories(p: ProviderEntry): readonly string[] {
+  return p.reader === 'planned' ? p.categories : p.categories.filter((c) => (p.typedCategories ?? []).includes(c));
 }
 
 /** The registry category a saved login is listed under, or null for an unknown provider id. */

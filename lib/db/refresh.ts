@@ -342,11 +342,15 @@ export function storedRef(provider: string, ref: string): string {
 
 const STORED_REF_RE = /^[A-Za-z0-9._-]{1,40}$/;
 
-/** The value categories a provider is offered under in the registry, or none for an unknown id. */
+/**
+ * The value categories a provider's reader may save: the ones it is offered under in the registry,
+ * less those it leaves to be typed in (typedCategories), or none for an unknown id.
+ */
 function providerCovers(provider: string): Set<string> {
   const p = providerById(provider);
   if (!p) return new Set();
-  return new Set(PROVIDER_CATEGORIES.filter((c) => p.categories.includes(c.id)).flatMap((c) => c.covers));
+  const typed = new Set(p.typedCategories ?? []);
+  return new Set(PROVIDER_CATEGORIES.filter((c) => p.categories.includes(c.id) && !typed.has(c.id)).flatMap((c) => c.covers));
 }
 
 /** Rows asked for per page when listing a login's positions, and the most pages (as lib/db/typed-accounts.ts pages). */

@@ -138,7 +138,7 @@ describe('production deps', () => {
       row('l1', 'pnb', FAKE_MEMBER_ID, 1),
       row('l0', 'hdfc', FAKE_MEMBER_ID, 0),
       row('l2', 'pnb', 'eeeeeeee-0000-4000-8000-0000000000ee', 2),
-      row('l3', 'groww', FAKE_MEMBER_ID, 3),
+      row('l3', 'vested', FAKE_MEMBER_ID, 3),
     );
     const targets = await loadLoginTargets(sb.client, FAKE_USER_ID, FAKE_MEMBER_ID);
     expect(targets).toEqual([

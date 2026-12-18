@@ -1,16 +1,21 @@
-/** The Groww reader file before its pages are captured: planned, loaded nowhere, and refused if used. */
+/** The Groww reader's registry entry, its refusal holding and the capture's email check. */
 import * as fs from 'fs';
 import * as path from 'path';
-import { GROWW_ENTRY, GROWW_UNREADABLE, holdsEmail } from '../adapters/groww';
+import { GROWW_ENTRY, GROWW_UNREADABLE, growwAdapter, holdsEmail } from '../adapters/groww';
+import { typedEntryProviders, typedRegistryCategories } from '@/lib/providers/registry';
 import { ADAPTER_CODE } from '../adapters';
 import { cleanHoldings } from '../engine';
 
 describe('the Groww reader file', () => {
-  it('stays planned with no origins, and no adapter runs it, until its reader is built', () => {
-    expect(GROWW_ENTRY.reader).toBe('planned');
-    expect(GROWW_ENTRY.origins).toEqual([]);
-    expect(GROWW_ENTRY.loginUrl).toBeNull();
-    expect(ADAPTER_CODE[GROWW_ENTRY.id]).toBeUndefined();
+  it('is ported on one Groww origin, run by its adapter, with bonds and US stocks left to be typed in', () => {
+    expect(GROWW_ENTRY.reader).toBe('ported');
+    expect(GROWW_ENTRY.origins).toEqual(['https://groww.in']);
+    expect(GROWW_ENTRY.loginUrl).toBe('https://groww.in/');
+    expect(GROWW_ENTRY.maxLoginMode).toBe('user_types');
+    expect(ADAPTER_CODE[GROWW_ENTRY.id]).toBe(growwAdapter);
+    expect(GROWW_ENTRY.typedCategories).toEqual(['bonds', 'us_stocks']);
+    expect(typedRegistryCategories(GROWW_ENTRY)).toEqual(['bonds', 'us_stocks']);
+    expect(typedEntryProviders().map((p) => p.id)).toContain('groww');
   });
 
   it('gives a holding the engine refuses when a read is in doubt', () => {

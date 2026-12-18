@@ -1,0 +1,393 @@
+{
+  "provider": "groww",
+  "fixtures": [
+    {
+      "file": "mobile/landing.html",
+      "url": "https://groww.in/",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Groww - Online Demat, Trading and Direct Mutual Fund Investment in India"
+    },
+    {
+      "file": "mobile/login.html",
+      "url": "https://groww.in/login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Log in to your account"
+    },
+    {
+      "file": "mobile/login-email.html",
+      "url": "https://groww.in/login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Log in to your account"
+    },
+    {
+      "file": "mobile/login-password.html",
+      "url": "https://groww.in/login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Log in to your account"
+    },
+    {
+      "file": "mobile/otp.html",
+      "url": "https://groww.in/login/device-register",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Enter Device Register OTP - Groww"
+    },
+    {
+      "file": "mobile/pin.html",
+      "url": "https://groww.in/login/enter",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Enter PIN - Groww"
+    },
+    {
+      "file": "mobile/explore.html",
+      "url": "https://groww.in/stocks/user/explore",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "s-0b916ca21b156f",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 123450,
+            "units": 10
+          },
+          {
+            "ref": "s-0f2339b2f776b3",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": 750030,
+            "units": 3
+          },
+          {
+            "ref": "s-1ae0271bbd4cb6",
+            "kind": "gold_etf",
+            "label": "Gold ETF",
+            "valuePaise": 601200,
+            "units": 100
+          },
+          {
+            "ref": "s-0eb42e184de1df",
+            "kind": "silver_etf",
+            "label": "Silver ETF",
+            "valuePaise": 360120,
+            "units": 40
+          },
+          {
+            "ref": "s-1f19c7b59b9e66",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 1252750,
+            "units": 50
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks-market-price.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks-loading.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks-count-off.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks-total-off.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks-reit.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks-pill.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/stocks-same-name.html",
+      "url": "https://groww.in/stocks/user/investments",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Invest in Stocks: Explore LIVE NSE/BSE on Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/funds.html",
+      "url": "https://groww.in/mutual-funds/user/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Mutual Funds Dashboard - Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "f-069304161eb95e",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 5021000
+          },
+          {
+            "ref": "f-0ab84704520b33",
+            "kind": "fund_debt",
+            "label": "Debt fund",
+            "valuePaise": 2010500
+          },
+          {
+            "ref": "f-1f5301a478a128",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 10234000
+          },
+          {
+            "ref": "f-185d8aa5acad40",
+            "kind": "fund_gold",
+            "label": "Gold fund",
+            "valuePaise": 845000
+          },
+          {
+            "ref": "f-143d9ba7ebf42b",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 1560000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/funds-day-change.html",
+      "url": "https://groww.in/mutual-funds/user/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Mutual Funds Dashboard - Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/funds-hybrid.html",
+      "url": "https://groww.in/mutual-funds/user/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Mutual Funds Dashboard - Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/funds-stale.html",
+      "url": "https://groww.in/mutual-funds/user/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Mutual Funds Dashboard - Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/funds-sheet.html",
+      "url": "https://groww.in/mutual-funds/user/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Mutual Funds Dashboard - Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/funds-total-off.html",
+      "url": "https://groww.in/mutual-funds/user/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Mutual Funds Dashboard - Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/funds-pill.html",
+      "url": "https://groww.in/mutual-funds/user/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Mutual Funds Dashboard - Groww",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "demat_share",
+            "label": "Share",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/profile.html",
+      "url": "https://groww.in/dashboard",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "User Profile"
+    },
+    {
+      "file": "mobile/security.html",
+      "url": "https://groww.in/login",
+      "view": "security_prompt",
+      "layout": "mobile",
+      "title": "Log in to your account"
+    },
+    {
+      "file": "mobile/unknown.html",
+      "url": "https://groww.in/stocks/user/explore",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "Page not found - Groww"
+    }
+  ]
+}

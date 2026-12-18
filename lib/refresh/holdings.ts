@@ -29,7 +29,13 @@ const KIND_LABEL: Readonly<Record<HoldingKind, string>> = {
   fund_equity: 'Equity fund',
   fund_debt: 'Debt fund',
   fund_gold: 'Gold fund',
+  silver_etf: 'Silver ETF',
 };
+
+/** The fixed, value-free label a holding of `kind` is saved with. */
+export function kindLabel(kind: HoldingKind): string {
+  return KIND_LABEL[kind];
+}
 
 /** A bank account read from a list: its last 4 digits are its ref. `kind` null: the page did not say. */
 export function accountHolding(last4: string, kind: 'savings' | 'current' | null, balanceRupees: number): HoldingRead {
