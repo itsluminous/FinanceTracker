@@ -14,7 +14,9 @@ import { SENTINEL } from '../testing/scenario';
 blockNetwork();
 
 const B = 'https://sections.example';
-const page = (body: string) => `<!doctype html><html><body><nav id="main"><a id="to-stocks">Stocks</a><a id="to-funds">Funds</a></nav>${body}</body></html>`;
+const PARTS = ['stocks', 'funds', 'gold'];
+const page = (body: string, links: readonly string[] = PARTS) =>
+  `<!doctype html><html><body><nav id="main">${links.map((l) => `<a id="to-${l}">${l}</a>`).join('')}</nav>${body}</body></html>`;
 
 const UNREADABLE: HoldingRead = { ref: 'unreadable', kind: 'demat_share', label: 'Share', valuePaise: NaN };
 
@@ -55,15 +57,15 @@ const base: ProviderAdapter = {
     if (c.view === 'unknown') return { type: 'blocked', reason: 'unknown_page' };
     if (goal.kind === 'login') return { type: 'ready' };
     const part = goal.target.section;
-    if (part !== 'stocks' && part !== 'funds') return { type: 'blocked', reason: 'unknown_page' };
+    if (!part || !PARTS.includes(part)) return { type: 'blocked', reason: 'unknown_page' };
     if (p.doc.querySelector(`ul#${part}`)) return { type: 'ready' };
-    return { type: 'click', selector: `a#to-${part}`, label: part === 'stocks' ? 'Stocks' : 'Funds' };
+    return p.doc.querySelector(`a#to-${part}`) ? { type: 'click', selector: `a#to-${part}`, label: 'Part' } : { type: 'blocked', reason: 'unknown_page' };
   },
   recoverUrl: () => null,
   loginForm: () => ({ username: '#user', password: '#pass', submit: '#go' }),
   otpForm: () => null,
   captchaForm: () => null,
-  extractHoldings: (p, target) => (target.section === 'stocks' || target.section === 'funds' ? rowsOf(p, target.section) : [UNREADABLE]),
+  extractHoldings: (p, target) => (target.section && PARTS.includes(target.section) ? rowsOf(p, target.section) : [UNREADABLE]),
 };
 
 const li = (ref: string, kind: string, paise: number) => `<li data-ref="${ref}" data-kind="${kind}" data-paise="${paise}"></li>`;
@@ -73,23 +75,28 @@ const FUNDS = li('f-1', 'fund_equity', 4000);
 interface Opts {
   stocks?: string;
   funds?: string;
+  gold?: string;
+  /** The funds link is missing from every page: the second part cannot be reached. */
+  noFundsLink?: boolean;
+  /** The funds link lands on the sign-in page: the session ended between the parts. */
+  fundsToLogin?: boolean;
 }
 
 function host(clock: FakeClock, o: Opts = {}): FakeHost {
-  const stocks = page(`<ul class="list" id="stocks">${o.stocks ?? STOCKS}</ul>`);
-  const funds = page(`<ul class="list" id="funds">${o.funds ?? FUNDS}</ul>`);
-  const nav = { 'a#to-stocks': { goto: `${B}/app/stocks` }, 'a#to-funds': { goto: `${B}/app/funds` } };
-  return new FakeHost({
-    clock,
-    pages: {
-      [`${B}/login`]: { html: '<!doctype html><html><body><form id="login-form"><input id="user"><input id="pass"><button id="go">Go</button></form></body></html>' },
-      [`${B}/app/home`]: { html: page('') },
-      [`${B}/app/stocks`]: { html: stocks },
-      [`${B}/app/funds`]: { html: funds },
-    },
-    clicks: { [`${B}/login`]: { '#go': { goto: `${B}/app/home` } }, [`${B}/app/home`]: nav, [`${B}/app/stocks`]: nav, [`${B}/app/funds`]: nav },
-    secrets: fixedSecrets({ 's-1': { username: SENTINEL.username, password: SENTINEL.password } }),
-  });
+  const links = o.noFundsLink ? PARTS.filter((x) => x !== 'funds') : PARTS;
+  const body: Record<string, string> = { stocks: o.stocks ?? STOCKS, funds: o.funds ?? FUNDS, gold: o.gold ?? '' };
+  const nav: Record<string, { goto: string }> = {};
+  for (const l of links) nav[`a#to-${l}`] = { goto: l === 'funds' && o.fundsToLogin ? `${B}/login` : `${B}/app/${l}` };
+  const pages: Record<string, { html: string }> = {
+    [`${B}/login`]: { html: '<!doctype html><html><body><form id="login-form"><input id="user"><input id="pass"><button id="go">Go</button></form></body></html>' },
+    [`${B}/app/home`]: { html: page('', links) },
+  };
+  const clicks: Record<string, Record<string, { goto: string }>> = { [`${B}/login`]: { '#go': { goto: `${B}/app/home` } }, [`${B}/app/home`]: nav };
+  for (const part of PARTS) {
+    pages[`${B}/app/${part}`] = { html: page(`<ul class="list" id="${part}">${body[part]}</ul>`, links) };
+    clicks[`${B}/app/${part}`] = nav;
+  }
+  return new FakeHost({ clock, pages, clicks, secrets: fixedSecrets({ 's-1': { username: SENTINEL.username, password: SENTINEL.password } }) });
 }
 
 const login = (): LoginTarget => ({ id: 's-1', provider: 'sections', label: 'Sections', loginMode: 'auto', memberId: 'member-1' });
@@ -109,6 +116,7 @@ describe('RefreshEngine: a target split over pages (sections)', () => {
     const r = run({ funds: li('f-1', 'gold_etf', 4000) });
     const summary = await r.run();
     expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
+    expect(r.host.clicks()).toEqual(['#go', 'a#to-stocks', 'a#to-funds']);
     expect(r.sink.saves).toEqual([]);
   });
 
@@ -120,7 +128,7 @@ describe('RefreshEngine: a target split over pages (sections)', () => {
     expect(r.sink.saves).toEqual([]);
   });
 
-  it('an empty part the adapter reads as empty saves the other parts', async () => {
+  it('an empty part is saved as part of the read with the other parts (the sink then closes that part\'s earlier positions)', async () => {
     const r = run({ funds: '' });
     const summary = await r.run();
     expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
@@ -134,10 +142,47 @@ describe('RefreshEngine: a target split over pages (sections)', () => {
     expect(r.sink.saves).toEqual([]);
   });
 
+  it('a part that cannot be reached after another was read saves nothing', async () => {
+    const r = run({ noFundsLink: true });
+    const summary = await r.run();
+    expect(summary.steps[1]).toMatchObject({ target: 'holdings', status: 'failed' });
+    expect(r.host.clicks()).toEqual(['#go', 'a#to-stocks']);
+    expect(r.sink.saves).toEqual([]);
+  });
+
+  it('a session that ends between two parts saves nothing', async () => {
+    const r = run({ fundsToLogin: true });
+    const summary = await r.run();
+    expect(summary.steps[1]).toMatchObject({ target: 'holdings', status: 'failed' });
+    expect(r.host.clicks()).toEqual(['#go', 'a#to-stocks', 'a#to-funds']);
+    expect(r.sink.saves).toEqual([]);
+  });
+
+  const rows = (prefix: string, kind: string, n: number) => Array.from({ length: n }, (_, i) => li(`${prefix}-${i}`, kind, 100 + i)).join('');
+
+  it('a part of more than 50 holdings is refused as one list would be', async () => {
+    const r = run({ stocks: rows('s', 'demat_share', 51) });
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
+    expect(r.sink.saves).toEqual([]);
+  });
+
+  it('parts of up to 50 each save together up to 100 holdings, and more in all is refused', async () => {
+    const three: ProviderAdapter = { ...base, sections: { holdings: ['stocks', 'funds', 'gold'] } };
+    const ok = run({ stocks: rows('s', 'demat_share', 50), funds: rows('f', 'fund_equity', 50) }, three);
+    expect(stepCodes(await ok.run())).toEqual(['login=done', 'read:holdings=done']);
+    expect(ok.sink.saves[0].holdings).toHaveLength(100);
+    const over = run({ stocks: rows('s', 'demat_share', 50), funds: rows('f', 'fund_equity', 50), gold: rows('g', 'fund_equity', 1) }, three);
+    expect(stepCodes(await over.run())).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
+    expect(over.sink.saves).toEqual([]);
+  });
+
   const bad: [string, Partial<ProviderAdapter>][] = [
     ['no parts', { sections: { holdings: [] } }],
     ['a repeated part', { sections: { holdings: ['stocks', 'stocks'] } }],
     ['a part name that is not a plain word', { sections: { holdings: ['Stocks page'] } }],
+    ['a part name that is not text', { sections: { holdings: [7 as unknown as string] } }],
+    ['parts that are not a list', { sections: { holdings: 'stocks' as unknown as string[] } }],
     ['too many parts', { sections: { holdings: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] } }],
     ['a pager for the same target', { pagers: { holdings: { position: () => null, next: () => null } } }],
     ['a detail reader for the same target', { detailReaders: { holdings: { list: () => [], open: () => null, read: () => ({ maturityDate: '' }), holdings: () => [] } } }],

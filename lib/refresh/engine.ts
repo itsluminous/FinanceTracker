@@ -1548,7 +1548,7 @@ export class RefreshEngine {
   /** Reaches the page that shows `target` and reads every holding of it, checked. */
   private async doRead(ctx: StepCtx, target: TargetKind): Promise<HoldingRead[]> {
     const sections = ctx.adapter.sections?.[target];
-    if (sections !== undefined) return cleanHoldings(await this.readSections(ctx, target, sections), target);
+    if (sections !== undefined) return cleanHoldings(await this.readSections(ctx, target, sections), target, MAX_SECTIONS_ROWS);
     const goal: Goal = { kind: 'read', target: { kind: target } };
     const r = await this.driveRead(ctx, goal);
     const reader = ctx.adapter.detailReaders?.[target];
@@ -1562,8 +1562,9 @@ export class RefreshEngine {
 
   /**
    * A target split over pages, one part each (ProviderAdapter.sections): reach each part in its
-   * order, read and check it, and return every part's holdings together, checked again by the
-   * caller as one read (a holding in two parts, too many in all).
+   * order, read and check it (at most MAX_LIST_ROWS each), and return every part's holdings
+   * together, checked again by the caller as one read (a holding in two parts, more than
+   * MAX_SECTIONS_ROWS in all).
    * A declaration that is not a short list of distinct value-free words, or that is combined with
    * a pager or a detail reader, is layout_changed before anything is tapped. Any part that cannot
    * be reached or read ends the step the way a single page would, so no part is saved alone.
@@ -2104,6 +2105,12 @@ const MAX_LIST_ROWS = 50;
 /** The most parts one target may be split into (ProviderAdapter.sections), and the shape of their names. */
 const MAX_SECTIONS = 8;
 const SECTION_WORD = /^[a-z][a-z0-9_]{0,23}$/;
+/**
+ * The most holdings one read split over parts may save: each part still holds at most
+ * MAX_LIST_ROWS. Kept well under the 200 values save_holding_values takes in one call, which also
+ * carries a 0 for each sold position and each typed account taken over.
+ */
+const MAX_SECTIONS_ROWS = 100;
 /** Row keys are short and value-free (an index), so they can never carry page text. */
 const ROW_REF = /^[A-Za-z0-9_-]{1,16}$/;
 /** holdings.ref: a short value-free id (last 4 digits, a scheme code, a date key). Matches the column check. */
@@ -2127,8 +2134,8 @@ function validIsoDate(v: unknown): v is string {
  * for: an unknown kind, a ref or label that could carry page text, a non-integer or negative
  * amount, a bad date, or two holdings with one key.
  */
-export function cleanHoldings(raw: unknown, target: TargetKind): HoldingRead[] {
-  if (!Array.isArray(raw) || raw.length > MAX_LIST_ROWS) return fail('layout_changed');
+export function cleanHoldings(raw: unknown, target: TargetKind, maxRows: number = MAX_LIST_ROWS): HoldingRead[] {
+  if (!Array.isArray(raw) || raw.length > maxRows) return fail('layout_changed');
   const allowed = TARGET_HOLDING_KINDS[target];
   const out: HoldingRead[] = [];
   const keys = new Set<string>();

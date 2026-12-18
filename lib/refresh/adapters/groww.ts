@@ -6,7 +6,7 @@
  * the other demat readers in lib/refresh/demat.ts.
  *
  * The page part (classify, next, logout, selectors) is written from kupraki's scrubbed capture of
- * Groww's pages once he has saved it (groww-capture-prompt.md in the task's evidence). Until then
+ * Groww's pages once he has saved it (the capture prompt he runs is kept outside the repo). Until then
  * this file reads nothing: Groww is 'planned' in lib/providers/registry.ts, so no page loads for it,
  * and it is not in adapters/index.ts. No real page goes into git, not even a scrubbed one
  * (kupraki, 2026-12-17). The fixtures, when the reader is built, are pages written by hand in the
@@ -26,6 +26,9 @@
  *   read as the parts of one read (ProviderAdapter.sections), so the sink, which closes a position
  *   a read no longer shows (saveMyHoldings), only ever compares whole reads. Any part in doubt
  *   refuses the whole read with GROWW_UNREADABLE.
+ * - A part is read as empty only when its page shows Groww's own empty state. An empty part closes
+ *   that part's earlier positions, so a part still loading, showing an error or anything else in
+ *   doubt is GROWW_UNREADABLE, never [].
  * - US stocks are not read (kupraki has not chosen how a dollar value becomes rupees).
  */
 import { providerById, type ProviderEntry } from '@/lib/providers/registry';
@@ -40,3 +43,15 @@ export const GROWW_ENTRY: ProviderEntry = (() => {
 
 /** A holding the engine refuses (NaN amount): a read with any doubt fails instead of saving part of a list. */
 export const GROWW_UNREADABLE: HoldingRead = { ref: 'unreadable', kind: 'demat_share', label: 'Share', valuePaise: NaN };
+
+/**
+ * Whether text holds an email address other than the capture's placeholder aaaa@aaaa.aaa. For the
+ * local capture test only: Groww logs in with an email or a phone, and the shared scrub checks
+ * catch digits but not an address. An image name such as icon@2x.png is not an address.
+ */
+export function holdsEmail(text: string): boolean {
+  return Array.from(text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g)).some((m) => {
+    const a = m[0].toLowerCase();
+    return a !== 'aaaa@aaaa.aaa' && !/@[0-9]+(?:\.[0-9]+)*x?\.(?:png|jpe?g|webp|svg|gif|avif)$/.test(a);
+  });
+}

@@ -10,6 +10,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describeLocalCapture, htmlFiles, notesLeaks, scrubLeaks } from '../testing/local-capture';
+import { holdsEmail } from '../adapters/groww';
+
+/** Style bodies are dropped first: captured pages carry megabytes of inline CSS and no address. */
+const withoutStyles = (html: string) => html.replace(/(<style\b[^>]*>)[\s\S]*?(<\/style>)/gi, '$1$2');
 
 describeLocalCapture('GROWW_CAPTURE_DIR', 'Groww real pages', (dir) => {
   const files = htmlFiles(dir);
@@ -18,7 +22,7 @@ describeLocalCapture('GROWW_CAPTURE_DIR', 'Groww real pages', (dir) => {
   const all = walk(dir).filter((f) => path.basename(f) !== '.DS_Store');
 
   // File names are printed as test titles, so they are checked first and the suite stops on one.
-  const named = all.filter((f) => notesLeaks(f).length > 0);
+  const named = all.filter((f) => notesLeaks(f).length > 0 || holdsEmail(f));
   if (named.length > 0) throw new Error(`${named.length} file names hold an identifier: rename them`);
 
   it('has saved pages, and nothing but pages and notes', () => {
@@ -27,11 +31,16 @@ describeLocalCapture('GROWW_CAPTURE_DIR', 'Groww real pages', (dir) => {
   });
 
   it.each(files)('%s passes the scrub checks', (file) => {
-    expect(scrubLeaks(fs.readFileSync(path.join(dir, file), 'utf8'))).toEqual([]);
+    const html = fs.readFileSync(path.join(dir, file), 'utf8');
+    const leaks = scrubLeaks(html);
+    if (holdsEmail(withoutStyles(html))) leaks.push('email');
+    expect(leaks).toEqual([]);
   });
 
   it.each(all.filter((f) => /\.(json|md|txt)$/.test(f)))('%s holds no identifier', (file) => {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
-    expect(notesLeaks(text, file.endsWith('.json') ? 'json' : 'notes')).toEqual([]);
+    const leaks = notesLeaks(text, file.endsWith('.json') ? 'json' : 'notes');
+    if (holdsEmail(text)) leaks.push('email');
+    expect(leaks).toEqual([]);
   });
 });

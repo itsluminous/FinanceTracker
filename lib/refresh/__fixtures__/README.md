@@ -33,13 +33,16 @@ variable is unset, so CI and every other machine run none of it:
     HDFC_CAPTURE_DIR=~/repo/pf-fixtures-capture/hdfc npx vitest run lib/refresh/__tests__/hdfc-capture.local.test.ts
 
 (and PNB_, EPFO_, SBI_, ICICI_, CANARA_ the same way; NPS_CAPTURE_DIR=~/repo/nps-capture for Protean,
-ZERODHA_CAPTURE_DIR=~/repo/zerodha-capture for Zerodha).
+ZERODHA_CAPTURE_DIR=~/repo/zerodha-capture for Zerodha, GROWW_CAPTURE_DIR=~/repo/groww-capture for Groww).
 `cdsl/` and `nsdl/` will hold only hand-written pages once their readers are built; their local tests read
 `CDSL_CAPTURE_DIR` and `NSDL_CAPTURE_DIR`, and `depository-skeletons.test.ts` fails if a `real/` folder or
 `real.json` shows up in them.
 `zerodha/` holds hand-written pages only (`zerodha/make-synthetic.py`), and `zerodha-kinds.test.ts` fails if a
 `real/` folder or `real.json` shows up there. The Zerodha local test
 also refuses a client ID shape (two or three capital letters, then four to six digits) anywhere but `AA0000`.
+`groww/` will hold only hand-written pages once its reader is built, and `groww-skeleton.test.ts` fails if a
+`real/` folder or `real.json` shows up there. The Groww local test also refuses any email address but
+`aaaa@aaaa.aaa`, because Groww logs in with an email or a phone.
 `.gitignore` refuses `__fixtures__/*/real/`, `real.json` and `*-capture/` folders.
 
 ## Before every commit

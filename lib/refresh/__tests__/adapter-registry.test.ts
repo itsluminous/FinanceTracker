@@ -50,6 +50,20 @@ describe('adapters and the registry', () => {
     }
   });
 
+  it.each(ported.map((p) => [p.id]))('%s: any target split over pages names distinct plain-word parts, for a target it reads, with no pager or detail reader', (id) => {
+    const adapter = ADAPTER_CODE[id];
+    for (const [t, parts] of Object.entries(adapter.sections ?? {})) {
+      expect(adapter.targets).toContain(t);
+      expect(Array.isArray(parts)).toBe(true);
+      expect(parts!.length).toBeGreaterThan(0);
+      expect(parts!.length).toBeLessThanOrEqual(8);
+      for (const part of parts!) expect(part).toMatch(/^[a-z][a-z0-9_]{0,23}$/);
+      expect(new Set(parts).size).toBe(parts!.length);
+      expect(adapter.pagers?.[t as keyof typeof adapter.pagers]).toBeUndefined();
+      expect(adapter.detailReaders?.[t as keyof typeof adapter.detailReaders]).toBeUndefined();
+    }
+  });
+
   it('the Android platform takes its adapters from the registry, not a list of its own', () => {
     const src = readFileSync(path.join(ROOT, 'lib/refresh-ui/android-platform.tsx'), 'utf8');
     expect(src).toMatch(/export const ANDROID_ADAPTERS: readonly ProviderAdapter\[\] = refreshAdapters\(\);/);
