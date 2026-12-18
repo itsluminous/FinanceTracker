@@ -105,6 +105,11 @@ export type TargetKind = (typeof TARGET_KINDS)[number];
 
 export interface ReadTarget {
   kind: TargetKind;
+  /**
+   * For an adapter that declares `sections` for this target: the one part to reach and read now
+   * (a value-free word the adapter chose, such as `stocks`). Absent otherwise.
+   */
+  section?: string;
 }
 
 /**

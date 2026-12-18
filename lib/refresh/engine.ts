@@ -1547,6 +1547,8 @@ export class RefreshEngine {
 
   /** Reaches the page that shows `target` and reads every holding of it, checked. */
   private async doRead(ctx: StepCtx, target: TargetKind): Promise<HoldingRead[]> {
+    const sections = ctx.adapter.sections?.[target];
+    if (sections !== undefined) return cleanHoldings(await this.readSections(ctx, target, sections), target);
     const goal: Goal = { kind: 'read', target: { kind: target } };
     const r = await this.driveRead(ctx, goal);
     const reader = ctx.adapter.detailReaders?.[target];
@@ -1556,6 +1558,34 @@ export class RefreshEngine {
         ? await this.readPages(ctx, goal, r)
         : ctx.adapter.extractHoldings(r.page, goal.target);
     return cleanHoldings(raw, target);
+  }
+
+  /**
+   * A target split over pages, one part each (ProviderAdapter.sections): reach each part in its
+   * order, read and check it, and return every part's holdings together, checked again by the
+   * caller as one read (a holding in two parts, too many in all).
+   * A declaration that is not a short list of distinct value-free words, or that is combined with
+   * a pager or a detail reader, is layout_changed before anything is tapped. Any part that cannot
+   * be reached or read ends the step the way a single page would, so no part is saved alone.
+   */
+  private async readSections(ctx: StepCtx, target: TargetKind, sections: readonly string[]): Promise<HoldingRead[]> {
+    const ok =
+      Array.isArray(sections) &&
+      sections.length >= 1 &&
+      sections.length <= MAX_SECTIONS &&
+      sections.every((s) => typeof s === 'string' && SECTION_WORD.test(s)) &&
+      new Set(sections).size === sections.length &&
+      !ctx.adapter.pagers?.[target] &&
+      !ctx.adapter.detailReaders?.[target];
+    if (!ok) return fail('layout_changed');
+    const all: HoldingRead[] = [];
+    for (const section of sections) {
+      const goal: Goal = { kind: 'read', target: { kind: target, section } };
+      const r = await this.driveRead(ctx, goal);
+      // Each part is checked as it is read, so a part in doubt stops the step before another page is opened.
+      all.push(...cleanHoldings(ctx.adapter.extractHoldings(r.page, goal.target), target));
+    }
+    return all;
   }
 
   /**
@@ -2071,6 +2101,9 @@ function shapeOf(doc: Document): string {
 }
 /** More rows than this in one list is taken as a page the adapter misread. */
 const MAX_LIST_ROWS = 50;
+/** The most parts one target may be split into (ProviderAdapter.sections), and the shape of their names. */
+const MAX_SECTIONS = 8;
+const SECTION_WORD = /^[a-z][a-z0-9_]{0,23}$/;
 /** Row keys are short and value-free (an index), so they can never carry page text. */
 const ROW_REF = /^[A-Za-z0-9_-]{1,16}$/;
 /** holdings.ref: a short value-free id (last 4 digits, a scheme code, a date key). Matches the column check. */

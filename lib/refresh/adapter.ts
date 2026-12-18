@@ -216,6 +216,15 @@ export interface ProviderAdapter {
    */
   pagers?: Partial<Record<TargetKind, ListPager>>;
   /**
+   * For a target whose holdings sit on more than one page, each with its own list and total
+   * (Groww's stocks and its mutual funds): value-free words naming the parts, in the order they
+   * are read. The engine reaches each part with a goal whose target carries that `section`, reads
+   * it with `extractHoldings`, and checks and saves all the parts as one read. A part that cannot
+   * be read refuses the whole read, so a holding is closed only when a whole read no longer shows
+   * it. Not combined with a pager or a detail reader for the same target.
+   */
+  sections?: Partial<Record<TargetKind, readonly string[]>>;
+  /**
    * Best effort, after the login's reads: the next click that logs out (the
    * bank's Logout, then its confirmation), or null when there is nothing left
    * to click. The engine makes at most two such clicks, each guarded by
