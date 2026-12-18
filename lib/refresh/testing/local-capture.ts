@@ -64,9 +64,24 @@ const NAME_ATTRS = new Set(['id', 'name', 'class', 'for', 'type', 'role', 'maxle
   'marginheight', 'nowrap', 'rel', 'media', 'lang', 'dir', 'http-equiv', 'crossorigin', 'integrity', 'sizes', 'viewbox', 'd',
   'fill', 'stroke', 'stroke-width', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'version', 'xmlns:xlink',
   // A form field's limits, SVG drawing values, and references to an element's own id (Kite, 2026-12-18).
-  'minlength', 'pattern', 'opacity', 'font-size', 'x1', 'x2', 'y1', 'y2', 'aria-controls', 'aria-labelledby', 'aria-describedby']);
+  'minlength', 'pattern', 'opacity', 'font-size', 'x1', 'x2', 'y1', 'y2', 'aria-controls', 'aria-labelledby', 'aria-describedby',
+  // More SVG drawing values, and a form field's numeric limits (Groww, 2026-12-18).
+  'fill-opacity', 'stroke-opacity', 'stroke-miterlimit', 'stroke-linecap', 'stroke-linejoin', 'clip-path', 'mask', 'min', 'max', 'step']);
 /** URL attributes: their path stays, so only the query is checked. */
-const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction']);
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href']);
+/** SVG geometry: long decimal fractions are drawing precision, so fractions are cut before the identifier checks. */
+const SVG_GEOMETRY = new Set(['d', 'transform', 'points', 'viewbox']);
+/** A server's per-response random token on its own scripts and styles: never page text, and never checked. */
+const NONCE_TAGS = new Set(['SCRIPT', 'LINK', 'STYLE']);
+/** Google's sign-in button frame, whose id is a random number per load (gsi_<digits>_<digits>). */
+const GSI_FRAME_ID = /^gsi_[0-9]{1,8}_[0-9]{1,8}$/;
+
+/** A URL value as scrubLeaks reads it: the path is kept, the query is checked as text. */
+function urlParts(v: string, parts: string[], kept: string[]): void {
+  const q = v.indexOf('?');
+  if (q >= 0) parts.push(v.slice(q + 1).replace(/SCRUBBED/g, ''));
+  kept.push(v);
+}
 
 /** What may stand between the groups of a split number: spaces, a tab, a non-breaking space, a dot, an underscore, a dash or a slash. */
 const SEP = '[ \\t\\u00a0._/-]+';
@@ -127,13 +142,23 @@ export function scrubLeaks(html: string): string[] {
         for (const name of el.getAttributeNames()) {
           const a = name.toLowerCase();
           const v = el.getAttribute(name) ?? '';
+          const tag = el.tagName.toUpperCase();
           if (/^on/.test(a)) out.add('eventHandler');
-          else if (URL_ATTRS.has(a)) {
-            // The path stays, so digits may: only the query must be zeroed. Identifiers may not show anywhere.
-            const q = v.indexOf('?');
-            if (q >= 0) parts.push(v.slice(q + 1).replace(/SCRUBBED/g, ''));
-            kept.push(v);
-          } else if (a === 'content' && el.tagName.toUpperCase() === 'META' && (el.getAttribute('http-equiv') || el.getAttribute('name') === 'viewport' || /^msapplication-/i.test(el.getAttribute('name') ?? ''))) kept.push(v);
+          // The path stays, so digits may: only the query must be zeroed. Identifiers may not show anywhere.
+          else if (URL_ATTRS.has(a)) urlParts(v, parts, kept);
+          // An image set: each candidate is a URL and a size (2x, 640w), so only the URLs' queries are checked.
+          else if (a === 'srcset') {
+            for (const c of v.split(',')) {
+              const [url, size, ...rest] = c.trim().split(/\s+/);
+              if (url) urlParts(url, parts, kept);
+              if (rest.length > 0 || (size !== undefined && !/^[0-9]+(?:\.[0-9]+)?[wx]$/.test(size))) parts.push(c);
+            }
+          } else if (a === 'nonce' && NONCE_TAGS.has(tag)) continue;
+          else if (a === 'id' && tag === 'IFRAME' && GSI_FRAME_ID.test(v)) continue;
+          else if (a === 'content' && tag === 'META' && (el.getAttribute('http-equiv') || el.getAttribute('name') === 'viewport' || /^msapplication-/i.test(el.getAttribute('name') ?? ''))) kept.push(v);
+          // A page's preview image (og:image and the like) is a URL.
+          else if (a === 'content' && tag === 'META' && /^https:\/\/[^\s?#]+(?:\?[^\s#]*)?$/.test(v)) urlParts(v, parts, kept);
+          else if (SVG_GEOMETRY.has(a)) kept.push(v.replace(/\.[0-9]+/g, '.0'));
           else if (NAME_ATTRS.has(a)) kept.push(v);
           else parts.push(v);
         }

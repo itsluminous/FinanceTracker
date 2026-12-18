@@ -68,6 +68,22 @@ describe('scrub checks on a saved page', () => {
     expect(scrubLeaks('<meta name="description" content="Since 2010">')).toEqual(['digits']);
   });
 
+  it("lets through SVG drawing values, image sets, nonces, a preview image and Google's sign-in frame, and nothing more", () => {
+    const svg = `<svg viewBox="0 0 24 24"><g clip-path="url(#a_1_2)" mask="url(#m_3)" transform="matrix(0.${'7'.repeat(17)},0,0,1,0,0)"><path d="M1.${'3'.repeat(16)} 2z" fill-opacity="0.4" stroke-opacity="0.5" stroke-miterlimit="10"/></g><image xlink:href="data:image/png;base64,SCRUBBED"/></svg>`;
+    expect(scrubLeaks(svg)).toEqual([]);
+    expect(scrubLeaks('<img srcset="/i/logo-120.png 1x, /i/logo-240.png 2x, /i/w.png 640w"><input max="00000000" min="0" step="1">')).toEqual([]);
+    expect(scrubLeaks(`<script nonce="Ab${'12'.repeat(8)}"></script><link nonce="9x"><style nonce="7"></style><iframe id="gsi_12345_678901"></iframe>`)).toEqual([]);
+    expect(scrubLeaks('<meta property="og:image" content="https://groww.in/logo-270.png">')).toEqual([]);
+    // A long run with no decimal point is still a run; a query, a size word or a nonce elsewhere is still text.
+    expect(scrubLeaks(`<svg><path d="M${'12'.repeat(6)} 0"/></svg>`)).toEqual(['longDigitRun']);
+    expect(scrubLeaks('<img srcset="/i/a.png?u=42 2x">')).toEqual(['digits']);
+    expect(scrubLeaks('<img srcset="/i/a.png 2x for 7">')).toEqual(['digits']);
+    expect(scrubLeaks('<div nonce="5">x</div>')).toEqual(['digits']);
+    expect(scrubLeaks('<meta property="og:image" content="https://groww.in/a.png?id=42">')).toEqual(['digits']);
+    expect(scrubLeaks('<div id="gsi_12345_678901"></div>')).toEqual(['longDigitRun']);
+    expect(scrubLeaks('<iframe id="gsi_12345_678901x"></iframe>')).toEqual(['longDigitRun']);
+  });
+
   it('names each leak, even with letters around it and in attributes', () => {
     // Digits zeroed but the issuer letter left: the ISIN still shows which company it is.
     expect(scrubLeaks('<table><tr><td>NAMEINE000A00000Equity</td></tr></table>')).toEqual(['isin']);
