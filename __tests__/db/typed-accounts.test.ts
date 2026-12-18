@@ -34,6 +34,8 @@ describe('typed account helpers', () => {
     expect(typedCategoriesFor('india_post')).toEqual(['ppf']);
     expect(typedCategoriesFor('sbi')).toEqual([]);
     expect(typedCategoriesFor('hdfc')).toEqual([]);
+    // Groww is read for funds, stocks and gold: only bonds and US stocks are typed in.
+    expect(typedCategoriesFor('groww')).toEqual(['bonds', 'us_stocks']);
     expect(typedCategoriesFor('nobody')).toEqual([]);
   });
 

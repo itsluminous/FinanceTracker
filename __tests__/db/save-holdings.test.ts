@@ -82,6 +82,13 @@ describe('saveMyHoldings', () => {
     expect(rpcs).toEqual([]);
   });
 
+  it('refuses a Groww holding in a category Groww leaves to be typed in (bonds), before the values RPC', async () => {
+    const { db, rpcs } = recordingDb([own()]);
+    const groww = write({ provider: 'groww', providerName: 'Groww', target: 'holdings', holdings: [{ ref: 's-00000000000001', kind: 'demat_bond', label: 'Bond', valuePaise: 100 }] });
+    await expect(saveMyHoldings(db, ME, groww)).rejects.toThrow('holding outside the provider categories');
+    expect(rpcs).toEqual([]);
+  });
+
   it('saves nothing for an empty read, after the member check', async () => {
     const { db, queries, rpcs } = recordingDb([own()]);
     expect(await saveMyHoldings(db, ME, write({ holdings: [] }))).toBe(0);

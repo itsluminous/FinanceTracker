@@ -1,5 +1,8 @@
-/** Groww's kind rules and refs, on made-up names in the forms Groww shows them. */
-import { growwFundKind, growwStockKind, nameRef } from '../adapters/groww';
+/** Groww's kind rules, refs and security prompt, on made-up names and pages. */
+import * as fs from 'fs';
+import * as path from 'path';
+import { growwAdapter, growwFundKind, growwStockKind, nameRef } from '../adapters/groww';
+import { parsePage } from '../testing/fixture-harness';
 import { CLOSED_WHEN_ABSENT, HOLDING_KINDS, TARGET_HOLDING_KINDS } from '../types';
 
 describe('Groww stock kinds', () => {
@@ -16,6 +19,9 @@ describe('Groww stock kinds', () => {
     ['ZZ Nifty Bank ETF', 'fund_equity'],
     ['ZZ Sensex ETF', 'fund_equity'],
     ['ZZ Nifty Next 50 ETF', 'fund_equity'],
+    ['ZZ Gold Jewellers Ltd', 'demat_share'],
+    ['ZZ Silver Coins Ltd', 'demat_share'],
+    ['ZZ Bondworks Engineering', 'demat_share'],
   ] as const)('%s is %s', (name, kind) => {
     expect(growwStockKind(name)).toBe(kind);
   });
@@ -34,7 +40,12 @@ describe('Groww stock kinds', () => {
     'ZZ Sample Partly Paid',
     'ZZ Sample Rights',
     'SGB ZZ 2031 Sovereign Gold Bond',
-    'ZZ Silver Coins Ltd',
+    'SGBZZ28V',
+    '7.26% GS 2033',
+    '7.75% ZZ SDL 2034',
+    'ZZLIQUIDCASE',
+    'ZZNIFTY',
+    'ZZMAFANG',
     '0000',
     '',
   ])('%s is refused', (name) => {
@@ -56,6 +67,8 @@ describe('Groww fund kinds', () => {
     ['ZZ Gilt Fund Direct Growth', 'fund_debt'],
     ['ZZ Sample Gold Fund Direct Growth', 'fund_gold'],
     ['ZZ Gold ETF FoF Direct Growth', 'fund_gold'],
+    ['ZZ Banking & PSU Fund Direct Growth', 'fund_debt'],
+    ['ZZ Arbitrage Equity Fund Direct Growth', 'fund_debt'],
   ] as const)('%s is %s', (name, kind) => {
     expect(growwFundKind(name)).toBe(kind);
   });
@@ -72,6 +85,13 @@ describe('Groww fund kinds', () => {
     'ZZ Retirement Fund Direct Growth',
     'ZZ Gold and Silver Fund Direct Growth',
     'ZZ Sample Fund Direct Growth',
+    'ZZ Equity & Debt Fund Direct Growth',
+    'ZZ Equity Income Fund Direct Growth',
+    'ZZ CRISIL-IBX AAA Financial Services Index Sep 2027 Fund',
+    'ZZ MSCI EAFE Top 100 Select Index Fund',
+    'ZZ ASEAN Equity Off-shore Fund',
+    'ZZ World Gold Fund of Fund',
+    'ZZ Equity FoF Direct Growth',
     '',
   ])('%s is refused', (name) => {
     expect(growwFundKind(name)).toBeNull();
@@ -92,5 +112,18 @@ describe('Groww refs and the silver kind', () => {
     expect(HOLDING_KINDS.silver_etf).toBe('gold_etfs_funds');
     expect(CLOSED_WHEN_ABSENT).toContain('silver_etf');
     expect(TARGET_HOLDING_KINDS.holdings).toContain('silver_etf');
+  });
+});
+
+describe('Groww security prompt', () => {
+  const fixture = (f: string) => fs.readFileSync(path.join(__dirname, '../__fixtures__/groww/mobile', f), 'utf8');
+  const view = (url: string, html: string) => growwAdapter.classify(parsePage(url, html)).view;
+
+  it('is read from what a signed-out page shows, never from a script or a signed-in page', () => {
+    expect(view('https://groww.in/login', fixture('security.html'))).toBe('security_prompt');
+    const banner = fixture('explore.html').replace('Most bought on Groww', 'Beware of suspicious calls');
+    expect(view('https://groww.in/stocks/user/explore', banner)).toBe('home');
+    const script = fixture('login.html').replace('</body>', '<script>var t="unusual activity";</script></body>');
+    expect(view('https://groww.in/login', script)).toBe('login');
   });
 });

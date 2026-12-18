@@ -69,8 +69,10 @@ const ETF = /ETF\b|BEES\b|^SETF|\bEXCHANGE TRADED\b/;
 const EQUITY_INDEX = /NIFTY|NIF50|NIFBK|SENSEX|\bBSE\b|JUNIOR|NEXT ?50|MIDCAP|MID ?150|SMALLCAP|SMALL ?250|\bBANK|PSU|CPSE|PHARMA|INFRA|MOMENTUM|ALPHA|LOW ?VOL|QUALITY|VALUE|\bIT\b|CONSUMPTION|HEALTHCARE/;
 /** Words of an ETF that is not equity: debt, liquid, outside India. Gold and silver are told apart first. */
 const ETF_NOT_EQUITY = /LIQUID|GILT|BOND|BHARAT BOND|\bSDL\b|G-?SEC|DEBT|MONEY MARKET|OVERNIGHT|NASDAQ|\bMON ?100|FANG|HANG ?SENG|HNGSNG|\bNYSE\b|S&P|SP500|\bUS\b|GLOBAL|INTERNATIONAL|CHINA|JAPAN|TAIWAN/;
-/** Words of a listed security that is not a plain share. */
-const NOT_A_SHARE = /\bREIT\b|\bINVIT\b|\bTRUST\b|\bBOND|\bNCD\b|DEBENTURE|PARTLY PAID|\bRIGHTS?\b|\bWARRANTS?\b|\bPREF(ERENCE)?\b|\bFUND\b|\bSGB\b|SOVEREIGN|\bT-?BILL|\bGOI\b/;
+/** Words of a listed security that is not a plain share: a REIT, an InvIT, a bond, a gold bond, a government security, a right. */
+const NOT_A_SHARE = /\bREIT\b|\bINVIT\b|\bTRUST\b|\bBONDS?\b|\bNCD\b|DEBENTURE|PARTLY PAID|\bRIGHTS?\b|\bWARRANTS?\b|\bPREF(ERENCE)?\b|\bFUND\b|\bSGB|SOVEREIGN|\bT-?BILL|\bGOI\b|%|\bGS\b|\bSDL\b|G-?SEC|\bGILT\b/;
+/** Words of an index, a liquid scheme or a market outside India in a name that does not say ETF: a fund's symbol, never a share. */
+const FUND_SYMBOL = /LIQUID|NIFTY|SENSEX|NASDAQ|FANG|HANG ?SENG|\bMON ?100\b|\bBEES/;
 
 /**
  * The kind a stock row is saved as, from its name only, or null when the name does not say,
@@ -79,8 +81,9 @@ const NOT_A_SHARE = /\bREIT\b|\bINVIT\b|\bTRUST\b|\bBOND|\bNCD\b|DEBENTURE|PARTL
  *   (saved with gold, the reader's pick when kupraki left it open)
  * - an ETF that names an Indian equity index and nothing else: fund_equity (kupraki's answer)
  * - any other ETF: null
- * - a sovereign gold bond, a REIT, an InvIT, a bond, a debenture, a right or a fund: null
- * - anything else: a listed share (demat_share)
+ * - a sovereign gold bond, a REIT, an InvIT, a bond, a government security, a debenture, a right,
+ *   a fund, or a name with an index or liquid word but no ETF word (a symbol): null
+ * - anything else: a listed share (demat_share), gold or silver in its name included (a jeweller)
  */
 export function growwStockKind(name: string): HoldingKind | null {
   const n = fold(name);
@@ -93,29 +96,37 @@ export function growwStockKind(name: string): HoldingKind | null {
     if (silver || gold) return null;
     return EQUITY_INDEX.test(n) && !ETF_NOT_EQUITY.test(n) ? 'fund_equity' : null;
   }
-  return NOT_A_SHARE.test(n) || /SILVER|GOLD/.test(n) ? null : 'demat_share';
+  return NOT_A_SHARE.test(n) || FUND_SYMBOL.test(n) ? null : 'demat_share';
 }
 
 /** A fund's name that says it is not plainly equity, debt or gold: hybrid, outside India, silver, a fund of funds. */
-const FUND_UNSURE = /HYBRID|BALANCED|ASSET ALLOCATION|MULTI ?ASSET|EQUITY SAVINGS|RETIREMENT|CHILDREN|PENSION|SILVER|NASDAQ|\bUS\b|U\.S\.|GLOBAL|INTERNATIONAL|WORLD|OVERSEAS|EMERGING MARKETS|CHINA|JAPAN|TAIWAN|EUROPE|ASIA|S&P|FOF|FUND OF FUNDS?\b|COMMODIT/;
+const FUND_UNSURE = /HYBRID|BALANCED|ASSET ALLOCATION|MULTI ?ASSET|EQUITY SAVINGS|EQUITY (?:&|AND) DEBT|RETIREMENT|CHILDREN|PENSION|SILVER|NASDAQ|\bUS\b|U\.S\.|GLOBAL|INTERNATIONAL|WORLD|OVERSEAS|OFF-?SHORE|EMERGING MARKETS|CHINA|JAPAN|TAIWAN|EUROPE|ASIA|ASEAN|MSCI|EAFE|S&P|COMMODIT|MINING|CRISIL|\bIBX\b|\bAAA\b/;
+/** A fund of funds: unsure, except one over gold. */
+const FOF = /\bFOF\b|FUND OF FUNDS?\b/;
 /** Words of a debt fund. Arbitrage funds are saved as debt (the reader's pick when kupraki left it open). */
+const FUND_DEBT_ANYWAY = /ARBITRAGE|BANKING (?:&|AND) PSU/;
 const FUND_DEBT = /ARBITRAGE|LIQUID|OVERNIGHT|MONEY MARKET|ULTRA SHORT|LOW DURATION|SHORT DURATION|SHORT TERM|MEDIUM DURATION|MEDIUM TO LONG|LONG DURATION|DYNAMIC BOND|CORPORATE BOND|BANKING (?:&|AND) PSU|CREDIT RISK|\bGILT|FLOATER|FLOATING RATE|TARGET MATURITY|\bSDL\b|G-?SEC|CONSTANT MATURITY|\bDEBT\b|\bBOND\b|\bINCOME\b|SAVINGS FUND/;
 /** Words of an equity fund: a market cap, a style, a theme, ELSS, an Indian equity index. */
 const FUND_EQUITY = /\bEQUITY|\bEQUITIES|\bCAP\b|LARGE ?CAP|MID ?CAP|SMALL ?CAP|FLEXI ?CAP|MULTI ?CAP|BLUECHIP|BLUE CHIP|\bELSS\b|TAX SAVER|TAX SAVING|FOCUSED|\bVALUE\b|CONTRA|DIVIDEND YIELD|OPPORTUNIT|\bTOP \d+|NIFTY|SENSEX|\bINDEX\b|THEMATIC|SECTORAL|INFRASTRUCTURE|PHARMA|HEALTHCARE|TECHNOLOGY|DIGITAL|CONSUMPTION|MANUFACTURING|BANKING|FINANCIAL SERVICES|MOMENTUM|QUALITY|INNOVATION|BUSINESS CYCLE|SPECIAL SITUATIONS|\bMNC\b|\bESG\b|TRANSPORTATION|ENERGY|\bPSU\b|LOGISTICS/;
 
 /**
  * The kind a fund row is saved as, from its name only (Groww's list shows no category), or null:
- * a name that says hybrid, outside India, silver or a fund of funds other than gold is null; gold
- * is fund_gold; debt words (and arbitrage) are fund_debt; equity words are fund_equity; anything
- * else is null. Debt is checked before equity, so "Banking & PSU" and an index of bonds are debt.
+ * - a name that says hybrid, outside India, silver, a bond index or a commodity: null
+ * - gold (a gold fund, or a fund of funds over gold): fund_gold
+ * - any other fund of funds: null
+ * - arbitrage and Banking & PSU: fund_debt (kupraki's answer for arbitrage)
+ * - debt words only: fund_debt; equity words only: fund_equity
+ * - both, or neither: null ("Equity Income", "Equity & Debt")
  */
 export function growwFundKind(name: string): HoldingKind | null {
   const n = fold(name);
-  if (!/[A-Z]/.test(n)) return null;
-  if (/GOLD/.test(n)) return /SILVER/.test(n) ? null : 'fund_gold';
-  if (FUND_UNSURE.test(n)) return null;
-  if (FUND_DEBT.test(n)) return 'fund_debt';
-  return FUND_EQUITY.test(n) ? 'fund_equity' : null;
+  if (!/[A-Z]/.test(n) || FUND_UNSURE.test(n)) return null;
+  if (/GOLD/.test(n)) return 'fund_gold';
+  if (FOF.test(n)) return null;
+  if (FUND_DEBT_ANYWAY.test(n)) return 'fund_debt';
+  const debt = FUND_DEBT.test(n);
+  const equity = FUND_EQUITY.test(n);
+  return debt === equity ? null : debt ? 'fund_debt' : 'fund_equity';
 }
 
 /**
@@ -184,12 +195,13 @@ function wholeRupeesPaise(raw: string): number {
 
 /**
  * The rows sum to the total within the rounding the page leaves: the total is in whole rupees,
- * so up to one rupee off, plus half a rupee for each row a page shows in whole rupees.
+ * so up to one rupee off, plus up to one rupee for each row a page shows in whole rupees (whether
+ * Groww rounds or cuts the paise is not known).
  */
 function sumAgrees(rowsPaise: readonly number[], totalPaise: number, wholeRupeeRows: boolean): boolean {
   if (!Number.isSafeInteger(totalPaise) || totalPaise <= 0) return false;
   const sum = rowsPaise.reduce((a, b) => a + b, 0);
-  const slack = 99 + (wholeRupeeRows ? 50 * rowsPaise.length : 0);
+  const slack = 99 + (wholeRupeeRows ? 99 * rowsPaise.length : 0);
   return Math.abs(sum - totalPaise) <= slack;
 }
 
@@ -244,7 +256,7 @@ const FUND_PILLS = new Set(['SIP']);
  * not as captured: the column switch at Current (Invested), and rows whose name side holds the
  * name and at most one known pill, and whose value side holds the current value and the invested
  * amount, both in whole rupees. The name side's id is a form of the name too, but not always the
- * same text (2 of 26 rows in the capture), so the shown name is the one read.
+ * same text in the capture, so the shown name is the one read.
  */
 export function fundRows(doc: Document): { rows: GrowwRow[]; count: string; total: string } | null {
   const switches = doc.querySelectorAll(SEL.fundSwitch);
@@ -382,8 +394,17 @@ function overlayShown(doc: Document): boolean {
   return Array.from(doc.querySelectorAll(BLOCKERS.join(', '))).some((el) => isActionable(el));
 }
 
+/** The page's text as a person reads it: scripts, styles and templates left out. */
+function shownText(doc: Document): string {
+  const body = doc.body?.cloneNode(true) as HTMLElement | undefined;
+  if (!body) return '';
+  for (const el of Array.from(body.querySelectorAll('script, style, noscript, template'))) el.remove();
+  return text(body);
+}
+
+/** A sign-in page that says the account is locked, or that the password or PIN must change. Never a signed-in page. */
 function isSecurityPrompt(doc: Document): boolean {
-  return SECURITY_TEXT.test(text(doc.body));
+  return !isSignedIn(doc) && SECURITY_TEXT.test(shownText(doc));
 }
 
 /** Which list the page is, if it is one: the stocks table, or the funds list. */

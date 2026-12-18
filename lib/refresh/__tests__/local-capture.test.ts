@@ -82,6 +82,10 @@ describe('scrub checks on a saved page', () => {
     expect(scrubLeaks('<meta property="og:image" content="https://groww.in/a.png?id=42">')).toEqual(['digits']);
     expect(scrubLeaks('<div id="gsi_12345_678901"></div>')).toEqual(['longDigitRun']);
     expect(scrubLeaks('<iframe id="gsi_12345_678901x"></iframe>')).toEqual(['longDigitRun']);
+    // A field limit is kept only when short; an amount there is still text.
+    expect(scrubLeaks('<input type="number" min="1" max="4523871">')).toEqual(['digits']);
+    expect(scrubLeaks('<img srcset="/a.png 987654w">')).toEqual(['digits']);
+    expect(scrubLeaks('<meta name="description" content="https://groww.in/plans-2026">')).toEqual(['digits']);
   });
 
   it('names each leak, even with letters around it and in attributes', () => {

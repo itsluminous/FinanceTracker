@@ -47,12 +47,20 @@ describe('Groww end to end (user_types, phone width)', () => {
     expect(r.host.currentUrl).toBe(GROWW.funds);
   });
 
-  const stocksRefused = ['count-off', 'total-off', 'reit', 'pill', 'same-name', 'loading', 'market-price'];
+  it('a stocks list that opens on another column: the app taps its switch once, then reads', async () => {
+    const r = rig({ stocksFirst: 'stocks-market-price.html' });
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.sink.saves.map((s) => s.holdings)).toEqual([BOTH]);
+    expect(r.host.clicks()).toEqual([SEL.dashboardTab, SEL.stockSwitch, SEL.barFunds, SEL.fundSwitch]);
+  });
+
+  const stocksRefused = ['count-off', 'total-off', 'reit', 'pill', 'same-name', 'loading'];
   for (const name of stocksRefused) {
     it(`stocks-${name}: the whole read is refused and nothing is saved, not even the funds`, async () => {
       const r = rig({ stocks: `stocks-${name}.html` });
       const summary = await r.run();
-      expect(stepCodes(summary)[1]).toMatch(/^read:holdings=failed\(/);
+      expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
       expect(r.sink.saves).toEqual([]);
     });
   }
@@ -62,7 +70,7 @@ describe('Groww end to end (user_types, phone width)', () => {
     it(`funds-${name}: the whole read is refused and nothing is saved, not even the stocks`, async () => {
       const r = rig({ funds: `funds-${name}.html` });
       const summary = await r.run();
-      expect(stepCodes(summary)[1]).toMatch(/^read:holdings=failed\(/);
+      expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
       expect(r.sink.saves).toEqual([]);
       // No row, sheet or Sort control is ever tapped.
       tapsOnly(r.host.clicks());
@@ -72,7 +80,7 @@ describe('Groww end to end (user_types, phone width)', () => {
   it('a list that opens with the funds sheet up stops before any tap on it', async () => {
     const r = rig({ fundsFirst: 'funds-sheet.html' });
     const summary = await r.run();
-    expect(stepCodes(summary)[1]).toMatch(/^read:holdings=failed\(/);
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
     expect(r.sink.saves).toEqual([]);
     expect(r.host.clicks()).toEqual([SEL.dashboardTab, SEL.barFunds]);
   });

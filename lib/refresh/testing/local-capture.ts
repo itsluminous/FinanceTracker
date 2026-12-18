@@ -66,7 +66,9 @@ const NAME_ATTRS = new Set(['id', 'name', 'class', 'for', 'type', 'role', 'maxle
   // A form field's limits, SVG drawing values, and references to an element's own id (Kite, 2026-12-18).
   'minlength', 'pattern', 'opacity', 'font-size', 'x1', 'x2', 'y1', 'y2', 'aria-controls', 'aria-labelledby', 'aria-describedby',
   // More SVG drawing values, and a form field's numeric limits (Groww, 2026-12-18).
-  'fill-opacity', 'stroke-opacity', 'stroke-miterlimit', 'stroke-linecap', 'stroke-linejoin', 'clip-path', 'mask', 'min', 'max', 'step']);
+  'fill-opacity', 'stroke-opacity', 'stroke-miterlimit', 'stroke-linecap', 'stroke-linejoin', 'clip-path', 'mask']);
+/** A form field's numeric limits: kept only when short (min="0", maxlength-like), else checked as text. */
+const LIMIT_ATTRS = new Set(['min', 'max', 'step']);
 /** URL attributes: their path stays, so only the query is checked. */
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href']);
 /** SVG geometry: long decimal fractions are drawing precision, so fractions are cut before the identifier checks. */
@@ -151,13 +153,15 @@ export function scrubLeaks(html: string): string[] {
             for (const c of v.split(',')) {
               const [url, size, ...rest] = c.trim().split(/\s+/);
               if (url) urlParts(url, parts, kept);
-              if (rest.length > 0 || (size !== undefined && !/^[0-9]+(?:\.[0-9]+)?[wx]$/.test(size))) parts.push(c);
+              if (rest.length > 0 || (size !== undefined && !/^[0-9]{1,5}(?:\.[0-9]{1,2})?[wx]$/.test(size))) parts.push(c);
             }
           } else if (a === 'nonce' && NONCE_TAGS.has(tag)) continue;
           else if (a === 'id' && tag === 'IFRAME' && GSI_FRAME_ID.test(v)) continue;
           else if (a === 'content' && tag === 'META' && (el.getAttribute('http-equiv') || el.getAttribute('name') === 'viewport' || /^msapplication-/i.test(el.getAttribute('name') ?? ''))) kept.push(v);
-          // A page's preview image (og:image and the like) is a URL.
-          else if (a === 'content' && tag === 'META' && /^https:\/\/[^\s?#]+(?:\?[^\s#]*)?$/.test(v)) urlParts(v, parts, kept);
+          // A page's preview image (og:image, twitter:image, image) is a URL to an image file. The
+          // capture's scrub masks some of these meta names, so the file type is what is checked.
+          else if (a === 'content' && tag === 'META' && /^https:\/\/[^\s?#]+\.(?:png|jpe?g|webp|gif|svg|avif)(?:\?[^\s#]*)?$/i.test(v)) urlParts(v, parts, kept);
+          else if (LIMIT_ATTRS.has(a) && /^-?[0-9]{1,2}(?:\.[0-9]{1,2})?$|^0+$/.test(v)) kept.push(v);
           else if (SVG_GEOMETRY.has(a)) kept.push(v.replace(/\.[0-9]+/g, '.0'));
           else if (NAME_ATTRS.has(a)) kept.push(v);
           else parts.push(v);

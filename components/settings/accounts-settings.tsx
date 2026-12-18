@@ -433,6 +433,17 @@ function readsLine(login: ProviderLogin, provider: ProviderEntry | null): string
   return t('accounts.willRead', { items: provider.yields.map((y) => t(YIELD_TEXT[y])).join(', ') });
 }
 
+/** For a provider read only in part: the categories its reader leaves to be typed in. */
+export function typedTooLine(provider: ProviderEntry): string {
+  // A title inside a sentence: "Bonds" reads "bonds", "US stocks" stays as it is.
+  const inSentence = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+  const names = (provider.typedCategories ?? []).flatMap((c) => {
+    const cat = categoryById(c);
+    return cat ? [inSentence(t(cat.title))] : [];
+  });
+  return t('accounts.typedToo', { categories: names.join(' and ') });
+}
+
 function LoginCard({ login, onEdit, onDelete }: { login: ProviderLogin; onEdit: () => void; onDelete: () => void }) {
   const provider = providerById(login.provider);
   const name = provider?.displayName ?? login.provider;
@@ -445,6 +456,9 @@ function LoginCard({ login, onEdit, onDelete }: { login: ProviderLogin; onEdit: 
           </p>
           <p className="text-sm text-muted-foreground">{savedLine(login, provider)}</p>
           <p className="text-sm text-muted-foreground">{readsLine(login, provider)}</p>
+          {provider && provider.reader === 'ported' && (provider.typedCategories ?? []).length > 0 ? (
+            <p className="text-sm text-muted-foreground">{typedTooLine(provider)}</p>
+          ) : null}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={onEdit} aria-label={t('accounts.editAria', { login: `${name}, ${login.label}` })}>

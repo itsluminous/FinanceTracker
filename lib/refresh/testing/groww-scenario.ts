@@ -26,8 +26,10 @@ export const GROWW = {
 };
 
 export interface GrowwScenario {
-  /** The stocks list served: a file in mobile/ (default stocks.html). */
+  /** The stocks list served once its column shows current values: a file in mobile/ (default stocks.html). */
   stocks?: string;
+  /** The stocks list as it first opens, when it opens on another column (default: as `stocks`). */
+  stocksFirst?: string;
   /** The funds list once its column shows current values: a file in mobile/ (default funds.html). */
   funds?: string;
   /** The funds list as it first opens, before the column switch (default funds-day-change.html). */
@@ -46,14 +48,15 @@ export function growwHost(clock: FakeClock, sc: GrowwScenario = {}): FakeHost {
       [GROWW.landing]: page('landing.html'),
       [GROWW.login]: page('login.html'),
       [GROWW.explore]: page('explore.html'),
-      [GROWW.stocks]: page(sc.stocks ?? 'stocks.html'),
+      [GROWW.stocks]: page(sc.stocksFirst ?? sc.stocks ?? 'stocks.html'),
+      'groww:stocks-current': page(sc.stocks ?? 'stocks.html'),
       [GROWW.funds]: page(first),
       // The funds list redrawn after its column switch.
       'groww:funds-current': page(sc.funds ?? 'funds.html'),
     },
     clicks: {
       [GROWW.explore]: { [SEL.dashboardTab]: { goto: GROWW.stocks }, [SEL.barFunds]: { goto: sc.sessionLost ? GROWW.login : GROWW.funds } },
-      [GROWW.stocks]: { [SEL.barFunds]: { goto: sc.sessionLost ? GROWW.login : GROWW.funds } },
+      [GROWW.stocks]: { [SEL.stockSwitch]: { morph: 'groww:stocks-current' }, [SEL.barFunds]: { goto: sc.sessionLost ? GROWW.login : GROWW.funds } },
       [GROWW.funds]: { [SEL.fundSwitch]: { morph: 'groww:funds-current' }, [SEL.barStocks]: { goto: GROWW.stocks } },
     },
     redirects: {},

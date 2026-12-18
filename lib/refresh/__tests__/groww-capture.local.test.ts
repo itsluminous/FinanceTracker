@@ -29,8 +29,8 @@ interface Want {
   view: View;
   stocks?: string;
   funds?: string;
-  /** The number of rows the capture's notes give for the list (NOTES.md, sections 4 and 5). */
-  rows?: number;
+  /** A list page at current values: every row on it must read. */
+  list?: boolean;
 }
 const WANT: Record<string, Want> = {
   'mobile/groww-landing.html': { url: `${G}/`, view: 'login' },
@@ -38,14 +38,14 @@ const WANT: Record<string, Want> = {
   'mobile/login-state-10.html': { url: `${G}/login/enter`, view: 'login' },
   'mobile/login-state-11.html': { url: `${G}/stocks/user/explore`, view: 'home', stocks: GROWW_SEL.dashboardTab, funds: GROWW_SEL.barFunds },
   'mobile/groww-home-stocks-explore.html': { url: `${G}/stocks/user/explore`, view: 'home', stocks: GROWW_SEL.dashboardTab, funds: GROWW_SEL.barFunds },
-  'mobile/groww-stocks-holdings.html': { url: `${G}/stocks/user/investments`, view: 'accounts', stocks: 'ready', funds: GROWW_SEL.barFunds, rows: 32 },
+  'mobile/groww-stocks-holdings.html': { url: `${G}/stocks/user/investments`, view: 'accounts', stocks: 'ready', funds: GROWW_SEL.barFunds, list: true },
   // The scrub turned this column's "1D" into "0D", a label the reader does not know, so it stops.
   'mobile/groww-stocks-holdings.col-market-price.html': { url: `${G}/stocks/user/investments`, view: 'accounts', stocks: 'blocked', funds: GROWW_SEL.barFunds },
   'mobile/groww-stocks-holdings.col-returns.html': { url: `${G}/stocks/user/investments`, view: 'accounts', stocks: GROWW_SEL.stockSwitch, funds: GROWW_SEL.barFunds },
   'mobile/groww-mf-holdings.html': { url: `${G}/mutual-funds/user/dashboard`, view: 'accounts', stocks: GROWW_SEL.barStocks, funds: GROWW_SEL.fundSwitch },
   'mobile/groww-mf-holdings.col-xirr.html': { url: `${G}/mutual-funds/user/dashboard`, view: 'accounts', stocks: GROWW_SEL.barStocks, funds: GROWW_SEL.fundSwitch },
   'mobile/groww-mf-holdings.col-returns.html': { url: `${G}/mutual-funds/user/dashboard`, view: 'accounts', stocks: GROWW_SEL.barStocks, funds: GROWW_SEL.fundSwitch },
-  'mobile/groww-mf-holdings.col-current-invested.html': { url: `${G}/mutual-funds/user/dashboard`, view: 'accounts', stocks: GROWW_SEL.barStocks, funds: 'ready', rows: 26 },
+  'mobile/groww-mf-holdings.col-current-invested.html': { url: `${G}/mutual-funds/user/dashboard`, view: 'accounts', stocks: GROWW_SEL.barStocks, funds: 'ready', list: true },
   'mobile/groww-account-menu.html': { url: `${G}/dashboard/profile`, view: 'unknown' },
   'mobile/groww-account-details.html': { url: `${G}/user/profile/basic-details`, view: 'unknown' },
 };
@@ -110,12 +110,15 @@ describeLocalCapture('GROWW_CAPTURE_DIR', 'Groww real pages', (dir) => {
     expect(drawn.length).toBe(0);
   });
 
-  it.each(pages.filter((f) => WANT[f].rows !== undefined))('%s: the list reads as captured, and the zeroed values are refused', (f) => {
+  it.each(pages.filter((f) => WANT[f].list))('%s: the list reads as captured, and the zeroed values are refused', (f) => {
     const page = load(f);
     const funds = f.includes('mf-');
     const t = funds ? fundRows(page.doc) : stockRows(page.doc);
     expect(t).not.toBeNull();
-    expect(t!.rows.length).toBe(WANT[f].rows);
+    // Every row on the page reads: the count of row elements, not a count kept in git.
+    const shown = page.doc.querySelectorAll(funds ? GROWW_SEL.fundRow : GROWW_SEL.stockRow).length;
+    expect(shown).toBeGreaterThan(0);
+    expect(t!.rows.length).toBe(shown);
     // Counts and totals are scrubbed to zeros: they read, but do not match the rows.
     expect(t!.count).toMatch(/^\(0+\)$/);
     expect(t!.total).toMatch(/^\u20b9[0,]+$/);
