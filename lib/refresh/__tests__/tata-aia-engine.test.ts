@@ -28,13 +28,20 @@ function host(clock: FakeClock, dashboard = 'dashboard.html'): FakeHost {
     pages: {
       [URL_.login]: page('login.html'),
       [URL_.dashboard]: page(dashboard),
+      // The dashboard once the KYC popup is closed.
+      'tata:dashboard': page('dashboard.html'),
       'tata:menu-open': page('menu-open.html'),
       'tata:logout-confirm': page('logout-confirm.html'),
       [URL_.out]: page('logged-out.html'),
     },
     clicks: {
       // One Next.js route: the menu and the confirmation are redraws in place on the dashboard's URL.
-      [URL_.dashboard]: { [SEL.menu]: { morph: 'tata:menu-open' }, [SEL.logout]: { morph: 'tata:logout-confirm' }, [SEL.logoutYes]: { goto: URL_.out } },
+      [URL_.dashboard]: {
+        [SEL.kycClose]: { morph: 'tata:dashboard' },
+        [SEL.menu]: { morph: 'tata:menu-open' },
+        [SEL.logout]: { morph: 'tata:logout-confirm' },
+        [SEL.logoutYes]: { goto: URL_.out },
+      },
     },
     redirects: {},
     // user_types: the app never asks for the saved login name, and there is no date of birth to ask for.
@@ -69,15 +76,24 @@ describe('Tata AIA Life end to end (user_types, phone width)', () => {
     expect(r.host.currentUrl).toBe(URL_.out);
   });
 
-  for (const name of ['kyc', 'count-off', 'lapsed', 'ulip', 'monthly-word', 'off-schedule', 'same-last4', 'new-figure']) {
+  it('the KYC popup on the dashboard: the app closes it with its close icon only, then reads and logs out', async () => {
+    const r = rig('dashboard-kyc.html');
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.sink.saves.map((s) => s.holdings)).toEqual([held('mobile/dashboard.html')]);
+    expect(r.host.clicks()).toEqual([SEL.kycClose, SEL.menu, SEL.logout, SEL.logoutYes]);
+    expect(fills(r.host)).toEqual([]);
+  });
+
+  for (const name of ['kyc-other', 'count-off', 'lapsed', 'ulip', 'monthly-word', 'off-schedule', 'same-last4', 'new-figure']) {
     it(`dashboard-${name}: the whole read is refused and nothing is saved`, async () => {
       const r = rig(`dashboard-${name}.html`);
       const summary = await r.run();
       expect(stepCodes(summary)[0]).toBe('login=done');
       expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
       expect(r.sink.saves).toEqual([]);
-      // The logout still runs after a refused read, except under the KYC popup: nothing is tapped there.
-      expect(r.host.clicks()).toEqual(name === 'kyc' ? [] : [SEL.menu, SEL.logout, SEL.logoutYes]);
+      // The logout still runs after a refused read, except under a popup: nothing is tapped there.
+      expect(r.host.clicks()).toEqual(name === 'kyc-other' ? [] : [SEL.menu, SEL.logout, SEL.logoutYes]);
     });
   }
 });

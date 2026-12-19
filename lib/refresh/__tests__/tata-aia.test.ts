@@ -4,7 +4,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { cardHolding, readCard, tataAiaAdapter as a, TATA_AIA_SEL as SEL, TATA_AIA_UNREADABLE } from '../adapters/tata-aia';
+import { cardHolding, kycPopup, readCard, tataAiaAdapter as a, TATA_AIA_SEL as SEL, TATA_AIA_UNREADABLE } from '../adapters/tata-aia';
 import { parsePage } from '../testing/fixture-harness';
 import { blockNetwork } from '../testing/network-guard';
 
@@ -50,14 +50,43 @@ describe('Tata AIA Life reader', () => {
     for (const [k, v] of bad) expect(cardHolding({ ...c, fields: { ...c.fields, [k]: v } }, '2026-12-05')).toBe(TATA_AIA_UNREADABLE);
   });
 
-  it('waits for the cards on a dashboard still loading, and never acts under a popup', () => {
-    const read = { kind: 'read', target: { kind: 'holdings' } } as const;
+  const read = { kind: 'read', target: { kind: 'holdings' } } as const;
+
+  it('waits for the cards on a dashboard still loading', () => {
     const loading = at('dashboard-loading.html');
     expect(a.next(read, loading, a.classify(loading))).toMatchObject({ type: 'waitFor' });
+  });
+
+  it('closes the KYC popup with its close icon only, and reads nothing under it (kupraki, 2026-12-19)', () => {
     const kyc = at('dashboard-kyc.html');
-    expect(a.next(read, kyc, a.classify(kyc))).toEqual({ type: 'blocked', reason: 'unknown_page' });
+    expect(a.next(read, kyc, a.classify(kyc))).toEqual({ type: 'click', selector: SEL.kycClose, label: 'Close the KYC popup', blockers: ['dialog[open]'] });
+    expect(a.extractHoldings(kyc, { kind: 'holdings', recordDate: '2026-12-05' })).toEqual([TATA_AIA_UNREADABLE]);
     expect(a.logout?.(kyc, a.classify(kyc))).toBeNull();
     expect(a.blockers).toContain(SEL.modal);
+  });
+
+  it('stops on any other popup, or the KYC popup changed in any way', () => {
+    const other = at('dashboard-kyc-other.html');
+    expect(a.next(read, other, a.classify(other))).toEqual({ type: 'blocked', reason: 'unknown_page' });
+    const base = fs.readFileSync(path.join(__dirname, '../__fixtures__/tata-aia/mobile/dashboard-kyc.html'), 'utf8');
+    const changed = [
+      base.replace('Verify Your KYC Details', 'Update Your KYC Details'),
+      base.replace('I confirm that above KYC details are correct', 'I agree to the new terms'),
+      base.replace('>Submit<', '>Pay now<'),
+      base.replace('Edit Details</p>', 'Edit Details</p><a href="/x">Update</a>'),
+      base.replace('Edit Details</p>', 'Edit Details</p><input type="text">'),
+      base.replace('Edit Details</p>', 'Edit Details</p><p class="cursor-pointer">Pay Premium</p>'),
+      base.replace('alt="close"', 'alt="plus"'),
+      // A second popup alongside it.
+      base.replace('</body>', '<dialog open><p>Renew now</p></dialog></body>'),
+    ];
+    for (const html of changed) {
+      expect(base).not.toBe(html);
+      const p = parsePage(D, html);
+      expect(kycPopup(p.doc)).toBeNull();
+      expect(a.next(read, p, a.classify(p))).toEqual({ type: 'blocked', reason: 'unknown_page' });
+    }
+    expect(kycPopup(parsePage(D, base).doc)).not.toBeNull();
   });
 
   it('a signed-in dashboard ends the login even under the KYC popup', () => {

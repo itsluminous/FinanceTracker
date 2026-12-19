@@ -104,6 +104,9 @@ KYC = (
     '<p>I confirm that above KYC details are correct</p><button disabled>Submit</button><p class="cursor-pointer">Edit Details</p></div></div>'
 )
 
+# The same popup with a second button: not the captured one, so it still stops the read.
+KYC_OTHER = KYC.replace('<button disabled>Submit</button>', '<button disabled>Submit</button><button>Update Now</button>')
+
 LOGOUT_CONFIRM = (
     '<div role="presentation" class="MuiModal-root" style="display: flex;"><div class="MuiBackdrop-root"></div><div>'
     '<p>Are you sure you want to logout?</p><p>Your session will be securely terminated. Thank you for choosing Tata AIA.</p>'
@@ -148,6 +151,7 @@ PAGES = {
     'dashboard.html': dashboard([A, B]),
     'dashboard-loading.html': loading(),
     'dashboard-kyc.html': dashboard([A, B], modal=KYC),
+    'dashboard-kyc-other.html': dashboard([A, B], modal=KYC_OTHER),
     'dashboard-count-off.html': dashboard([A, B], count=3),
     'dashboard-lapsed.html': dashboard([A, dict(B, status='Lapsed')]),
     'dashboard-ulip.html': dashboard([A, dict(B, type='ULIP')]),

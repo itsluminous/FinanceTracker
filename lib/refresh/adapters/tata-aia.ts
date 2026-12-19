@@ -30,11 +30,12 @@
  *   rule refuses it. The capture shows no such history, so the dashboard has nothing to read for it.
  * - A read is saved whole or not at all: one policy in doubt refuses the read with the UNREADABLE
  *   holding below, because the sink closes a policy a read no longer shows.
- * - The reader taps nothing on a signed-in page except the menu, Logout and its Yes. It never opens
- *   a card's View Details, Services or Download, Pay Premium, Profile, Offers, any Update link or
- *   any popup control. A shown popup stops the step (BLOCKERS). That includes the "Verify Your KYC
- *   Details" popup the portal shows on every visit to the dashboard: its Submit and Edit Details
- *   confirm or change details, and closing it is kupraki's decision (DECISIONS.md).
+ * - The reader taps nothing on a signed-in page except the KYC popup's close icon, the menu, Logout
+ *   and its Yes. It never opens a card's View Details, Services or Download, Pay Premium, Profile,
+ *   Offers or any Update link. A shown popup stops the step (BLOCKERS), with one exception: the
+ *   "Verify Your KYC Details" popup the portal shows on every visit to the dashboard is closed with
+ *   its close icon (kupraki, decision of 2026-12-19, DECISIONS.md), only when it matches the
+ *   capture exactly (kycPopup). Its checkbox, Submit and Edit Details are never touched.
  */
 import type { Action, CaptchaForm, CodeForm, Goal, LoginForm, ParsedPage, ProviderAdapter, Stage, UrlState } from '../adapter';
 import { isActionable } from '../dom';
@@ -112,6 +113,7 @@ const SEL = {
   logout: 'aside div.flex.flex-col.my-\\[16px\\] > div.cursor-pointer',
   logoutYes: 'button.logout-btn-postive',
   modal: 'div.MuiModal-root',
+  kycClose: 'div.MuiModal-root img.rotate-45[alt="close"]',
 } as const;
 
 /**
@@ -144,6 +146,31 @@ function shownText(doc: Document): string {
 /** A shown popup. MUI mounts a modal root only while it shows, so any one that is not hidden counts. */
 function overlayShown(doc: Document): boolean {
   return Array.from(doc.querySelectorAll(BLOCKERS.join(', '))).some((el) => isActionable(el));
+}
+
+/**
+ * The KYC popup exactly as captured, or null: the only shown popup on the page, a MUI modal whose
+ * own words include the title "Verify Your KYC Details" and "I confirm that above KYC details are
+ * correct", with one close icon, one button and it reads "Submit", one "Edit Details", and no
+ * link, field or other control. Any other popup, or this one changed in any of those ways, is not
+ * it, and stops the read.
+ */
+export function kycPopup(doc: Document): Element | null {
+  const shown = Array.from(doc.querySelectorAll(BLOCKERS.join(', '))).filter((el) => isActionable(el));
+  if (shown.length !== 1 || !shown[0].matches(SEL.modal)) return null;
+  const m = shown[0];
+  const leaves = Array.from(m.querySelectorAll('*')).filter((e) => e.children.length === 0).map((e) => text(e));
+  if (leaves.filter((t) => t === 'Verify Your KYC Details').length !== 1) return null;
+  if (leaves.filter((t) => t === 'I confirm that above KYC details are correct').length !== 1) return null;
+  if (m.querySelectorAll('img.rotate-45[alt="close"]').length !== 1) return null;
+  const buttons = m.querySelectorAll('button');
+  if (buttons.length !== 1 || text(buttons[0]) !== 'Submit') return null;
+  if (m.querySelectorAll('a, input, select, textarea, iframe, form, [role], [contenteditable]').length > 0) return null;
+  // Every tappable thing is an icon with no words, or the one "Edit Details".
+  const taps = Array.from(m.querySelectorAll('.cursor-pointer, [onclick]'));
+  if (!taps.every((e) => (e.tagName === 'IMG' && text(e) === '') || text(e) === 'Edit Details')) return null;
+  if (taps.filter((e) => text(e) === 'Edit Details').length !== 1) return null;
+  return m;
 }
 
 /** The dashboard's own heading, "Your Policies", exactly once. */
@@ -271,7 +298,7 @@ const ISO_DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export const tataAiaAdapter: ProviderAdapter = {
   provider: TATA_AIA_ENTRY.id,
   pathWords: ['portfolio', 'login', 'policy', 'dashboard', 'logout', 'details'],
-  actionLabels: ['the policies', 'Open the menu', 'Logout', 'Yes, log out'],
+  actionLabels: ['the policies', 'Close the KYC popup', 'Open the menu', 'Logout', 'Yes, log out'],
   displayName: TATA_AIA_ENTRY.displayName,
   targets: ['holdings'],
   origins: TATA_AIA_ENTRY.origins,
@@ -309,8 +336,12 @@ export const tataAiaAdapter: ProviderAdapter = {
     }
     // Signed in: the person is past the OTP, whatever popup the dashboard then shows.
     if (goal.kind === 'login') return { type: 'ready' };
-    if (overlayShown(page.doc)) return { type: 'blocked', reason: 'unknown_page' };
     if (goal.target.kind !== 'holdings') return { type: 'blocked', reason: 'unknown_page' };
+    if (overlayShown(page.doc)) {
+      // Only the KYC popup exactly as captured is closed, with its close icon. The click carries
+      // its own blockers, as the adapter's would refuse a tap inside the popup.
+      return kycPopup(page.doc) ? { type: 'click', selector: SEL.kycClose, label: 'Close the KYC popup', blockers: ['dialog[open]'] } : { type: 'blocked', reason: 'unknown_page' };
+    }
     if (c.view === 'home') return { type: 'waitFor', condition: { kind: 'selector', selector: SEL.card }, timeoutMs: 15_000, label: 'the policies' };
     return { type: 'ready' };
   },
