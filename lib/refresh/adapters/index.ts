@@ -16,6 +16,7 @@ import { canaraAdapter } from './canara';
 import { proteanAdapter } from './protean';
 import { zerodhaAdapter } from './zerodha';
 import { growwAdapter } from './groww';
+import { mfcentralAdapter } from './mfcentral';
 
 /** Reader code by registry id. Adding a reader here without marking it 'ported' runs nothing. */
 export const ADAPTER_CODE: Readonly<Record<string, ProviderAdapter>> = {
@@ -28,6 +29,7 @@ export const ADAPTER_CODE: Readonly<Record<string, ProviderAdapter>> = {
   protean_cra: proteanAdapter,
   zerodha: zerodhaAdapter,
   groww: growwAdapter,
+  mf_central: mfcentralAdapter,
 };
 
 /** The adapters for every ported provider, in registry order. A ported provider without code is left out (the test fails). */

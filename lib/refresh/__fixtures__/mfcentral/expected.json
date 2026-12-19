@@ -1,0 +1,419 @@
+{
+  "provider": "mf_central",
+  "fixtures": [
+    {
+      "file": "mobile/signin-intro.html",
+      "url": "https://app.mfcentral.com/investor/signin",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Investor Login - Sign In | MFCentral"
+    },
+    {
+      "file": "mobile/signin.html",
+      "url": "https://app.mfcentral.com/investor/signin",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Investor Login - Sign In | MFCentral"
+    },
+    {
+      "file": "mobile/security-question.html",
+      "url": "https://app.mfcentral.com/investor/signin",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Investor Login - Sign In Security Questions | MFCentral"
+    },
+    {
+      "file": "mobile/locked.html",
+      "url": "https://app.mfcentral.com/investor/signin",
+      "view": "security_prompt",
+      "layout": "mobile",
+      "title": "Investor Login - Sign In | MFCentral"
+    },
+    {
+      "file": "mobile/dashboard-notice.html",
+      "url": "https://app.mfcentral.com/portal/home",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Dashboard - Home | MFCentral"
+    },
+    {
+      "file": "mobile/dashboard.html",
+      "url": "https://app.mfcentral.com/portal/home",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Dashboard - Home | MFCentral"
+    },
+    {
+      "file": "mobile/dashboard-menu.html",
+      "url": "https://app.mfcentral.com/portal/home",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Dashboard - Home | MFCentral"
+    },
+    {
+      "file": "mobile/profile-menu.html",
+      "url": "https://app.mfcentral.com/portal/home",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Dashboard - Home | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-allocation.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-soa.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-demat.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-soa-total-off.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-soa-count-off.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-soa-card-off.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-soa-zero-filter.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-demat-empty.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/portfolio-soa-gamma-emptied.html",
+      "url": "https://app.mfcentral.com/portal/portfolio",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio | MFCentral"
+    },
+    {
+      "file": "mobile/group-soa-gamma-emptied.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": []
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "s1234-4f0cd9b5d7f73",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 5639366,
+            "units": 1234.567,
+            "priceMicros": 45680000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-beta.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "s5678-f53392effa7ec",
+            "kind": "fund_debt",
+            "label": "Debt fund",
+            "valuePaise": 2009872,
+            "units": 800.0,
+            "priceMicros": 25120000
+          },
+          {
+            "ref": "s5678-7608f8be027be",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 6321929,
+            "units": 300.25,
+            "priceMicros": 210560000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-gamma.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "s0099-c1ce5fe920ed9",
+            "kind": "fund_debt",
+            "label": "Debt fund",
+            "valuePaise": 3141590,
+            "units": 1000.0,
+            "priceMicros": 31420000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-demat-alpha.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "d4321-5a9c4d02cee58",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": 751234,
+            "units": 50.0,
+            "priceMicros": 150250000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-value-off.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-beta-hybrid.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-total-off.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-folio-list.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-no-date.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-zero-held.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-bad-card.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-no-heading.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-empty-heading.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-two-headings.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-soa-alpha-menu.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "fund_equity",
+            "label": "Equity fund",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/group-demat-as-soa.html",
+      "url": "https://app.mfcentral.com/portal/zz-fund-house/Z",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard - Portfolio Scheme Details - Z | MFCentral"
+    },
+    {
+      "file": "mobile/unknown.html",
+      "url": "https://app.mfcentral.com/portal",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "MFCentral"
+    }
+  ]
+}

@@ -815,6 +815,8 @@ export class RefreshEngine {
     // each URL is also loaded at most once per login, claimUrl); recoverUrl's one is counted apart,
     // by `recovered`.
     let navigates = 0;
+    // A search for one group's page counts the taps of each control (MAX_TAPS_PER_GROUP_SEARCH).
+    const groupTaps = goal.kind === 'read' && goal.target.group !== undefined ? new Map<string, number>() : null;
     for (let round = 0; round < this.opts.maxRoundsPerStep; round++) {
       // Let a navigation in flight (the user pressed Enter on the page) finish before judging the page.
       await this.settle(ctx);
@@ -849,6 +851,11 @@ export class RefreshEngine {
             if (count > MAX_CLICKS_PER_DOC) fail('layout_changed');
             ctx.clickCount.set(key, count);
             ctx.lastClicked = { key, view: r.state.view };
+          }
+          if (groupTaps) {
+            const taps = (groupTaps.get(next.selector) ?? 0) + 1;
+            if (taps > MAX_TAPS_PER_GROUP_SEARCH) fail('layout_changed');
+            groupTaps.set(next.selector, taps);
           }
           lastClick = { selector: next.selector, state: r.state, waited: false };
           if (await this.perform(ctx, next, r.state)) {
@@ -1550,6 +1557,10 @@ export class RefreshEngine {
     const sections = ctx.adapter.sections?.[target];
     if (sections !== undefined) return cleanHoldings(await this.readSections(ctx, target, sections), target, MAX_SECTIONS_ROWS);
     const goal: Goal = { kind: 'read', target: { kind: target } };
+    if (ctx.adapter.groupReaders?.[target]) {
+      if (!groupsDeclarationOk(ctx.adapter, target)) return fail('layout_changed');
+      return cleanHoldings(await this.readGroups(ctx, goal, await this.driveRead(ctx, goal)), target);
+    }
     const r = await this.driveRead(ctx, goal);
     const reader = ctx.adapter.detailReaders?.[target];
     const raw = reader
@@ -1576,7 +1587,39 @@ export class RefreshEngine {
       const goal: Goal = { kind: 'read', target: { kind: target, section } };
       const r = await this.driveRead(ctx, goal);
       // Each part is checked as it is read, so a part in doubt stops the step before another page is opened.
-      all.push(...cleanHoldings(ctx.adapter.extractHoldings(r.page, goal.target), target));
+      if (ctx.adapter.groupReaders?.[target]) all.push(...(await this.readGroups(ctx, goal, r)));
+      else all.push(...cleanHoldings(ctx.adapter.extractHoldings(r.page, goal.target), target));
+    }
+    return all;
+  }
+
+  /**
+   * A list of groups, each with its own page of holdings (ProviderAdapter.groupReaders): list the
+   * groups on the page `first` (where `next` said ready), then reach each group's page in turn
+   * with a goal naming it, read its holdings, and require them to add up to the value the list
+   * showed for that group, within a paisa per holding. An empty or doubtful list, a group that
+   * does not add up, or more than MAX_LIST_ROWS groups or holdings is layout_changed: a part of the
+   * list is never saved as all of it.
+   */
+  private async readGroups(ctx: StepCtx, goal: Goal & { kind: 'read' }, first: Read): Promise<HoldingRead[]> {
+    const target = goal.target.kind;
+    const reader = ctx.adapter.groupReaders?.[target];
+    if (!reader || !groupsDeclarationOk(ctx.adapter, target)) return fail('layout_changed');
+    const rows = reader.list(first.page, goal.target);
+    if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_LIST_ROWS) return fail('layout_changed');
+    for (const row of rows) {
+      if (typeof row !== 'object' || row === null || typeof row.ref !== 'string' || !ROW_REF.test(row.ref) || !validPaise(row.valuePaise)) fail('layout_changed');
+    }
+    if (new Set(rows.map((x) => x.ref)).size !== rows.length) fail('layout_changed');
+    const all: HoldingRead[] = [];
+    for (const row of rows.map((x) => ({ ref: x.ref, valuePaise: x.valuePaise }))) {
+      const g: Goal = { kind: 'read', target: { ...goal.target, group: row.ref } };
+      const r = await this.driveRead(ctx, g);
+      const held = cleanHoldings(ctx.adapter.extractHoldings(r.page, g.target), target);
+      const sum = held.reduce((t, h) => t + h.valuePaise, 0);
+      if (!Number.isSafeInteger(sum) || Math.abs(sum - row.valuePaise) > held.length) fail('layout_changed');
+      all.push(...held);
+      if (all.length > MAX_LIST_ROWS) fail('layout_changed');
     }
     return all;
   }
@@ -2078,6 +2121,12 @@ const MAX_PASSWORD_STEP_SETTLE_MS = 3_000;
 const LOGIN_STEP_GRACE_MS = 60_000;
 /** One control on one document: enough for popups the page shows one after another in place. */
 const MAX_CLICKS_PER_DOC = 5;
+/**
+ * One control in one search for a group's page (groupReaders): the way there is a few taps, each
+ * once. A third tap of one control means the list and the group's page do not agree (a card that
+ * opens another group's page), and the search stops instead of going back and forth.
+ */
+const MAX_TAPS_PER_GROUP_SEARCH = 2;
 /** Navigations an adapter may ask for in one driveRead (one goal-page search) before the step fails as layout_changed. */
 const MAX_NAVIGATES_PER_STEP = 3;
 /** How often awaitLeft looks at the window state after a navigation. */
@@ -2107,10 +2156,11 @@ const MAX_SECTIONS_ROWS = 100;
 
 /**
  * Whether `adapter` splits `target` over parts in a way the engine reads: a list of 1 to
- * MAX_SECTIONS distinct plain words, for a target it reads, with no pager or detail reader for it.
+ * MAX_SECTIONS distinct plain words, for a target it reads, with no pager or detail reader for it,
+ * and a group reader (if any) that groupsDeclarationOk accepts.
  * True also when it does not split `target` at all. adapter-registry.test.ts runs it on every ported adapter.
  */
-export function sectionsDeclarationOk(adapter: Pick<ProviderAdapter, 'sections' | 'targets' | 'pagers' | 'detailReaders'>, target: TargetKind): boolean {
+export function sectionsDeclarationOk(adapter: Pick<ProviderAdapter, 'sections' | 'targets' | 'pagers' | 'detailReaders' | 'groupReaders'>, target: TargetKind): boolean {
   const sections = adapter.sections?.[target];
   if (sections === undefined) return true;
   return (
@@ -2121,10 +2171,23 @@ export function sectionsDeclarationOk(adapter: Pick<ProviderAdapter, 'sections' 
     new Set(sections).size === sections.length &&
     adapter.targets.includes(target) &&
     !adapter.pagers?.[target] &&
-    !adapter.detailReaders?.[target]
+    !adapter.detailReaders?.[target] &&
+    groupsDeclarationOk(adapter, target)
   );
 }
-/** Row keys are short and value-free (an index), so they can never carry page text. */
+
+/**
+ * Whether `adapter` reads `target` through a group reader in a way the engine accepts: one with a
+ * `list` function, for a target it reads, with no pager or detail reader for it. True also when it
+ * has no group reader for `target`. adapter-registry.test.ts runs it on every ported adapter.
+ */
+export function groupsDeclarationOk(adapter: Pick<ProviderAdapter, 'targets' | 'pagers' | 'detailReaders' | 'groupReaders'>, target: TargetKind): boolean {
+  const reader = adapter.groupReaders?.[target];
+  if (reader === undefined) return true;
+  return typeof reader?.list === 'function' && adapter.targets.includes(target) && !adapter.pagers?.[target] && !adapter.detailReaders?.[target];
+}
+
+/** Row keys are short and value-free (an index, or a hash such as a fund house's key), so they can never carry page text. */
 const ROW_REF = /^[A-Za-z0-9_-]{1,16}$/;
 /** holdings.ref: a short value-free id (last 4 digits, a scheme code, a date key). Matches the column check. */
 const HOLDING_REF = /^[A-Za-z0-9._-]{1,40}$/;

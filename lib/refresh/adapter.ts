@@ -232,6 +232,17 @@ export interface ProviderAdapter {
    */
   sections?: Partial<Record<TargetKind, readonly string[]>>;
   /**
+   * For a target whose list page shows groups (MF Central's fund houses), each with its own value,
+   * and each opening a page of its own that lists that group's holdings. The engine lists the
+   * groups on the page where `next` said ready, then for each group reaches its page with a goal
+   * whose target carries the group's key (`next` taps back to the list and opens the group), reads
+   * it with `extractHoldings`, and refuses the whole read unless the group's holdings add up to the
+   * value the list showed for it, within a paisa per holding. An empty list of groups refuses the
+   * read too. With `sections`, each part's list is read this way. Not combined with a pager or a
+   * detail reader for the same target. At most 50 groups and 50 holdings per list.
+   */
+  groupReaders?: Partial<Record<TargetKind, GroupReader>>;
+  /**
    * Best effort, after the login's reads: the next click that logs out (the
    * bank's Logout, then its confirmation), or null when there is nothing left
    * to click. The engine makes at most two such clicks, each guarded by
@@ -290,6 +301,15 @@ export interface ListPager {
   position(page: ParsedPage): ListPosition | null;
   /** The click to the list's next page, or null when there is none on this page. */
   next(page: ParsedPage): Action | null;
+}
+
+export interface GroupReader {
+  /**
+   * The groups the list page shows, in order, each with a value-free key and the value the page
+   * shows for it (paise), or null when anything on the page is in doubt (a total that does not add
+   * up, a count off, a filter set). Never an empty list: a list with no groups is in doubt.
+   */
+  list(page: ParsedPage, target: ReadTarget): DetailRow[] | null;
 }
 
 export interface DetailReader {

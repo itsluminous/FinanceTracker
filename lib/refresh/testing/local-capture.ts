@@ -69,6 +69,12 @@ const NAME_ATTRS = new Set(['id', 'name', 'class', 'for', 'type', 'role', 'maxle
   'fill-opacity', 'stroke-opacity', 'stroke-miterlimit', 'stroke-linecap', 'stroke-linejoin', 'clip-path', 'mask']);
 /** A form field's numeric limits: kept only when short (min="0", maxlength-like), else checked as text. */
 const LIMIT_ATTRS = new Set(['min', 'max', 'step']);
+/**
+ * SVG paint values and a text box's row count (MF Central, 2026-12-19): kept only in their own
+ * shape (a hex colour, a weight, an offset or opacity, a small count), else checked as text.
+ */
+const PAINT_ATTRS = new Set(['font-weight', 'stop-color', 'offset', 'stop-opacity', 'rows', 'cols']);
+const PAINT_VALUE = /^(?:#[0-9a-f]{3,8}|[0-9]{1,3}(?:\.[0-9]{1,4})?%?)$/i;
 /** URL attributes: their path stays, so only the query is checked. */
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href']);
 /** SVG geometry: long decimal fractions are drawing precision, so fractions are cut before the identifier checks. */
@@ -162,6 +168,7 @@ export function scrubLeaks(html: string): string[] {
           // capture's scrub masks some of these meta names, so the file type is what is checked.
           else if (a === 'content' && tag === 'META' && /^https:\/\/[^\s?#]+\.(?:png|jpe?g|webp|gif|svg|avif)(?:\?[^\s#]*)?$/i.test(v)) urlParts(v, parts, kept);
           else if (LIMIT_ATTRS.has(a) && /^-?[0-9]{1,2}(?:\.[0-9]{1,2})?$|^0+$/.test(v)) kept.push(v);
+          else if (PAINT_ATTRS.has(a) && PAINT_VALUE.test(v.trim())) kept.push(v);
           else if (SVG_GEOMETRY.has(a)) kept.push(v.replace(/\.[0-9]+/g, '.0'));
           else if (NAME_ATTRS.has(a)) kept.push(v);
           else parts.push(v);

@@ -125,11 +125,11 @@ describe('Android refresh platform', () => {
     expect(defaultRefreshPlatform()).toBeNull();
   });
 
-  it('runs the registry\'s ported adapters (HDFC, ICICI, SBI, PNB, Canara, Protean, EPFO, Groww and Zerodha) on the native host', async () => {
+  it('runs the registry\'s ported adapters (HDFC, ICICI, SBI, PNB, Canara, Protean, EPFO, Groww, Zerodha and MF Central) on the native host', async () => {
     const plugin = recordingPlugin();
     const p = createAndroidRefreshPlatform({ plugin });
     expect(p.device).toBe('Android app');
-    expect(p.adapters.map((a) => a.provider)).toEqual(['hdfc', 'icici', 'sbi', 'pnb', 'canara', 'protean_cra', 'epfo', 'groww', 'zerodha']);
+    expect(p.adapters.map((a) => a.provider)).toEqual(['hdfc', 'icici', 'sbi', 'pnb', 'canara', 'protean_cra', 'epfo', 'groww', 'zerodha', 'mf_central']);
     const host = p.createHost(noSecrets);
     expect(host).toBeInstanceOf(PlacedBankHost);
     expect((host as unknown as { inner: unknown }).inner).toBeInstanceOf(CapacitorRefreshHost);

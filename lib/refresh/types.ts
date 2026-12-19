@@ -110,6 +110,12 @@ export interface ReadTarget {
    * (a value-free word the adapter chose, such as `stocks`). Absent otherwise.
    */
   section?: string;
+  /**
+   * For an adapter that declares a group reader for this target: the one group to reach and read
+   * now (a value-free key from GroupReader.list, such as a hash of a fund house's name). Absent
+   * while the list page itself is reached.
+   */
+  group?: string;
 }
 
 /**

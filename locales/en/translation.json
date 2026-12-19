@@ -494,6 +494,7 @@
   "providers.field.crn": "CRN",
   "providers.field.pran": "PRAN",
   "providers.field.pranOrPan": "PRAN or PAN",
+  "providers.field.pan": "PAN",
   "providers.field.emailOrPan": "Email or PAN",
   "providers.field.uan": "UAN",
   "providers.field.emailOrPhone": "Email or phone number",

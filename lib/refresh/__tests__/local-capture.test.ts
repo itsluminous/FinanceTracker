@@ -88,6 +88,13 @@ describe('scrub checks on a saved page', () => {
     expect(scrubLeaks('<meta name="description" content="https://groww.in/plans-2026">')).toEqual(['digits']);
   });
 
+  it('lets through SVG paint values and a text box size in their own shape only', () => {
+    expect(scrubLeaks('<svg><text font-weight="700">x</text><stop offset="45%" stop-color="#1a2B3c" stop-opacity="0.5"/></svg><textarea rows="4" cols="40"></textarea>')).toEqual([]);
+    expect(scrubLeaks('<svg><text font-weight="1234 paid">x</text></svg>')).toEqual(['digits']);
+    expect(scrubLeaks('<svg><stop offset="45,678"/></svg>')).toEqual(['digits']);
+    expect(scrubLeaks('<textarea rows="98765"></textarea>')).toEqual(['digits']);
+  });
+
   it('names each leak, even with letters around it and in attributes', () => {
     // Digits zeroed but the issuer letter left: the ISIN still shows which company it is.
     expect(scrubLeaks('<table><tr><td>NAMEINE000A00000Equity</td></tr></table>')).toEqual(['isin']);

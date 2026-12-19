@@ -9,6 +9,7 @@ import { canaraAdapter } from '../adapters/canara';
 import { proteanAdapter } from '../adapters/protean';
 import { zerodhaAdapter } from '../adapters/zerodha';
 import { growwAdapter } from '../adapters/groww';
+import { mfcentralAdapter } from '../adapters/mfcentral';
 import { blockNetwork } from '../testing/network-guard';
 import { describeAdapterFixtures } from '../testing/fixture-harness';
 
@@ -24,3 +25,4 @@ describeAdapterFixtures(canaraAdapter, path.join(__dirname, '../__fixtures__/can
 describeAdapterFixtures(proteanAdapter, path.join(__dirname, '../__fixtures__/protean'));
 describeAdapterFixtures(zerodhaAdapter, path.join(__dirname, '../__fixtures__/zerodha'));
 describeAdapterFixtures(growwAdapter, path.join(__dirname, '../__fixtures__/groww'));
+describeAdapterFixtures(mfcentralAdapter, path.join(__dirname, '../__fixtures__/mfcentral'));

@@ -9,7 +9,7 @@ import { PROVIDERS, providerById } from '@/lib/providers/registry';
 import { PROVIDER_HOSTS, PROVIDER_IDS, STEP_KINDS, TARGETS, VIEWS } from '@/lib/diagnostics/allowlist';
 import { ADAPTER_CODE, refreshAdapters } from '../adapters';
 import { TARGET_KINDS, TARGET_HOLDING_KINDS } from '../types';
-import { sectionsDeclarationOk } from '../engine';
+import { groupsDeclarationOk, sectionsDeclarationOk } from '../engine';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const ported = PROVIDERS.filter((p) => p.reader === 'ported');
@@ -54,7 +54,9 @@ describe('adapters and the registry', () => {
   it.each(ported.map((p) => [p.id]))('%s: any target split over pages is declared as the engine reads it', (id) => {
     const adapter = ADAPTER_CODE[id];
     for (const t of TARGET_KINDS) expect(sectionsDeclarationOk(adapter, t)).toBe(true);
+    for (const t of TARGET_KINDS) expect(groupsDeclarationOk(adapter, t)).toBe(true);
     for (const t of Object.keys(adapter.sections ?? {})) expect(adapter.targets).toContain(t);
+    for (const t of Object.keys(adapter.groupReaders ?? {})) expect(adapter.targets).toContain(t);
   });
 
   it('the declaration check refuses what the engine would refuse at run time', () => {
@@ -64,6 +66,14 @@ describe('adapters and the registry', () => {
     expect(sectionsDeclarationOk({ ...a, sections: { holdings: ['Stocks'] } }, 'holdings')).toBe(false);
     expect(sectionsDeclarationOk({ ...a, sections: { holdings: [] } }, 'holdings')).toBe(false);
     expect(sectionsDeclarationOk({ ...a, pagers: { holdings: { position: () => null, next: () => null } } }, 'holdings')).toBe(false);
+    // A group reader: alone or with sections, never with a pager or a detail reader.
+    const groups = { holdings: { list: () => null } };
+    expect(groupsDeclarationOk({ targets: ['holdings'], groupReaders: groups }, 'holdings')).toBe(true);
+    expect(sectionsDeclarationOk({ ...a, groupReaders: groups }, 'holdings')).toBe(true);
+    expect(groupsDeclarationOk({ targets: ['balances'], groupReaders: groups }, 'holdings')).toBe(false);
+    expect(groupsDeclarationOk({ targets: ['holdings'], groupReaders: { holdings: {} as never } }, 'holdings')).toBe(false);
+    expect(groupsDeclarationOk({ targets: ['holdings'], groupReaders: groups, pagers: { holdings: { position: () => null, next: () => null } } }, 'holdings')).toBe(false);
+    expect(sectionsDeclarationOk({ ...a, groupReaders: groups, detailReaders: { holdings: {} as never } }, 'holdings')).toBe(false);
   });
 
   it('the Android platform takes its adapters from the registry, not a list of its own', () => {

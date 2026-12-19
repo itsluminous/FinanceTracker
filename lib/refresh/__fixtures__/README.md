@@ -43,6 +43,9 @@ also refuses a client ID shape (two or three capital letters, then four to six d
 `groww/` will hold only hand-written pages once its reader is built, and `groww-skeleton.test.ts` fails if a
 `real/` folder or `real.json` shows up there. The Groww local test also refuses any email address but
 `aaaa@aaaa.aaa`, because Groww logs in with an email or a phone.
+`mfcentral/` holds hand-written pages only (`mfcentral/make-synthetic.py`), and `mfcentral-reader.test.ts` fails if a
+`real/` folder or `real.json` shows up there. Its local test reads `MFCENTRAL_CAPTURE_DIR=~/repo/mfcentral-capture` and
+also refuses any email address but `aaaa@aaaa.aaa`.
 `.gitignore` refuses `__fixtures__/*/real/`, `real.json` and `*-capture/` folders.
 
 ## Before every commit

@@ -71,7 +71,7 @@ describe('provider registry', () => {
 
   it('gives exact https origins only to ported providers, and none to planned ones', () => {
     const ported = PROVIDERS.filter((p) => p.reader === 'ported');
-    expect(ported.map((p) => p.id)).toEqual(['hdfc', 'icici', 'sbi', 'pnb', 'canara', 'protean_cra', 'epfo', 'groww', 'zerodha']);
+    expect(ported.map((p) => p.id)).toEqual(['hdfc', 'icici', 'sbi', 'pnb', 'canara', 'protean_cra', 'epfo', 'groww', 'zerodha', 'mf_central']);
     for (const p of ported) {
       expect(p.method).toBe('webview');
       for (const o of [...p.origins, ...p.maintenancePages]) expect(new URL(o).protocol).toBe('https:');

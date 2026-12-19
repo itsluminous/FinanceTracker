@@ -342,7 +342,28 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     statement: null,
     reader: 'ported',
   },
-  planned('mf_central', ['mutual_funds'], 'MF Central', [field(USERNAME, 'providers.field.emailOrPan'), PASSWORD]),
+  {
+    // MF Central's investor site (kupraki's capture, 2026-12-19, the Android WebView's own user
+    // agent). The PAN, a password and a reCAPTCHA, then a security question, all typed or ticked by
+    // the person on MF Central's pages (it also offers an OTP instead of the password). Every page
+    // loads from one origin, and the holdings come by XHR from services.mfcentral.com, which the
+    // main-frame origin check does not cover. The reCAPTCHA frames and fonts are not page loads.
+    id: 'mf_central',
+    categories: ['mutual_funds'],
+    displayName: 'MF Central',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.pan'), PASSWORD],
+    origins: ['https://app.mfcentral.com'],
+    loginUrl: 'https://app.mfcentral.com/investor/signin',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp', 'captcha'],
+    yields: ['holding_value', 'units'],
+    statement: null,
+    reader: 'ported',
+  },
   planned('angel_one', ['stocks'], 'Angel One', [field(USERNAME, 'providers.field.clientId'), field(PASSWORD, 'providers.field.pin')]),
   planned('upstox', ['stocks'], 'Upstox', [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')]),
   planned('cdsl', ['stocks', 'bonds'], 'CDSL Easi', LOGIN),
