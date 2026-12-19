@@ -277,6 +277,9 @@ function AskOne({
             t('refresh.typed.noValue')
           )}
         </p>
+        {last && account.lastTypedDate && account.lastTypedDate !== account.lastDate ? (
+          <p className="text-sm text-muted-foreground">{t('refresh.typed.typedOn', { date: dayText(account.lastTypedDate) })}</p>
+        ) : null}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={inputId}>

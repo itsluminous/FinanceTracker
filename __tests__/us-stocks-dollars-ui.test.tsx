@@ -173,6 +173,7 @@ describe('Refresh balances, the US stocks rate', () => {
     // The dollars were last typed on 28 Nov, so the step still asks for them, in dollars.
     fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     const box = await screen.findByLabelText('Value today in dollars');
+    expect(screen.getByText('You typed these dollars on 28 Nov 2026.')).toBeTruthy();
     fireEvent.change(box, { target: { value: '1600' } });
     expect((await screen.findByTestId('usd-rate')).textContent).toContain('In rupees: ');
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));

@@ -468,6 +468,9 @@ function TypedCard({ account, today, onUpdate, onRemove }: { account: TypedAccou
             {old ? <span className="font-medium text-foreground">{t('typed.old')}</span> : null}
           </p>
           {usd ? <p className="text-sm text-muted-foreground">{t('typed.lastRate', { rate: formatRate(usd.rateMicros), date: dayText(usd.rateDate) })}</p> : null}
+          {usd && account.lastTypedDate && account.lastTypedDate !== account.lastDate ? (
+            <p className="text-sm text-muted-foreground">{t('typed.typedOn', { date: dayText(account.lastTypedDate) })}</p>
+          ) : null}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={onUpdate} aria-label={t('typed.updateAria', { account: label })}>
