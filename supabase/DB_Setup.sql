@@ -156,6 +156,22 @@ create table public.holding_values (
   constraint holding_values_day_key unique (holding_id, value_date)
 );
 
+-- US stocks typed in dollars keep the dollars, the ECB rate and the rate's
+-- date. value_paise is always the rupees, so totals read only value_paise.
+alter table public.holding_values
+  add column if not exists usd_cents bigint,
+  add column if not exists fx_rate_micros bigint,
+  add column if not exists fx_rate_date date;
+
+alter table public.holding_values
+  drop constraint if exists holding_values_usd_check,
+  add constraint holding_values_usd_check check (
+    (usd_cents is null and fx_rate_micros is null and fx_rate_date is null)
+    or (usd_cents is not null and fx_rate_micros is not null and fx_rate_date is not null
+        and usd_cents >= 0 and fx_rate_micros > 0 and fx_rate_date <= value_date
+        and value_paise = round(usd_cents::numeric * fx_rate_micros / 1000000))
+  );
+
 -- A member's value for one category on one day. Manual entries and the
 -- migrated history land here.
 create table public.category_values (
@@ -1146,7 +1162,9 @@ $$;
 
 -- Save the caller's own holding values for one day. p_values is an array of
 -- {"holding_id": uuid, "value_paise": integer, "units": number|null,
---  "price_micros": integer|null}, at most 200 entries.
+--  "price_micros": integer|null, "usd_cents": integer|null,
+--  "fx_rate_micros": integer|null, "fx_rate_date": "YYYY-MM-DD"|null}, at
+-- most 200 entries. The dollar fields are for US stocks only.
 create or replace function public.save_holding_values(
   p_member uuid, p_date date, p_values jsonb, p_source text default 'refresh')
 returns integer
@@ -1159,6 +1177,9 @@ declare
   v_holding uuid;
   v_units numeric;
   v_price bigint;
+  v_usd bigint;
+  v_rate bigint;
+  v_rate_date date;
   v_count integer := 0;
 begin
   if auth.uid() is null then
@@ -1192,6 +1213,9 @@ begin
     v_holding := (v_item ->> 'holding_id')::uuid;
     v_units := null;
     v_price := null;
+    v_usd := null;
+    v_rate := null;
+    v_rate_date := null;
     if jsonb_typeof(v_item -> 'units') = 'number' then
       if (v_item ->> 'units') !~ '^[0-9]{1,22}(\.[0-9]{1,8})?$' then
         raise exception 'Units must be a positive number.' using errcode = '22023';
@@ -1208,21 +1232,50 @@ begin
     elsif v_item ? 'price_micros' and jsonb_typeof(v_item -> 'price_micros') <> 'null' then
       raise exception 'The price must be a number or left out.' using errcode = '22023';
     end if;
+    if jsonb_typeof(v_item -> 'usd_cents') = 'number' then
+      if (v_item ->> 'usd_cents') !~ '^[0-9]{1,15}$'
+         or jsonb_typeof(v_item -> 'fx_rate_micros') is distinct from 'number'
+         or (v_item ->> 'fx_rate_micros') !~ '^[1-9][0-9]{0,11}$'
+         or jsonb_typeof(v_item -> 'fx_rate_date') is distinct from 'string'
+         or (v_item ->> 'fx_rate_date') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+        raise exception 'A dollar value needs whole cents, a rate and the rate''s date.' using errcode = '22023';
+      end if;
+      v_usd := (v_item ->> 'usd_cents')::bigint;
+      v_rate := (v_item ->> 'fx_rate_micros')::bigint;
+      v_rate_date := (v_item ->> 'fx_rate_date')::date;
+      if v_rate_date > p_date then
+        raise exception 'The rate''s date cannot be after the value''s date.' using errcode = '22023';
+      end if;
+      if (v_item ->> 'value_paise')::numeric <> round(v_usd::numeric * v_rate / 1000000) then
+        raise exception 'The rupee amount does not match the dollars at that rate.' using errcode = '22023';
+      end if;
+    elsif (v_item ? 'usd_cents' and jsonb_typeof(v_item -> 'usd_cents') <> 'null')
+       or (v_item ? 'fx_rate_micros' and jsonb_typeof(v_item -> 'fx_rate_micros') <> 'null')
+       or (v_item ? 'fx_rate_date' and jsonb_typeof(v_item -> 'fx_rate_date') <> 'null') then
+      raise exception 'A rate needs a dollar value with it.' using errcode = '22023';
+    end if;
     if not exists (select 1 from public.holdings h where h.id = v_holding and h.member_id = p_member) then
       raise exception 'One of the holdings is not yours.' using errcode = '42501';
+    end if;
+    if v_usd is not null and not exists (
+        select 1 from public.holdings h where h.id = v_holding and h.category = 'us_stocks') then
+      raise exception 'Only US stocks can be saved in dollars.' using errcode = '22023';
     end if;
     if (v_item ->> 'value_paise')::bigint < 0 and not exists (
         select 1 from public.holdings h
         where h.id = v_holding and h.kind in ('savings', 'current', 'account')) then
       raise exception 'Only a bank account can be below 0.' using errcode = '22023';
     end if;
-    insert into public.holding_values (holding_id, member_id, value_date, value_paise, units, price_micros, source, refreshed_at)
-    values (v_holding, p_member, p_date, (v_item ->> 'value_paise')::bigint, v_units, v_price, p_source,
+    insert into public.holding_values (holding_id, member_id, value_date, value_paise, units, price_micros,
+                                       usd_cents, fx_rate_micros, fx_rate_date, source, refreshed_at)
+    values (v_holding, p_member, p_date, (v_item ->> 'value_paise')::bigint, v_units, v_price,
+            v_usd, v_rate, v_rate_date, p_source,
             case when p_source = 'refresh' then now() end)
     on conflict (holding_id, value_date)
     do update set value_paise = excluded.value_paise, units = excluded.units,
-                  price_micros = excluded.price_micros, source = excluded.source,
-                  refreshed_at = excluded.refreshed_at;
+                  price_micros = excluded.price_micros, usd_cents = excluded.usd_cents,
+                  fx_rate_micros = excluded.fx_rate_micros, fx_rate_date = excluded.fx_rate_date,
+                  source = excluded.source, refreshed_at = excluded.refreshed_at;
     v_count := v_count + 1;
   end loop;
   return v_count;
