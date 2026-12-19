@@ -226,8 +226,8 @@ node scripts/make-android-icons.mjs --check  # renders again and fails if a comm
 ```
 
 The script renders with next/og, as the website build does, so the emoji is the same Twemoji image.
-It writes `ic_launcher.png` and `ic_launcher_round.png` (48 dp, the home screen icon as a square and
-a circle, for Android 7), the adaptive `ic_launcher_foreground.png` (108 dp, the emoji inside the 66 dp
+It writes `ic_launcher.png` and `ic_launcher_round.png` (48 dp for Android 7: the home screen icon as
+a 44 dp rounded square and a 44 dp circle), the adaptive `ic_launcher_foreground.png` (108 dp, the emoji inside the 66 dp
 safe zone so circle and squircle masks keep it whole), the background colour
 `values/ic_launcher_background.xml`, and `scripts/android-icons.stamp.json`.
 `__tests__/android-icons.test.ts` fails until the files match `lib/app-icon.ts`.
