@@ -99,6 +99,10 @@ export function maxInkRadius({ width, height, rgba }, threshold = 0) {
   return max;
 }
 
+// The least ink, as a share of the emoji's square, that shows the emoji was drawn. next/og draws
+// nothing when the Twemoji fetch fails; the emoji covers about 60% of its square.
+export const MIN_INK_SHARE = 0.15;
+
 // How much of the emoji was drawn: opaque pixels, and with a tile colour `rgb` only those clearly
 // away from it (null for a transparent image such as the adaptive foreground).
 /** @param {{ width: number, height: number, rgba: Uint8Array }} png @param {number[] | null} [rgb] */

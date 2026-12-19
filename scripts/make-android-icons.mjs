@@ -28,7 +28,7 @@ import {
   APP_ICON_TILE_GLYPH_SIZE,
   APP_ICON_TILE_SIZE,
 } from '../lib/app-icon.ts';
-import { iconInputsHash, inkPixels, maxInkRadius, readPng } from './icon-check.mjs';
+import { MIN_INK_SHARE, iconInputsHash, inkPixels, maxInkRadius, readPng } from './icon-check.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RES = join(ROOT, 'android/app/src/main/res');
@@ -47,8 +47,6 @@ const LEGACY_CORNER = 0.2;
 const FOREGROUND_DP = 108;
 const FOREGROUND_GLYPH_DP = (72 * APP_ICON_TILE_GLYPH_SIZE) / APP_ICON_TILE_SIZE;
 const SAFE_RADIUS_DP = 33;
-// Below this the emoji did not render (next/og draws nothing when the Twemoji fetch fails).
-const MIN_INK_SHARE = 0.15;
 
 if (!/^#[0-9A-Fa-f]{6}$/.test(APP_ICON_BACKGROUND)) {
   throw new Error(`lib/app-icon.ts: APP_ICON_BACKGROUND must be #RRGGBB, not ${APP_ICON_BACKGROUND}`);
@@ -163,8 +161,13 @@ let rendered;
 try {
   rendered = await renderAll();
 } catch (error) {
-  // A RenderError is a check above; anything else is next/og failing, most often an offline fetch.
-  const detail = error instanceof RenderError ? error.message : `${error?.name}: ${error?.message} (offline?)`;
+  // A RenderError is a check above. A failed fetch is next/og unable to load Twemoji (offline, DNS,
+  // proxy); say so with its cause. Anything else is a bug or a changed next/og: show the stack.
+  let detail;
+  if (error instanceof RenderError) detail = error.message;
+  else if (error instanceof TypeError && error.message === 'fetch failed') {
+    detail = `the Twemoji fetch failed (offline?): ${error.cause?.code ?? error.cause?.message ?? 'no cause given'}`;
+  } else detail = error instanceof Error ? error.stack : String(error);
   console.error(`Could not render the icons, so nothing was ${check ? 'compared' : 'written'}:\n  ${detail}`);
   process.exit(2);
 }

@@ -10,8 +10,20 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { APP_ICON_BACKGROUND, APP_ICON_GLYPH } from '../lib/app-icon';
-import { iconInputsHash, inkPixels, maxInkRadius, readPng, readPngSize } from '../scripts/icon-check.mjs';
+import {
+  APP_ICON_BACKGROUND,
+  APP_ICON_GLYPH,
+  APP_ICON_TILE_GLYPH_SIZE,
+  APP_ICON_TILE_SIZE,
+} from '../lib/app-icon';
+import {
+  MIN_INK_SHARE,
+  iconInputsHash,
+  inkPixels,
+  maxInkRadius,
+  readPng,
+  readPngSize,
+} from '../scripts/icon-check.mjs';
 
 const ROOT = path.resolve(__dirname, '..');
 const RES = path.join(ROOT, 'android/app/src/main/res');
@@ -63,13 +75,14 @@ describe('Android launcher icon', () => {
   // fails). The same measure on the committed files, and on blank images.
   it.each(Object.entries(DENSITIES))('shows the emoji in every %s icon', (density, scale) => {
     const tileRgb = [1, 3, 5].map((i) => parseInt(APP_ICON_BACKGROUND.slice(i, i + 2), 16));
-    const glyph = (44 * scale * 140) / 180;
+    const share = APP_ICON_TILE_GLYPH_SIZE / APP_ICON_TILE_SIZE;
+    const glyph = 44 * scale * share; // the 44 dp legacy tile
     for (const name of ['ic_launcher', 'ic_launcher_round']) {
       const png = readPng(read(`mipmap-${density}/${name}.png`));
-      expect(inkPixels(png, tileRgb), name).toBeGreaterThan(0.15 * glyph * glyph);
+      expect(inkPixels(png, tileRgb), name).toBeGreaterThan(MIN_INK_SHARE * glyph * glyph);
     }
     const fg = readPng(read(`mipmap-${density}/ic_launcher_foreground.png`));
-    expect(inkPixels(fg)).toBeGreaterThan(0.15 * (56 * scale) ** 2);
+    expect(inkPixels(fg)).toBeGreaterThan(MIN_INK_SHARE * (72 * scale * share) ** 2); // the 72 dp visible tile
   });
 
   it('counts no ink in a blank tile or a transparent image', () => {
