@@ -2,6 +2,7 @@
   "note": "Written by scripts/make-android-icons.mjs. Regenerate with: node scripts/make-android-icons.mjs",
   "glyph": "💰",
   "background": "#FFFFFF",
+  "inputs": "66c802346db2465d7a039a821b1d551849e6a93c72a51173fd0bdd355916c647",
   "files": {
     "mipmap-mdpi/ic_launcher.png": "52f5283974718825e41d341af443a16a6008117938dfcd619cba03f0fa260b5b",
     "mipmap-mdpi/ic_launcher_round.png": "6b32836f884605842aaf2cb83a712cdcdafc1472345d938705ac7e25f3f2879e",

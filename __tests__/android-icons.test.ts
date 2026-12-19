@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { APP_ICON_BACKGROUND, APP_ICON_GLYPH } from '../lib/app-icon';
-import { maxInkRadius, readPng, readPngSize } from '../scripts/png-read.mjs';
+import { iconInputsHash, maxInkRadius, readPng, readPngSize } from '../scripts/icon-check.mjs';
 
 const ROOT = path.resolve(__dirname, '..');
 const RES = path.join(ROOT, 'android/app/src/main/res');
@@ -21,6 +21,7 @@ const REGENERATE = 'run node scripts/make-android-icons.mjs (docs/android-releas
 const stamp = JSON.parse(readFileSync(path.join(ROOT, 'scripts/android-icons.stamp.json'), 'utf8')) as {
   glyph: string;
   background: string;
+  inputs: string;
   files: Record<string, string>;
 };
 const read = (rel: string) => readFileSync(path.join(RES, rel));
@@ -29,6 +30,8 @@ describe('Android launcher icon', () => {
   it('was generated from the current website icon', () => {
     expect(stamp.glyph, REGENERATE).toBe(APP_ICON_GLYPH);
     expect(stamp.background, REGENERATE).toBe(APP_ICON_BACKGROUND);
+    // The generator, its helpers, lib/app-icon.ts (emoji size included) and next/og's version.
+    expect(stamp.inputs, REGENERATE).toBe(iconInputsHash(ROOT));
     // app/icon.svg is static, so it cannot import lib/app-icon.ts; it must show the same emoji.
     expect(readFileSync(path.join(ROOT, 'app/icon.svg'), 'utf8')).toContain(`>${APP_ICON_GLYPH}<`);
   });
@@ -57,6 +60,8 @@ describe('Android launcher icon', () => {
   });
 
   it('uses the website tile colour as the adaptive background', () => {
+    // Android colour resources read #RRGGBBAA as #AARRGGBB and take no CSS colour names.
+    expect(APP_ICON_BACKGROUND).toMatch(/^#[0-9A-Fa-f]{6}$/);
     expect(read('values/ic_launcher_background.xml').toString()).toContain(
       `<color name="ic_launcher_background">${APP_ICON_BACKGROUND}</color>`,
     );

@@ -1,6 +1,22 @@
-// Reads an 8-bit RGB or RGBA, non-interlaced PNG (what next/og writes) into raw RGBA pixels,
-// with node:zlib only. Used by scripts/make-android-icons.mjs and its test.
+// Helpers for scripts/make-android-icons.mjs and __tests__/android-icons.test.ts, with Node built-ins
+// only: a reader for the 8-bit RGB or RGBA, non-interlaced PNGs next/og writes, two pixel measures,
+// and the hash of what the icons are rendered from.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
+
+// What the Android icons are rendered from: the generator, these helpers, lib/app-icon.ts and the
+// installed next (whose next/og draws them). The stamp records it, so the test fails when any of
+// them changes and the icons were not regenerated.
+export function iconInputsHash(root) {
+  const hash = createHash('sha256');
+  for (const rel of ['scripts/make-android-icons.mjs', 'scripts/icon-check.mjs', 'lib/app-icon.ts']) {
+    hash.update(`${rel}\n`).update(readFileSync(join(root, rel), 'utf8').replace(/\r\n/g, '\n'));
+  }
+  const next = JSON.parse(readFileSync(join(root, 'node_modules/next/package.json'), 'utf8')).version;
+  return hash.update(`next ${next}\n`).digest('hex');
+}
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -81,4 +97,13 @@ export function maxInkRadius({ width, height, rgba }, threshold = 0) {
     }
   }
   return max;
+}
+
+// Opaque pixels clearly away from the tile colour `rgb`: how much of the emoji was drawn.
+export function inkPixels({ width, height, rgba }, rgb) {
+  let count = 0;
+  for (let i = 0; i < width * height * 4; i += 4) {
+    if (rgba[i + 3] > 200 && Math.max(...rgb.map((v, c) => Math.abs(rgba[i + c] - v))) > 48) count++;
+  }
+  return count;
 }

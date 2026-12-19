@@ -225,11 +225,16 @@ node scripts/make-android-icons.mjs          # needs Node 22.18 or newer and net
 node scripts/make-android-icons.mjs --check  # renders again and fails if a committed file differs
 ```
 
+Node may print a `MODULE_TYPELESS_PACKAGE_JSON` warning about `lib/app-icon.ts`. It is harmless:
+do not add `"type": "module"` to `package.json`. If the Twemoji image cannot be fetched, the script
+stops with "the emoji did not render" and writes nothing.
+
 The script renders with next/og, as the website build does, so the emoji is the same Twemoji image.
 It writes `ic_launcher.png` and `ic_launcher_round.png` (48 dp for Android 7: the home screen icon as
-a 44 dp rounded square and a 44 dp circle), the adaptive `ic_launcher_foreground.png` (108 dp, the emoji inside the 66 dp
-safe zone so circle and squircle masks keep it whole), the background colour
+a 44 dp rounded square and a 44 dp circle), the adaptive `ic_launcher_foreground.png` (108 dp, the
+emoji inside the 66 dp safe zone so circle and squircle masks keep it whole), the background colour
 `values/ic_launcher_background.xml`, and `scripts/android-icons.stamp.json`.
-`__tests__/android-icons.test.ts` fails until the files match `lib/app-icon.ts`.
+`__tests__/android-icons.test.ts` fails until the files match `lib/app-icon.ts` and the script.
 There is no Android 13 themed (monochrome) icon: the website icon is a full-colour emoji with no
-one-colour form, so a phone with themed icons on shows the colour icon.
+one-colour form. With themed icons on, Android 13 to 15 show the colour icon; a later Android may
+tint it itself.
