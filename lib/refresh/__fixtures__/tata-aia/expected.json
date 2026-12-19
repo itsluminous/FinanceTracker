@@ -114,6 +114,24 @@
       }
     },
     {
+      "file": "mobile/dashboard-kyc-stacked.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
       "file": "mobile/dashboard-count-off.html",
       "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
       "view": "accounts",

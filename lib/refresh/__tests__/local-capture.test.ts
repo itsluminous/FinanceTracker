@@ -148,11 +148,11 @@ describe('scrub checks on a saved page', () => {
 
 describe('holdsDayMonthYear, the endowment capture tests\' check for a date of birth in notes', () => {
   it('finds a written date with a digit 1 to 9', () => {
-    for (const t of ['DOB 12-03-1988', 'born 01/02/99', '7.11.2001', '12 03 1988', '12 Mar 1988', '12th March 1988', '1st Jan 1990', '3-September-1990', 'March 12, 1988', 'Sept. 3 1990', '1988-03-12', '12_03_1988', '12Mar1988', '1988/03/12', '12 - 03 - 1988', 'dob12031988', '2021-05-14', '1988-3-12', 'dob19880312', '12.Mar.1988', '12\u201303\u20131988', '12.03.1988', '03/31/1990'])
+    for (const t of ['DOB 12-03-1988', 'born 01/02/99', '7.11.2001', '12 03 1988', '12 Mar 1988', '12th March 1988', '1st Jan 1990', '3-September-1990', 'March 12, 1988', 'Sept. 3 1990', '1988-03-12', '12_03_1988', '12Mar1988', '1988/03/12', '12 - 03 - 1988', 'dob12031988', '2021-05-14', '1988-3-12', 'dob19880312', '12.Mar.1988', '12\u201303\u20131988', '12.03.1988', '03/31/1990', 'state-05_12-03-1988', '1.12-03-1988', 'row 42 12 03 1988'])
       expect(holdsDayMonthYear(t), t).toBe(true);
   });
   it('lets zeroed dates, capture timestamps, sizes and timings through', () => {
-    for (const t of ['00-00-0000', '00 Mmm 0000', '0th Mmm 0000', '2026-12-19T10:00:00Z', '2025-01-01', 'took 12 s, 340 KB', 'row 3 of 7', 'step 2 of 5, 30 s', 'decimals 2, 2024', '2026-12-19 10:42', '10-42-07', '2026-12-19_10-42', '2026-12-19 10.42', 'vitest 4.0.16', '10.0.0.12', '0.12 - 0.34 s', '20261219', '13-13-1988', '32/01/1990'])
+    for (const t of ['00-00-0000', '00 Mmm 0000', '0th Mmm 0000', '2026-12-19T10:00:00Z', '2025-01-01', 'took 12 s, 340 KB', 'row 3 of 7', 'step 2 of 5, 30 s', 'decimals 2, 2024', '2026-12-19 10:42', '10-42-07', '2026-12-19_10-42', '2026-12-19 10.42', 'vitest 4.0.16', '10.0.0.12', '0.12 - 0.34 s', '20261219', '13-13-1988', '32/01/1990', 'Dec 19 14:36', '19 Dec 14:36', '19-12-2026'])
       expect(holdsDayMonthYear(t), t).toBe(false);
   });
 });

@@ -25,10 +25,9 @@
  * reader passes scheduleChanged when the page shows such a change. A shown total paid must be a
  * whole number of today's instalments, or the plan is refused. The capture says which premium
  * figure each insurer shows. Tax: the value counts the premium as the page shows it, tax and all
- * if the page's figure includes it. Tata AIA's dashboard shows "Premium Amount" with no tax line,
- * so whether it includes GST, and whether the value should, is kupraki's call (FINDINGS.md). A
- * past change in that tax is a change of instalment the page does not show, so the count is off
- * by it until kupraki decides.
+ * if the page's figure includes it. A past change in that tax is a change of instalment the page
+ * does not show, so the count is off by it. Each reader's header says what its page shows, and
+ * whether to count tax is kupraki's call (the task's FINDINGS.md).
  *
  * A plan in force at the end of its paying term with no next due date is refused unless the page
  * says every premium is paid (premiums_complete). So the capture must show the word a fully paid

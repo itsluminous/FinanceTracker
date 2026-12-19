@@ -97,12 +97,27 @@ def aside(open_):
     )
 
 
-KYC = (
-    '<div role="presentation" class="MuiModal-root" style="display: flex; align-items: flex-end; justify-content: center;">'
-    '<div class="MuiBackdrop-root"></div><div><img class="rotate-45" alt="close" src="/portfolio/images/plus.svg">'
-    '<p>Verify Your KYC Details</p><p>Policy Owner Name</p><p>TEST USER</p><p>Date of Birth</p><p>00/00/0000</p>'
-    '<p>I confirm that above KYC details are correct</p><button disabled>Submit</button><p class="cursor-pointer">Edit Details</p></div></div>'
-)
+KYC_ROWS = [('Policy Owner Name', 'TEST USER'), ('Date of Birth', '00/00/0000'), ('Mobile Number', '******0000'),
+            ('Email Id', 'aaaa@aaaa.aaa'), ('Address As Per Record', 'AAAA'), ('PAN Details', '-'),
+            ('Bank Name', '-'), ('Account Number', '-')]
+
+
+def kyc(stacked_under=''):
+    rows = ''.join(f'<div><img alt="" src="/portfolio/images/row.svg"><p>{k}</p><p>{v}</p></div>' for k, v in KYC_ROWS)
+    return (
+        stacked_under
+        + '<div role="presentation" class="MuiModal-root" style="display: flex; align-items: flex-end; justify-content: center;">'
+        '<div class="MuiBackdrop-root"></div><div><img class="rotate-45" alt="close" src="/portfolio/images/plus.svg">'
+        '<p>Verify Your KYC Details</p>' + rows
+        + '<div><img alt="" src="/portfolio/images/box.svg"><p>I confirm that above KYC details are correct</p></div>'
+        '<button disabled>Submit</button><p class="cursor-pointer">Edit Details</p></div></div>'
+    )
+
+
+KYC = kyc()
+# Another popup mounted first and still open under the KYC popup (MUI marks it aria-hidden).
+KYC_STACKED = kyc('<div role="presentation" class="MuiModal-root" aria-hidden="true" style="display: flex;"><div>'
+                  '<img class="rotate-45" alt="close" src="/portfolio/images/plus.svg"><p>Renew now</p><button>Pay</button></div></div>')
 
 # The same popup with a second button: not the captured one, so it still stops the read.
 KYC_OTHER = KYC.replace('<button disabled>Submit</button>', '<button disabled>Submit</button><button>Update Now</button>')
@@ -152,6 +167,7 @@ PAGES = {
     'dashboard-loading.html': loading(),
     'dashboard-kyc.html': dashboard([A, B], modal=KYC),
     'dashboard-kyc-other.html': dashboard([A, B], modal=KYC_OTHER),
+    'dashboard-kyc-stacked.html': dashboard([A, B], modal=KYC_STACKED),
     'dashboard-count-off.html': dashboard([A, B], count=3),
     'dashboard-lapsed.html': dashboard([A, dict(B, status='Lapsed')]),
     'dashboard-ulip.html': dashboard([A, dict(B, type='ULIP')]),

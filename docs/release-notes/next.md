@@ -11,9 +11,10 @@ Rename this file to the version you tag, for example `0.2.0.md`, before you push
 ## Endowment plans
 
 - Add a login has a new kind, Endowment plans, with Tata AIA Life and Aditya Birla Sun Life.
-- The app reads Tata AIA Life plans. You sign in on the insurer's page with your mobile number or email, your date of birth and the OTP. The app saves no date of birth or OTP, and never types the mobile number or email you save with the login. Each plan's value is the premiums paid so far.
+- The app reads Tata AIA Life plans. You sign in on the insurer's page with your mobile number or email, your date of birth and the OTP. The app saves no date of birth or OTP, and never types the mobile number or email you save with the login.
+- Each plan's value is the number of premiums paid so far times the plan's premium today.
 - When the insurer's page shows its Verify Your KYC Details popup, the app closes it with its close button and reads on. It never confirms or changes your KYC details.
-- A plan that is lapsed, paid up, surrendered or matured, or whose figures do not agree, stops the read and nothing is saved.
+- Some plans stop the whole read, and nothing is saved for that login: a plan that is lapsed, paid up, surrendered or matured, a plan with every premium paid, a plan that is not a savings plan, a plan paid other than yearly, or one whose figures do not agree. The app then says the page looked different from what it expects. Until the app reads such plans, type that insurer's plans in Add or edit my values.
 - The app cannot read Aditya Birla Sun Life plans yet. Until it can, keep typing them in Add or edit my values.
 
 ## Totals no longer drop after a partial save

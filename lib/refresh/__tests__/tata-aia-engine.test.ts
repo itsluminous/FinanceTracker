@@ -50,6 +50,12 @@ function host(clock: FakeClock, dashboard = 'dashboard.html'): FakeHost {
   });
 }
 
+/** The KYC popup alone, cut from its hand-written dashboard page. */
+const KYC_POPUP = (() => {
+  const html = page('dashboard-kyc.html').html;
+  return html.slice(html.lastIndexOf('<div role="presentation" class="MuiModal-root"'), html.lastIndexOf('</body>'));
+})();
+
 const login = (overrides: Partial<LoginTarget> = {}): LoginTarget => ({ id: 'tata-1', provider: 'tata_aia', label: 'Tata AIA Life', loginMode: 'user_types', memberId: 'member-1', ...overrides });
 
 function rig(dashboard?: string) {
@@ -85,7 +91,21 @@ describe('Tata AIA Life end to end (user_types, phone width)', () => {
     expect(fills(r.host)).toEqual([]);
   });
 
-  for (const name of ['kyc-other', 'count-off', 'lapsed', 'ulip', 'monthly-word', 'off-schedule', 'same-last4', 'new-figure']) {
+  it('the KYC popup showing again after the read: closed the same way, and the logout goes on', async () => {
+    const r = rig();
+    // The portal draws the popup again over the dashboard once the policies are saved.
+    const save = r.sink.saveHoldings.bind(r.sink);
+    r.sink.saveHoldings = async (s) => {
+      await save(s);
+      r.host.pageOverlay(KYC_POPUP);
+    };
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.host.clicks()).toEqual([SEL.kycClose, SEL.menu, SEL.logout, SEL.logoutYes]);
+    expect(r.host.currentUrl).toBe(URL_.out);
+  });
+
+  for (const name of ['kyc-other', 'kyc-stacked', 'count-off', 'lapsed', 'ulip', 'monthly-word', 'off-schedule', 'same-last4', 'new-figure']) {
     it(`dashboard-${name}: the whole read is refused and nothing is saved`, async () => {
       const r = rig(`dashboard-${name}.html`);
       const summary = await r.run();
@@ -93,7 +113,7 @@ describe('Tata AIA Life end to end (user_types, phone width)', () => {
       expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
       expect(r.sink.saves).toEqual([]);
       // The logout still runs after a refused read, except under a popup: nothing is tapped there.
-      expect(r.host.clicks()).toEqual(name === 'kyc-other' ? [] : [SEL.menu, SEL.logout, SEL.logoutYes]);
+      expect(r.host.clicks()).toEqual(name.startsWith('kyc-') ? [] : [SEL.menu, SEL.logout, SEL.logoutYes]);
     });
   }
 });

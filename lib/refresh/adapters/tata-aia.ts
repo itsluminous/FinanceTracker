@@ -20,6 +20,13 @@
  * premium due date, the maturity date and the premium paying term. No page shows a count or total
  * of premiums paid, so the value is counted by the rule from the issue date and the next due date.
  *
+ * Tax: the card's "Premium Amount" has no tax line, so the capture cannot show whether it includes
+ * GST. If it does, the count times today's premium is off for a plan that began before the tax on
+ * it last changed, because the rule assumes every premium was today's. The size depends on the
+ * rate history of each plan, which this reader cannot see. Whether to count tax at all is kupraki's
+ * call (the task's FINDINGS.md). Kupraki should also confirm by eye, on the first live read, that
+ * the card's dates are day first and that "Premium Amount" is one annual instalment.
+ *
  * Rules kept here, not in the engine:
  * - user_types only: the person types the mobile number or email, the date of birth and the OTP
  *   on the insurer's own page. The app fills nothing and saves no date of birth.
@@ -56,37 +63,30 @@ export const TATA_AIA_ENTRY: ProviderEntry = (() => {
 export const TATA_AIA_UNREADABLE: HoldingRead = { ref: 'unreadable', kind: 'endowment_policy', label: kindLabel('endowment_policy'), valuePaise: NaN };
 
 /**
- * Premium frequency words, as readWord (endowment.ts) normalises them. The capture shows
- * "Annually" (card "Payment Frequency", details "Payment Mode"). The other words are the common
- * insurer words, not yet seen on this portal. A word not here refuses the plan.
+ * Premium frequency words, as readWord (endowment.ts) normalises them. Only "Annually" (card
+ * "Payment Frequency", details "Payment Mode") is in the capture. Another word refuses the plan
+ * until a capture shows it, since for a monthly or quarterly plan the capture cannot yet show
+ * whether "Premium Amount" is one instalment or a yearly figure.
  */
 export const TATA_AIA_FREQUENCY: Readonly<Record<string, PremiumFrequency>> = {
   annually: 'yearly',
-  annual: 'yearly',
-  yearly: 'yearly',
-  'half yearly': 'half_yearly',
-  'semi annually': 'half_yearly',
-  'semi annual': 'half_yearly',
-  quarterly: 'quarterly',
-  monthly: 'monthly',
 };
 
 /**
- * Policy status words. The capture shows "Active". "Paid up" means premiums stopped with reduced
- * cover, so it is refused. The word for "every premium paid, cover running" is added only once a
- * capture shows it, since a guess there would count a plan as complete.
+ * Policy status words. Only "Active" is in the capture, so only it reads as in force. The refusing
+ * words are listed so they refuse by name. "Paid up" means premiums stopped with reduced cover.
+ * The word for "every premium paid, cover running" is added only once a capture shows it, since a
+ * guess there would count a plan as complete.
  */
 export const TATA_AIA_STATUS: Readonly<Record<string, PolicyState>> = {
   active: 'premiums_due',
-  'in force': 'premiums_due',
-  inforce: 'premiums_due',
   lapsed: 'lapsed',
   'paid up': 'paid_up',
   surrendered: 'surrendered',
   matured: 'matured',
 };
 
-/** The one type badge a policy may carry: SAVING (both of kupraki's plans). Any other refuses the read. */
+/** The one type badge a policy may carry: SAVING, as captured. Any other refuses the read. */
 const POLICY_TYPES = new Set(['SAVING']);
 
 const ORIGIN = 'https://myinsurance.tataaia.com';
@@ -96,10 +96,6 @@ const LOGGED_OUT = '/portfolio/logout';
 
 /** Selectors, all from kupraki's capture (2026-12-19). One place to change when the portal changes its markup. */
 const SEL = {
-  // Signed out: the login form, and the OTP step on the same route.
-  identifier: 'input[name="searchOptionValue"]',
-  dob: 'input[name="dob"]',
-  otpBox: 'input[type="tel"][inputmode="numeric"]',
   // The dashboard: the heading and its count badge, and one card per policy.
   heading: 'h1.my-policy',
   card: 'div.swiper-slide > div.dashboard-policy-card',
@@ -156,13 +152,20 @@ function overlayShown(doc: Document): boolean {
  * it, and stops the read.
  */
 export function kycPopup(doc: Document): Element | null {
-  const shown = Array.from(doc.querySelectorAll(BLOCKERS.join(', '))).filter((el) => isActionable(el));
-  if (shown.length !== 1 || !shown[0].matches(SEL.modal)) return null;
-  const m = shown[0];
-  const leaves = Array.from(m.querySelectorAll('*')).filter((e) => e.children.length === 0).map((e) => text(e));
+  // Every popup in the document counts, hidden or not: a second one stacked under it (MUI marks a
+  // lower modal aria-hidden) must stop the read, not be closed by mistake.
+  const all = Array.from(doc.querySelectorAll(BLOCKERS.join(', ')));
+  if (all.length !== 1 || !all[0].matches(SEL.modal) || !isActionable(all[0])) return null;
+  const m = all[0];
+  const leaves = Array.from(m.querySelectorAll('*')).filter((e) => e.children.length === 0).map((e) => text(e)).filter((t) => t !== '');
+  // No more words or icons than the capture showed (20 and 10), so an added line is not it.
+  if (leaves.length > KYC_MAX_WORDS || m.querySelectorAll('img').length > KYC_MAX_ICONS) return null;
   if (leaves.filter((t) => t === 'Verify Your KYC Details').length !== 1) return null;
   if (leaves.filter((t) => t === 'I confirm that above KYC details are correct').length !== 1) return null;
-  if (m.querySelectorAll('img.rotate-45[alt="close"]').length !== 1) return null;
+  for (const l of KYC_ROWS) if (leaves.filter((t) => t === l).length !== 1) return null;
+  // The one close icon in the document, and inside this popup: the tap's selector finds only it.
+  const close = doc.querySelectorAll(SEL.kycClose);
+  if (close.length !== 1 || !m.contains(close[0])) return null;
   const buttons = m.querySelectorAll('button');
   if (buttons.length !== 1 || text(buttons[0]) !== 'Submit') return null;
   if (m.querySelectorAll('a, input, select, textarea, iframe, form, [role], [contenteditable]').length > 0) return null;
@@ -172,6 +175,17 @@ export function kycPopup(doc: Document): Element | null {
   if (taps.filter((e) => text(e) === 'Edit Details').length !== 1) return null;
   return m;
 }
+
+/** The KYC popup's rows, as captured. */
+const KYC_ROWS = ['Policy Owner Name', 'Date of Birth', 'Mobile Number', 'Email Id', 'Address As Per Record', 'PAN Details', 'Bank Name', 'Account Number'] as const;
+const KYC_MAX_WORDS = 20;
+const KYC_MAX_ICONS = 10;
+
+/**
+ * A tap's own blockers inside the one popup it answers: any second popup still refuses it, and so
+ * does a dialog the portal never showed in the capture.
+ */
+const ONE_POPUP_BLOCKERS: readonly string[] = ['div.MuiModal-root ~ div.MuiModal-root', 'dialog[open]', '[role="dialog"]', '[aria-modal="true"]'];
 
 /** The dashboard's own heading, "Your Policies", exactly once. */
 function isDashboard(url: string, doc: Document): boolean {
@@ -254,13 +268,13 @@ export function cardHolding(c: TataAiaCard, recordDate: string): HoldingRead {
   const m = /^[A-Z][0-9]{8,12}$/.exec(c.policyNo);
   if (!m || !POLICY_TYPES.has(c.type)) return TATA_AIA_UNREADABLE;
   const startDate = isoDate(c.fields['Policy Issue Date']);
-  const due = c.fields['Next Premium Due Date'];
-  // A card with every premium paid may show no next due date. That is read as none shown.
-  const nextDueDate = due === '' || due === '-' ? null : isoDate(due);
+  // Every card in the capture shows a next due date. A blank or '-' is refused until a capture
+  // shows what such a card means: counting from dates alone would count a premium not yet paid.
+  const nextDueDate = isoDate(c.fields['Next Premium Due Date']);
   const maturity = isoDate(c.fields['Maturity Date']);
   const term = years(c.fields['Premium Paying Term']);
   const instalment = amountPaise(c.fields['Premium Amount']);
-  if (!startDate || (due !== '' && due !== '-' && !nextDueDate) || !maturity || term === null || years(c.fields['Policy Term']) === null) return TATA_AIA_UNREADABLE;
+  if (!startDate || !nextDueDate || !maturity || term === null || years(c.fields['Policy Term']) === null) return TATA_AIA_UNREADABLE;
   if (!Number.isSafeInteger(amountPaise(c.fields['Life Cover']))) return TATA_AIA_UNREADABLE;
   const facts: EndowmentFacts = {
     startDate,
@@ -309,7 +323,8 @@ export const tataAiaAdapter: ProviderAdapter = {
   maxLoginMode: TATA_AIA_ENTRY.maxLoginMode,
   maxCaptchaAttempts: TATA_AIA_ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: TATA_AIA_ENTRY.loginAttemptLimit,
-  maxLogoutClicks: 3,
+  // The KYC popup's close, the menu, Logout and Yes.
+  maxLogoutClicks: 4,
   blockers: BLOCKERS,
 
   classify(page: ParsedPage): Classification {
@@ -340,7 +355,7 @@ export const tataAiaAdapter: ProviderAdapter = {
     if (overlayShown(page.doc)) {
       // Only the KYC popup exactly as captured is closed, with its close icon. The click carries
       // its own blockers, as the adapter's would refuse a tap inside the popup.
-      return kycPopup(page.doc) ? { type: 'click', selector: SEL.kycClose, label: 'Close the KYC popup', blockers: ['dialog[open]'] } : { type: 'blocked', reason: 'unknown_page' };
+      return kycPopup(page.doc) ? { type: 'click', selector: SEL.kycClose, label: 'Close the KYC popup', blockers: ONE_POPUP_BLOCKERS } : { type: 'blocked', reason: 'unknown_page' };
     }
     if (c.view === 'home') return { type: 'waitFor', condition: { kind: 'selector', selector: SEL.card }, timeoutMs: 15_000, label: 'the policies' };
     return { type: 'ready' };
@@ -350,12 +365,14 @@ export const tataAiaAdapter: ProviderAdapter = {
   logout(page: ParsedPage, c: Classification): Action | null {
     if (c.view !== 'accounts' && c.view !== 'home') return null;
     const doc = page.doc;
-    const modals = Array.from(doc.querySelectorAll(SEL.modal)).filter((m) => isActionable(m));
+    // The KYC popup may show again after the read: closed the same way, so the session still ends.
+    if (kycPopup(doc)) return { type: 'click', selector: SEL.kycClose, label: 'Close the KYC popup', blockers: ONE_POPUP_BLOCKERS };
+    const modals = Array.from(doc.querySelectorAll(SEL.modal));
     if (modals.length > 0) {
       // Only the logout confirmation, with its own question and its Yes, is answered.
-      const yes = modals.length === 1 ? modals[0].querySelectorAll(SEL.logoutYes) : [];
-      if (yes.length !== 1 || text(yes[0]) !== 'Yes' || !text(modals[0]).startsWith('Are you sure you want to logout?')) return null;
-      return { type: 'click', selector: SEL.logoutYes, label: 'Yes, log out', blockers: ['dialog[open]'] };
+      const yes = modals.length === 1 && isActionable(modals[0]) ? modals[0].querySelectorAll(SEL.logoutYes) : [];
+      if (yes.length !== 1 || doc.querySelectorAll(SEL.logoutYes).length !== 1 || text(yes[0]) !== 'Yes' || !text(modals[0]).startsWith('Are you sure you want to logout?')) return null;
+      return { type: 'click', selector: SEL.logoutYes, label: 'Yes, log out', blockers: ONE_POPUP_BLOCKERS };
     }
     const asides = doc.querySelectorAll(SEL.aside);
     if (asides.length !== 1) return null;
@@ -374,11 +391,9 @@ export const tataAiaAdapter: ProviderAdapter = {
     return null;
   },
 
-  // Described for completeness. With maxLoginMode user_types the engine never fills it, and the
-  // date of birth has no field here at all.
-  loginForm(page: ParsedPage, c: Classification): LoginForm | null {
-    if (c.view !== 'login') return null;
-    return page.doc.querySelector(SEL.identifier) && page.doc.querySelector(SEL.dob) ? { username: SEL.identifier, submit: 'button.max-w-full.w-full' } : null;
+  // The person types the login name and the date of birth on the portal's page: no form to fill.
+  loginForm(): LoginForm | null {
+    return null;
   },
 
   // The OTP is typed by the person on the portal's page, never by the app.

@@ -46,6 +46,9 @@ describe('Tata AIA Life reader', () => {
       ['Premium Paying Term', '10'],
       ['Policy Term', '15 Months'],
       ['Life Cover', ''],
+      ['Next Premium Due Date', ''],
+      ['Next Premium Due Date', '-'],
+      ['Payment Frequency', 'Monthly'],
     ];
     for (const [k, v] of bad) expect(cardHolding({ ...c, fields: { ...c.fields, [k]: v } }, '2026-12-05')).toBe(TATA_AIA_UNREADABLE);
   });
@@ -59,15 +62,20 @@ describe('Tata AIA Life reader', () => {
 
   it('closes the KYC popup with its close icon only, and reads nothing under it (kupraki, 2026-12-19)', () => {
     const kyc = at('dashboard-kyc.html');
-    expect(a.next(read, kyc, a.classify(kyc))).toEqual({ type: 'click', selector: SEL.kycClose, label: 'Close the KYC popup', blockers: ['dialog[open]'] });
+    expect(a.next(read, kyc, a.classify(kyc))).toEqual({ type: 'click', selector: SEL.kycClose, label: 'Close the KYC popup', blockers: expect.arrayContaining(['div.MuiModal-root ~ div.MuiModal-root', 'dialog[open]', '[role="dialog"]', '[aria-modal="true"]']) });
     expect(a.extractHoldings(kyc, { kind: 'holdings', recordDate: '2026-12-05' })).toEqual([TATA_AIA_UNREADABLE]);
-    expect(a.logout?.(kyc, a.classify(kyc))).toBeNull();
+    // Shown again after the read, it is closed the same way so the logout can go on.
+    expect(a.logout?.(kyc, a.classify(kyc))).toMatchObject({ type: 'click', selector: SEL.kycClose });
     expect(a.blockers).toContain(SEL.modal);
   });
 
   it('stops on any other popup, or the KYC popup changed in any way', () => {
-    const other = at('dashboard-kyc-other.html');
-    expect(a.next(read, other, a.classify(other))).toEqual({ type: 'blocked', reason: 'unknown_page' });
+    for (const f of ['dashboard-kyc-other.html', 'dashboard-kyc-stacked.html']) {
+      const other = at(f);
+      expect(kycPopup(other.doc)).toBeNull();
+      expect(a.next(read, other, a.classify(other))).toEqual({ type: 'blocked', reason: 'unknown_page' });
+      expect(a.logout?.(other, a.classify(other))).toBeNull();
+    }
     const base = fs.readFileSync(path.join(__dirname, '../__fixtures__/tata-aia/mobile/dashboard-kyc.html'), 'utf8');
     const changed = [
       base.replace('Verify Your KYC Details', 'Update Your KYC Details'),
@@ -77,6 +85,10 @@ describe('Tata AIA Life reader', () => {
       base.replace('Edit Details</p>', 'Edit Details</p><input type="text">'),
       base.replace('Edit Details</p>', 'Edit Details</p><p class="cursor-pointer">Pay Premium</p>'),
       base.replace('alt="close"', 'alt="plus"'),
+      // A new line of words, or a new icon.
+      base.replace('Edit Details</p>', 'Edit Details</p><p>Closing this confirms your details</p>'),
+      base.replace('Edit Details</p>', 'Edit Details</p><img class="cursor-pointer" alt="" src="/x.svg">'),
+      base.replace('<p>PAN Details</p>', '<p>Nominee</p>'),
       // A second popup alongside it.
       base.replace('</body>', '<dialog open><p>Renew now</p></dialog></body>'),
     ];
@@ -97,7 +109,7 @@ describe('Tata AIA Life reader', () => {
   it('never fills the login: the person types the login name, the date of birth and the OTP', () => {
     expect(a.maxLoginMode).toBe('user_types');
     expect(a.otpForm(at('otp.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toBeNull();
-    expect(JSON.stringify(a.loginForm(at('login.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' }))).not.toContain('dob');
+    expect(a.loginForm(at('login.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toBeNull();
   });
 
   it('knows only its own origin and paths', () => {
