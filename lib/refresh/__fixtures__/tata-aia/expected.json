@@ -1,0 +1,301 @@
+{
+  "provider": "tata_aia",
+  "fixtures": [
+    {
+      "file": "mobile/login.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    },
+    {
+      "file": "mobile/login-error.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    },
+    {
+      "file": "mobile/otp.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    },
+    {
+      "file": "mobile/security.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/login",
+      "view": "security_prompt",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    },
+    {
+      "file": "mobile/dashboard.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "pol-0042",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 987600,
+            "units": 8,
+            "priceMicros": 1234500000,
+            "maturityDate": "2034-03-15"
+          },
+          {
+            "ref": "pol-0007",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 2592600,
+            "units": 6,
+            "priceMicros": 4321000000,
+            "maturityDate": "2041-08-31"
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-loading.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-kyc.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-count-off.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-lapsed.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "pol-0042",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 987600,
+            "units": 8,
+            "priceMicros": 1234500000,
+            "maturityDate": "2034-03-15"
+          },
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-ulip.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "pol-0042",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 987600,
+            "units": 8,
+            "priceMicros": 1234500000,
+            "maturityDate": "2034-03-15"
+          },
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-monthly-word.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "pol-0042",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 987600,
+            "units": 8,
+            "priceMicros": 1234500000,
+            "maturityDate": "2034-03-15"
+          },
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-off-schedule.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "pol-0042",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 987600,
+            "units": 8,
+            "priceMicros": 1234500000,
+            "maturityDate": "2034-03-15"
+          },
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-same-last4.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "pol-0042",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 987600,
+            "units": 8,
+            "priceMicros": 1234500000,
+            "maturityDate": "2034-03-15"
+          },
+          {
+            "ref": "pol-0042",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": 2592600,
+            "units": 6,
+            "priceMicros": 4321000000,
+            "maturityDate": "2041-08-31"
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-new-figure.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance",
+      "recordDate": "2026-12-05",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "unreadable",
+            "kind": "endowment_policy",
+            "label": "Endowment policy",
+            "valuePaise": null
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/menu-open.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    },
+    {
+      "file": "mobile/logout-confirm.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/dashboard",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    },
+    {
+      "file": "mobile/details.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/policy/details",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    },
+    {
+      "file": "mobile/logged-out.html",
+      "url": "https://myinsurance.tataaia.com/portfolio/logout",
+      "view": "login",
+      "layout": "mobile",
+      "title": "Tata AIA Life Insurance"
+    }
+  ]
+}

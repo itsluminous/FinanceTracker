@@ -28,6 +28,7 @@
  */
 import { providerById, type ProviderEntry } from '@/lib/providers/registry';
 import type { PolicyState, PremiumFrequency } from '../endowment';
+import { kindLabel } from '../holdings';
 import type { HoldingRead } from '../types';
 
 /** The registry's entry: origins, login page and limits come from there once the reader is built. */
@@ -38,7 +39,7 @@ export const ABSLI_ENTRY: ProviderEntry = (() => {
 })();
 
 /** A holding the engine refuses (NaN amount): a read with any doubt fails instead of saving part of a list. */
-export const ABSLI_UNREADABLE: HoldingRead = { ref: 'unreadable', kind: 'endowment_policy', label: 'Endowment policy', valuePaise: NaN };
+export const ABSLI_UNREADABLE: HoldingRead = { ref: 'unreadable', kind: 'endowment_policy', label: kindLabel('endowment_policy'), valuePaise: NaN };
 
 /**
  * Premium frequency words, as readWord (endowment.ts) normalises them. Provisional: the common

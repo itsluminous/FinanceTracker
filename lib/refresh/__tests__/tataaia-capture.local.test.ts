@@ -14,6 +14,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { holdsEmail } from '../adapters/groww';
+import { readCard, tataAiaAdapter, TATA_AIA_SEL } from '../adapters/tata-aia';
+import { parsePage } from '../testing/fixture-harness';
 import { describeLocalCapture, holdsDayMonthYear, htmlFiles, notesLeaks, scrubLeaks } from '../testing/local-capture';
 
 describeLocalCapture('TATAAIA_CAPTURE_DIR', 'Tata AIA Life real pages', (dir) => {
@@ -42,5 +44,44 @@ describeLocalCapture('TATAAIA_CAPTURE_DIR', 'Tata AIA Life real pages', (dir) =>
     expect(notesLeaks(text, file.endsWith('.json') ? 'json' : 'notes')).toEqual([]);
     expect(holdsEmail(text)).toBe(false);
     expect(holdsDayMonthYear(text)).toBe(false);
+  });
+
+  // The reader on the real pages' structure. Values are zeroed by the scrub, so only shapes are checked.
+  const D = 'https://myinsurance.tataaia.com/portfolio/policy/dashboard';
+  const L = 'https://myinsurance.tataaia.com/portfolio/login';
+  const at = (rel: string, url: string) => parsePage(url, fs.readFileSync(path.join(dir, rel), 'utf8'));
+  const has = (rel: string) => fs.existsSync(path.join(dir, rel));
+
+  it.each(['real/mobile/policy-list.html', 'real/mobile/home.html'].filter(has))('%s reads as the policy list, every card as captured', (rel) => {
+    const page = at(rel, D);
+    expect(tataAiaAdapter.classify(page).view).toBe('accounts');
+    const cards = Array.from(page.doc.querySelectorAll(TATA_AIA_SEL.card));
+    expect(cards.length).toBeGreaterThan(0);
+    for (const c of cards) expect(readCard(c)).not.toBeNull();
+    expect(tataAiaAdapter.next({ kind: 'read', target: { kind: 'holdings' } }, page, tataAiaAdapter.classify(page))).toEqual({ type: 'ready' });
+  });
+
+  it.each(['real/mobile/home-with-kyc-popup.html', 'real/mobile/policy-list-with-kyc-popup-again.html'].filter(has))('%s stops on the KYC popup', (rel) => {
+    const page = at(rel, D);
+    expect(tataAiaAdapter.next({ kind: 'read', target: { kind: 'holdings' } }, page, tataAiaAdapter.classify(page))).toEqual({ type: 'blocked', reason: 'unknown_page' });
+  });
+
+  it.each(['real/mobile/login.html', 'real/mobile/login-state-05.html'].filter(has))('%s reads as the login', (rel) => {
+    expect(tataAiaAdapter.classify(at(rel, L)).view).toBe('login');
+  });
+
+  it.each(['real/mobile/home.html'].filter(has))('%s: the logout starts with the menu', (rel) => {
+    const page = at(rel, D);
+    expect(tataAiaAdapter.logout?.(page, tataAiaAdapter.classify(page))).toMatchObject({ type: 'click', selector: TATA_AIA_SEL.menu });
+  });
+
+  it.each(['real/mobile/menu-open.html'].filter(has))('%s: the open menu offers Logout', (rel) => {
+    const page = at(rel, D);
+    expect(tataAiaAdapter.logout?.(page, tataAiaAdapter.classify(page))).toMatchObject({ type: 'click', selector: TATA_AIA_SEL.logout });
+  });
+
+  it.each(['real/wide/logout-confirm.html'].filter(has))('%s: the confirmation is answered with Yes', (rel) => {
+    const page = at(rel, D);
+    expect(tataAiaAdapter.logout?.(page, tataAiaAdapter.classify(page))).toMatchObject({ type: 'click', selector: TATA_AIA_SEL.logoutYes });
   });
 });

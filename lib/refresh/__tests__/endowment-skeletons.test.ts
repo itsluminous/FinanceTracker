@@ -1,7 +1,7 @@
 /**
- * The Tata AIA and ABSLI reader files before their pages are captured: planned, loaded nowhere,
- * refused if used, and the shared policy helper run over each insurer's made-up policies
- * (__fixtures__/<insurer>/policies.synthetic.json) through that insurer's word maps.
+ * The Tata AIA and ABSLI reader files: ABSLI before its pages are captured (planned, loaded
+ * nowhere, refused if used), both insurers' word maps, and the shared policy helper run over each
+ * insurer's made-up policies (__fixtures__/<insurer>/policies.synthetic.json) through those maps.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -35,13 +35,16 @@ const load = (dir: string): { today: string; policies: Case[] } =>
   JSON.parse(fs.readFileSync(path.join(__dirname, '../__fixtures__', dir, 'policies.synthetic.json'), 'utf8'));
 
 describe('the endowment reader files', () => {
-  it.each(INSURERS)('$dir stays planned with no origins, and no adapter runs it, until its reader is built', ({ entry }) => {
-    expect(entry.reader).toBe('planned');
-    expect(entry.origins).toEqual([]);
-    expect(entry.loginUrl).toBeNull();
+  it('ABSLI stays planned with no origins, and no adapter runs it, until its reader is built', () => {
+    expect(ABSLI_ENTRY.reader).toBe('planned');
+    expect(ABSLI_ENTRY.origins).toEqual([]);
+    expect(ABSLI_ENTRY.loginUrl).toBeNull();
+    expect(ADAPTER_CODE[ABSLI_ENTRY.id]).toBeUndefined();
+  });
+
+  it.each(INSURERS)('$dir is user_types only, under endowment plans, with one login field', ({ entry }) => {
     expect(entry.maxLoginMode).toBe('user_types');
     expect(entry.categories).toEqual(['endowment']);
-    expect(ADAPTER_CODE[entry.id]).toBeUndefined();
     expect(categoryById('endowment')?.covers).toEqual(['endowment_plans']);
     // Only the login name is a field. No date of birth, OTP or password is ever stored for these insurers.
     expect(entry.secretFields).toHaveLength(1);
@@ -124,8 +127,9 @@ describe('policyRef and policyHolding', () => {
     expect(() => cleanHoldings([h, { ...h }], 'holdings')).toThrow(/layout_changed/);
   });
   it('refuse a maturity date that is shown but cannot be read, and keep a real one', () => {
-    for (const m of ['2031-02-30', '01/06/2031', 'soon']) expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', m).valuePaise)).toBe(true);
-    for (const m of [null, undefined, '']) expect(policyHolding('0042', facts, '2022-06-01', m).maturityDate).toBeUndefined();
+    // '' is what a reader's date parser gives for a date it could not read: doubt, not "none shown".
+    for (const m of ['2031-02-30', '01/06/2031', 'soon', '']) expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', m).valuePaise)).toBe(true);
+    for (const m of [null, undefined]) expect(policyHolding('0042', facts, '2022-06-01', m).maturityDate).toBeUndefined();
     expect(policyHolding('0042', facts, '2022-06-01', '2031-02-28').maturityDate).toBe('2031-02-28');
   });
   it('refuse a maturity on or before the last premium of the term or the next due date', () => {
@@ -133,6 +137,12 @@ describe('policyRef and policyHolding', () => {
     expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', '2024-01-01').valuePaise)).toBe(true);
     expect(policyHolding('0042', facts, '2022-06-01', '2024-01-02').valuePaise).toBe(30_000);
     expect(Number.isNaN(policyHolding('0042', { ...facts, payingTermYears: null, nextDueDate: '2023-01-01' }, '2022-06-01', '2023-01-01').valuePaise)).toBe(true);
+  });
+  it('refuse a monthly plan maturing on or before its last monthly premium', () => {
+    // Twelve monthly premiums of 1 year from 2020-01-01: the last falls due on 1 December 2020.
+    const monthly = { ...facts, frequency: 'monthly' as const, payingTermYears: 1, nextDueDate: null };
+    expect(Number.isNaN(policyHolding('0042', monthly, '2020-06-15', '2020-12-01').valuePaise)).toBe(true);
+    expect(policyHolding('0042', monthly, '2020-06-15', '2020-12-02').units).toBe(6);
   });
   it('refuse a plan shown in force on or after its maturity date, or maturing before it started', () => {
     expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', '2022-06-01').valuePaise)).toBe(true);

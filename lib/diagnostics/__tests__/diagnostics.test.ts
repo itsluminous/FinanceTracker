@@ -12,6 +12,7 @@ import { proteanAdapter } from '@/lib/refresh/adapters/protean';
 import { zerodhaAdapter } from '@/lib/refresh/adapters/zerodha';
 import { growwAdapter } from '@/lib/refresh/adapters/groww';
 import { mfcentralAdapter } from '@/lib/refresh/adapters/mfcentral';
+import { tataAiaAdapter } from '@/lib/refresh/adapters/tata-aia';
 import { actionText, ADAPTER_LABELS, PROVIDER_HOSTS, ENGINE_PHRASES, pageText } from '../allowlist';
 import { formatLog, runOutcome } from '../format';
 import type { LogEntry, LogRecord } from '../record';
@@ -73,8 +74,8 @@ describe('path rule', () => {
 describe('path word list', () => {
   // Every bank page address the adapters and their recorded fixtures name (not images or other assets).
   const sources = [
-    ...['hdfc.ts', 'pnb.ts', 'epfo.ts', 'sbi.ts', 'icici.ts', 'canara.ts', 'protean.ts', 'zerodha.ts', 'groww.ts', 'mfcentral.ts'].map((f) => path.join(ROOT, 'lib', 'refresh', 'adapters', f)),
-    ...['hdfc', 'pnb', 'epfo', 'sbi', 'icici', 'canara', 'protean', 'zerodha', 'groww', 'mfcentral'].flatMap((b) => ['pages.json', 'expected.json'].map((f) => path.join(ROOT, 'lib', 'refresh', '__fixtures__', b, f))),
+    ...['hdfc.ts', 'pnb.ts', 'epfo.ts', 'sbi.ts', 'icici.ts', 'canara.ts', 'protean.ts', 'zerodha.ts', 'groww.ts', 'mfcentral.ts', 'tata-aia.ts'].map((f) => path.join(ROOT, 'lib', 'refresh', 'adapters', f)),
+    ...['hdfc', 'pnb', 'epfo', 'sbi', 'icici', 'canara', 'protean', 'zerodha', 'groww', 'mfcentral', 'tata-aia'].flatMap((b) => ['pages.json', 'expected.json'].map((f) => path.join(ROOT, 'lib', 'refresh', '__fixtures__', b, f))),
   ].filter((f) => fs.existsSync(f));
   const named = new Set<string>();
   for (const f of sources) {
@@ -86,14 +87,14 @@ describe('path word list', () => {
     }
   }
 
-  it('is exactly the path words of the pages hdfc.ts, pnb.ts, epfo.ts, sbi.ts, icici.ts, canara.ts, protean.ts, zerodha.ts, groww.ts, mfcentral.ts and their fixtures name', () => {
+  it('is exactly the path words of the pages hdfc.ts, pnb.ts, epfo.ts, sbi.ts, icici.ts, canara.ts, protean.ts, zerodha.ts, groww.ts, mfcentral.ts, tata-aia.ts and their fixtures name', () => {
     expect(named.size).toBeGreaterThan(10);
     expect([...named].sort()).toEqual([...PATH_WORDS].sort());
   });
 });
 
 describe('label code list', () => {
-  for (const [file, adapter] of [['hdfc.ts', hdfcAdapter], ['pnb.ts', pnbAdapter], ['epfo.ts', epfoAdapter], ['sbi.ts', sbiAdapter], ['icici.ts', iciciAdapter], ['canara.ts', canaraAdapter], ['protean.ts', proteanAdapter], ['zerodha.ts', zerodhaAdapter], ['groww.ts', growwAdapter], ['mfcentral.ts', mfcentralAdapter]] as const) {
+  for (const [file, adapter] of [['hdfc.ts', hdfcAdapter], ['pnb.ts', pnbAdapter], ['epfo.ts', epfoAdapter], ['sbi.ts', sbiAdapter], ['icici.ts', iciciAdapter], ['canara.ts', canaraAdapter], ['protean.ts', proteanAdapter], ['zerodha.ts', zerodhaAdapter], ['groww.ts', growwAdapter], ['mfcentral.ts', mfcentralAdapter], ['tata-aia.ts', tataAiaAdapter]] as const) {
     it(`${file} lists exactly the labels it gives its actions, so a new one is reviewed before it is logged`, () => {
       const source = fs.readFileSync(path.join(ROOT, 'lib', 'refresh', 'adapters', file), 'utf8');
       const declared = new Set<string>();
@@ -104,7 +105,7 @@ describe('label code list', () => {
   }
 
   it('is the union of the adapters\' label lists', () => {
-    expect([...ADAPTER_LABELS].sort()).toEqual([...new Set([...hdfcAdapter.actionLabels, ...pnbAdapter.actionLabels, ...epfoAdapter.actionLabels, ...sbiAdapter.actionLabels, ...iciciAdapter.actionLabels, ...canaraAdapter.actionLabels, ...proteanAdapter.actionLabels, ...zerodhaAdapter.actionLabels, ...growwAdapter.actionLabels, ...mfcentralAdapter.actionLabels])].sort());
+    expect([...ADAPTER_LABELS].sort()).toEqual([...new Set([...hdfcAdapter.actionLabels, ...pnbAdapter.actionLabels, ...epfoAdapter.actionLabels, ...sbiAdapter.actionLabels, ...iciciAdapter.actionLabels, ...canaraAdapter.actionLabels, ...proteanAdapter.actionLabels, ...zerodhaAdapter.actionLabels, ...growwAdapter.actionLabels, ...mfcentralAdapter.actionLabels, ...tataAiaAdapter.actionLabels])].sort());
   });
 
   it("holds every fixed phrase the engine's act() uses", () => {

@@ -10,6 +10,7 @@ import { proteanAdapter } from '../adapters/protean';
 import { zerodhaAdapter } from '../adapters/zerodha';
 import { growwAdapter } from '../adapters/groww';
 import { mfcentralAdapter } from '../adapters/mfcentral';
+import { tataAiaAdapter } from '../adapters/tata-aia';
 import { blockNetwork } from '../testing/network-guard';
 import { describeAdapterFixtures } from '../testing/fixture-harness';
 
@@ -26,3 +27,4 @@ describeAdapterFixtures(proteanAdapter, path.join(__dirname, '../__fixtures__/pr
 describeAdapterFixtures(zerodhaAdapter, path.join(__dirname, '../__fixtures__/zerodha'));
 describeAdapterFixtures(growwAdapter, path.join(__dirname, '../__fixtures__/groww'));
 describeAdapterFixtures(mfcentralAdapter, path.join(__dirname, '../__fixtures__/mfcentral'));
+describeAdapterFixtures(tataAiaAdapter, path.join(__dirname, '../__fixtures__/tata-aia'));

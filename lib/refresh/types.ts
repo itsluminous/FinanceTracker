@@ -116,6 +116,12 @@ export interface ReadTarget {
    * while the list page itself is reached.
    */
   group?: string;
+  /**
+   * The run's record date (ISO YYYY-MM-DD, the device's local day), set by the engine on every
+   * read, for a reader whose value depends on the day (an endowment plan's premiums paid so far).
+   * Absent when a saved page is read on its own: such a reader then refuses the read.
+   */
+  recordDate?: string;
 }
 
 /**

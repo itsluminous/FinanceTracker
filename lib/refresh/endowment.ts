@@ -24,7 +24,11 @@
  * that part changed during the plan's life, the count times today's instalment is off, so the
  * reader passes scheduleChanged when the page shows such a change. A shown total paid must be a
  * whole number of today's instalments, or the plan is refused. The capture says which premium
- * figure each insurer shows.
+ * figure each insurer shows. Tax: the value counts the premium as the page shows it, tax and all
+ * if the page's figure includes it. Tata AIA's dashboard shows "Premium Amount" with no tax line,
+ * so whether it includes GST, and whether the value should, is kupraki's call (FINDINGS.md). A
+ * past change in that tax is a change of instalment the page does not show, so the count is off
+ * by it until kupraki decides.
  *
  * A plan in force at the end of its paying term with no next due date is refused unless the page
  * says every premium is paid (premiums_complete). So the capture must show the word a fully paid
@@ -284,10 +288,11 @@ export function policyRef(last4: string): string | null {
 export function policyHolding(last4: string, facts: EndowmentFacts, today: string, maturityDate?: string | null): HoldingRead {
   const ref = policyRef(last4) ?? 'unreadable';
   const v = endowmentValue(facts, today);
-  // No maturity date shown is fine. One that is shown but cannot be read is doubt. So is a plan
-  // the page still shows in force on or after its maturity date, or maturing before it started,
-  // on or before its last premium, or on or before its next due date.
-  const shown = maturityDate !== null && maturityDate !== undefined && maturityDate !== '';
+  // No maturity date shown (null or undefined) is fine. One that is shown but cannot be read is
+  // doubt, and so is '', which a reader's date parser returns for a date it could not read. So is
+  // a plan the page still shows in force on or after its maturity date, or maturing before it
+  // started, on or before its last premium, or on or before its next due date.
+  const shown = maturityDate !== null && maturityDate !== undefined;
   const maturity = shown && parseIso(maturityDate) ? (maturityDate as string) : null;
   let badMaturity = shown && maturity === null;
   if (maturity !== null && v.ok) {
