@@ -111,7 +111,7 @@ describe('Settings, US stocks in dollars', () => {
     const dialog = await openUpdate();
     fireEvent.change(within(dialog).getByLabelText('Value on'), { target: { value: '2026-12-13' } });
     await waitFor(() => expect(within(dialog).getByTestId('usd-rate').textContent).toContain('ECB rate ₹92.42 for $1, from 11 Dec 2026.'));
-    expect(within(dialog).getByTestId('usd-rate').textContent).toContain('this is the last rate before 13 Dec 2026');
+    expect(within(dialog).getByTestId('usd-rate').textContent).toContain('This is the last rate the ECB published on or before 13 Dec 2026.');
     expect(rate).toHaveBeenCalledWith('2026-12-13');
   });
 
@@ -152,7 +152,10 @@ describe('Settings, US stocks in dollars', () => {
   it('puts the focus back on Try again when the second try fails too', async () => {
     rate.mockResolvedValue({ kind: 'failed', reason: 'network' });
     const dialog = await openUpdate();
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Try again' }));
+    // A click focuses the button in a browser. jsdom does not, so the test does it.
+    const again = await within(dialog).findByRole('button', { name: 'Try again' });
+    again.focus();
+    fireEvent.click(again);
     await waitFor(() => expect(rate).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Try again' })));
   });
@@ -160,9 +163,37 @@ describe('Settings, US stocks in dollars', () => {
   it('Try again asks for the rate again', async () => {
     rate.mockResolvedValueOnce({ kind: 'failed', reason: 'network' }).mockResolvedValue(ok(92_310_000, '2026-12-18'));
     const dialog = await openUpdate();
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Try again' }));
+    const again = await within(dialog).findByRole('button', { name: 'Try again' });
+    again.focus();
+    fireEvent.click(again);
     await waitFor(() => expect(within(dialog).getByTestId('usd-rate').textContent).toContain('ECB rate ₹92.31'));
     expect(rate).toHaveBeenCalledTimes(2);
+    // The button that had the focus is gone, so the focus goes to the rate that replaced it.
+    expect(document.activeElement).toBe(within(dialog).getByTestId('usd-rate'));
+  });
+
+  it('leaves the focus where the person put it while Try again was asking', async () => {
+    let answer: (r: UsdInrResult) => void = () => {};
+    rate.mockResolvedValueOnce({ kind: 'failed', reason: 'network' }).mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const dialog = await openUpdate();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Try again' }));
+    const box = within(dialog).getByLabelText('Value in dollars');
+    box.focus();
+    await act(async () => answer({ kind: 'failed', reason: 'network' }));
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('ties a rate error in Settings to the rate box', async () => {
+    rate.mockResolvedValue({ kind: 'failed', reason: 'network' });
+    const dialog = await openUpdate();
+    fireEvent.click(await within(dialog).findByRole('radio', { name: 'Type the rate' }));
+    fireEvent.change(within(dialog).getByLabelText('Value in dollars'), { target: { value: '100' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save balance' }));
+    const error = await within(dialog).findByText('Type the rate, such as 92.31.');
+    const rateBox = within(dialog).getByLabelText('Rupees for $1');
+    const errorId = (error.id ? error : (error.closest('[id]') as HTMLElement)).id;
+    expect(rateBox.getAttribute('aria-invalid')).toBe('true');
+    expect(rateBox.getAttribute('aria-describedby')).toBe(errorId);
   });
 });
 

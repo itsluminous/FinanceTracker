@@ -205,7 +205,9 @@ function RateLine({ status }: { status: RateStatus }) {
       : r?.kind === 'updated'
         ? t('refresh.fx.updated', { count: r.count, rate: formatRate(r.rateMicros), date: day(r.rateDate) })
         : r?.kind === 'upToDate'
-          ? t('refresh.fx.upToDate', { rate: formatRate(r.rateMicros), date: day(r.rateDate) })
+          ? r.rate
+            ? t('refresh.fx.upToDate', { rate: formatRate(r.rate.rateMicros), date: day(r.rate.rateDate) })
+            : t('refresh.fx.upToDateMixed')
           : r?.kind === 'failed'
             ? t('refresh.fx.failed')
             : null;

@@ -467,8 +467,11 @@ export async function removeMyTypedAccount(db: Db, userId: string, holdingId: st
 export type UsdRateRefresh =
   /** The caller has no account with dollars saved yet. Nothing was fetched. */
   | { kind: 'none' }
-  /** The day's rate is the one every dollar account already has. Nothing was saved. */
-  | { kind: 'upToDate'; rateMicros: number; rateDate: string }
+  /**
+   * Every dollar account already has the day's rate, or a later one typed by hand. Nothing was
+   * saved. The rate is the one they use, or null when they use different ones.
+   */
+  | { kind: 'upToDate'; rate: { rateMicros: number; rateDate: string } | null }
   | { kind: 'updated'; count: number; rateMicros: number; rateDate: string }
   /** The rate could not be fetched or saved. Every account keeps its last rate. */
   | { kind: 'failed'; offline: boolean };
@@ -476,9 +479,10 @@ export type UsdRateRefresh =
 /**
  * Saves each of the caller's dollar accounts again for `today`, with the same dollars at the
  * day's ECB rate, so totals follow the rate. Refresh balances runs it each time, and Home runs it
- * when a rate is USD_RATE_OLD_MONTHS months old. An account whose rate is already the day's rate
- * is left as it is. The values are saved as 'manual', like every typed value, so a provider
- * reader never mistakes them for its own.
+ * when a rate is USD_RATE_OLD_MONTHS months old. An account is left as it is when it already has
+ * that rate, or a rate from a later day, which can only be one typed by hand. A rate typed by
+ * hand for the ECB rate's own day is replaced. The values are saved as 'manual', like every typed
+ * value, so a provider reader never mistakes them for its own.
  */
 export async function refreshMyUsdRates(
   db: Db,
@@ -496,13 +500,13 @@ export async function refreshMyUsdRates(
     if (got.kind !== 'ok') return { kind: 'failed', offline: got.kind === 'failed' && (got.reason === 'network' || got.reason === 'timeout') };
     const { rateMicros, rateDate } = got.rate;
     const items: TypedValueItem[] = [];
-    let kept: Omit<UsdValue, 'cents'> | null = null;
+    const kept = new Map<string, Omit<UsdValue, 'cents'>>();
     for (const a of accounts) {
       const u = a.lastUsd as UsdValue;
       // A rate from a later day stays, and so does the same rate. A rate typed by hand for the
       // ECB rate's own day is replaced, because the ECB rate is the one the app trusts.
       if (u.rateDate > rateDate || (u.rateDate === rateDate && u.rateMicros === rateMicros) || (a.lastDate ?? '') > today) {
-        if (!kept || u.rateDate > kept.rateDate) kept = { rateMicros: u.rateMicros, rateDate: u.rateDate };
+        kept.set(`${u.rateMicros}@${u.rateDate}`, { rateMicros: u.rateMicros, rateDate: u.rateDate });
         continue;
       }
       const paise = usdToPaise(u.cents, rateMicros);
@@ -510,7 +514,7 @@ export async function refreshMyUsdRates(
       items.push({ holdingId: a.id, valuePaise: paise, usd: { cents: u.cents, rateMicros, rateDate } });
     }
     // Say the rate the accounts actually use, which can be a later one typed by hand.
-    if (items.length === 0) return { kind: 'upToDate', ...(kept ?? { rateMicros, rateDate }) };
+    if (items.length === 0) return { kind: 'upToDate', rate: kept.size === 1 ? [...kept.values()][0] : null };
     await saveValues(db, member.value, today, items);
     return { kind: 'updated', count: items.length, rateMicros, rateDate };
   } catch (error) {

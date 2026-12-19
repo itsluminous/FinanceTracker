@@ -101,8 +101,10 @@ describe('fetchUsdInrOnOrBefore', () => {
     expect(r).toEqual({ kind: 'ok', rate: { rateMicros: 81500000, rateDate: '2026-01-09', source: 'ecb' } });
   });
 
-  it('says there is no rate on a 404 or an empty list for a day before the ECB series', async () => {
+  it('says there is no rate on a 404 or an empty list for a day before the rupee series', async () => {
     expect(await fetchUsdInrOnOrBefore('1998-06-01', { now: NOW, fetch: reply(404, { status: 404, message: 'not found' }) })).toEqual({ kind: 'none' });
+    // The ECB series began in 1999, the rupee only on 13 Jan 2000.
+    expect(await fetchUsdInrOnOrBefore('2000-01-12', { now: NOW, fetch: reply(404, { status: 404, message: 'not found' }) })).toEqual({ kind: 'none' });
     expect(await fetchUsdInrOnOrBefore('1998-06-01', { now: NOW, fetch: reply(200, []) })).toEqual({ kind: 'none' });
   });
 
@@ -117,6 +119,13 @@ describe('fetchUsdInrOnOrBefore', () => {
     const r = await fetchUsdInrOnOrBefore('2026-06-02', { fetch: f, now: () => new Date('2026-06-01T19:00:00Z') });
     expect((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe(`${FX_ORIGIN}/v2/rate/USD/INR?providers=ECB&date=2026-06-01`);
     expect(r).toEqual({ kind: 'ok', rate: { rateMicros: 83200000, rateDate: '2026-06-01', source: 'ecb' } });
+  });
+
+  it('stops when a fetch that ignored the signal answers after the limit', async () => {
+    const late = vi.fn(
+      () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, status: 200, json: () => new Promise(() => {}) }), 20)),
+    ) as unknown as typeof fetch;
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: late, timeoutMs: 5, now: NOW })).toEqual({ kind: 'failed', reason: 'timeout' });
   });
 
   it('stops at the time limit when the body never ends', async () => {

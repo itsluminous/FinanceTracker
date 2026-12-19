@@ -41,8 +41,12 @@ export interface FxDeps {
   now?: () => Date;
 }
 
-/** The first day of the ECB euro reference rates. No day before it has a rate. */
-export const FIRST_ECB_DAY = '1999-01-04';
+/**
+ * The first day the service has an ECB USD to INR rate. The ECB series began on 4 Jan 1999, but
+ * the rupee only from 13 Jan 2000: on 19 Dec 2026 the service answered 404 for 12 Jan 2000 and
+ * 43.523 for 13 Jan 2000. No day before it has a rate.
+ */
+export const FIRST_INR_DAY = '2000-01-13';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -75,9 +79,11 @@ export async function fetchUsdInrOnOrBefore(day: string, deps: FxDeps = {}): Pro
     } catch {
       return { kind: 'failed', reason: controller.signal.aborted ? 'timeout' : 'network' };
     }
-    // Only a day before the ECB series has no rate. Any other 404 is a fault, so Try again stays.
-    if (response.status === 404) return ask < FIRST_ECB_DAY ? { kind: 'none' } : { kind: 'failed', reason: 'http' };
+    // Only a day before the rupee series has no rate. Any other 404 is a fault, so Try again stays.
+    if (response.status === 404) return ask < FIRST_INR_DAY ? { kind: 'none' } : { kind: 'failed', reason: 'http' };
     if (!response.ok) return { kind: 'failed', reason: 'http' };
+    // A fetch that ignored the signal can answer after the limit. The abort event has gone by then.
+    if (controller.signal.aborted) return { kind: 'failed', reason: 'timeout' };
     let body: unknown;
     try {
       // A test fetch, or a WebView that does not tie the body to the signal, could read forever.
@@ -86,7 +92,7 @@ export async function fetchUsdInrOnOrBefore(day: string, deps: FxDeps = {}): Pro
     } catch {
       return { kind: 'failed', reason: controller.signal.aborted ? 'timeout' : 'bad_response' };
     }
-    if (Array.isArray(body) && body.length === 0) return ask < FIRST_ECB_DAY ? { kind: 'none' } : { kind: 'failed', reason: 'bad_response' };
+    if (Array.isArray(body) && body.length === 0) return ask < FIRST_INR_DAY ? { kind: 'none' } : { kind: 'failed', reason: 'bad_response' };
     return parseRate(body, ask);
   } finally {
     clearTimeout(timer);

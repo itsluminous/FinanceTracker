@@ -107,6 +107,16 @@ export function useUsdEntry(day: string | null, lastKnown: Rate | null) {
 
 export type UsdEntry = ReturnType<typeof useUsdEntry>;
 
+/**
+ * True when nothing useful has the focus: the page itself, or a dialog frame. A control that
+ * the person moved to keeps the focus.
+ */
+export function focusWasLost(): boolean {
+  const active = document.activeElement;
+  if (!active || active === document.body) return true;
+  return !active.matches('input, textarea, select, button, a[href], [contenteditable="true"]');
+}
+
 function dayText(date: string): string {
   return format(new Date(`${date}T00:00:00`), 'd MMM yyyy');
 }
@@ -141,12 +151,14 @@ export function UsdRateBlock({
   const statusRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Try again is replaced by the loading line while it asks, which drops the focus. Put it
-    // back on Try again when the second try fails too, or on the rate when it arrives.
+    // back when the answer comes, unless the person has moved on to another control.
     if (!retried.current || state.kind === 'loading') return;
     retried.current = false;
+    if (!focusWasLost()) return;
     if (state.kind === 'failed') tryAgainRef.current?.focus();
     else if (state.kind === 'ok') statusRef.current?.focus();
-  }, [state.kind]);
+    else if (state.kind === 'none') document.querySelector<HTMLInputElement>(`input[name="${idBase}-ratechoice"]`)?.focus();
+  }, [state.kind, idBase]);
   if (state.kind === 'idle') return null;
   const rupees = (rate: Rate | null) => {
     const paise = rate && cents !== null ? usdToPaise(cents, rate.rateMicros) : null;
@@ -163,6 +175,8 @@ export function UsdRateBlock({
       ref={statusRef}
       tabIndex={-1}
       role="status"
+      // Only the changed line is read, not the whole rate again on every typed digit.
+      aria-atomic="false"
       className={state.kind === 'failed' || state.kind === 'none' ? 'sr-only' : 'space-y-1 rounded-md bg-muted px-3 py-2.5 text-sm outline-none'}
       data-testid={ok ? 'usd-rate' : undefined}
     >

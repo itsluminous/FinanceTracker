@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { RefreshCw } from 'lucide-react';
 import { useSession } from '@/components/auth-handler';
-import { cachedUsdInrRate } from '@/components/fx/usd-entry';
+import { cachedUsdInrRate, focusWasLost } from '@/components/fx/usd-entry';
 import { localToday } from '@/lib/db/dates';
 import { formatRate } from '@/lib/fx/usd';
 import { listMyTypedAccounts, oldUsdRateDate, refreshMyUsdRates } from '@/lib/db/typed-accounts';
@@ -64,6 +64,7 @@ export function UsdRatePill({ today = localToday() }: { today?: string }) {
   useEffect(() => {
     // The button is disabled while it updates, which drops the focus. Put it back when that
     // fails, or on the message that replaces the pill when it works.
+    if (!focusWasLost()) return;
     if (failedAfterTap) buttonRef.current?.focus();
     else if (done) doneRef.current?.focus();
   }, [failedAfterTap, done]);

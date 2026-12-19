@@ -112,7 +112,7 @@ describe('US stocks in dollars', () => {
     expect(await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'none' });
     await addUsd(db, userId, 1_520_00, 92_430_000, '2026-12-18');
     const before = fake.snapshot().holding_values?.length;
-    expect(await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rateMicros: 92_430_000, rateDate: '2026-12-18' });
+    expect(await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rate: { rateMicros: 92_430_000, rateDate: '2026-12-18' } });
     expect(fake.snapshot().holding_values?.length).toBe(before);
   });
 
@@ -127,7 +127,17 @@ describe('US stocks in dollars', () => {
     // A rate typed for Mon 21 Dec is newer than the 18 Dec ECB rate, so it stays, and the line says so.
     const { db: db2, userId: user2 } = await signIn();
     await addUsd(db2, user2, 1_000_00, 92_900_000, TODAY);
-    expect(await refreshMyUsdRates(db2, user2, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rateMicros: 92_900_000, rateDate: TODAY });
+    expect(await refreshMyUsdRates(db2, user2, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rate: { rateMicros: 92_900_000, rateDate: TODAY } });
+
+    // With a second account on the ECB rate, the two use different rates, so no one rate is named.
+    await addMyTypedAccount(
+      db2,
+      user2,
+      { provider: 'vested', category: 'us_stocks', name: 'Other', valuePaise: 92_430_00, date: TODAY, usd: { cents: 1_000_00, rateMicros: 92_430_000, rateDate: '2026-12-18' } },
+      'Earlier total',
+      TODAY,
+    );
+    expect(await refreshMyUsdRates(db2, user2, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rate: null });
   });
 
   it('saves nothing and says so when the rate cannot be fetched', async () => {
