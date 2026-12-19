@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { APP_ICON_BACKGROUND, APP_ICON_GLYPH } from '../lib/app-icon';
-import { iconInputsHash, maxInkRadius, readPng, readPngSize } from '../scripts/icon-check.mjs';
+import { iconInputsHash, inkPixels, maxInkRadius, readPng, readPngSize } from '../scripts/icon-check.mjs';
 
 const ROOT = path.resolve(__dirname, '..');
 const RES = path.join(ROOT, 'android/app/src/main/res');
@@ -57,6 +57,28 @@ describe('Android launcher icon', () => {
     const png = readPng(read(`mipmap-${density}/ic_launcher_foreground.png`));
     expect(maxInkRadius(png)).toBeGreaterThan(20 * scale); // the emoji is there
     expect(maxInkRadius(png)).toBeLessThanOrEqual(33 * scale);
+  });
+
+  // The script refuses to write icons without the emoji (next/og draws nothing when the Twemoji fetch
+  // fails). The same measure on the committed files, and on blank images.
+  it.each(Object.entries(DENSITIES))('shows the emoji in every %s icon', (density, scale) => {
+    const tileRgb = [1, 3, 5].map((i) => parseInt(APP_ICON_BACKGROUND.slice(i, i + 2), 16));
+    const glyph = (44 * scale * 140) / 180;
+    for (const name of ['ic_launcher', 'ic_launcher_round']) {
+      const png = readPng(read(`mipmap-${density}/${name}.png`));
+      expect(inkPixels(png, tileRgb), name).toBeGreaterThan(0.15 * glyph * glyph);
+    }
+    const fg = readPng(read(`mipmap-${density}/ic_launcher_foreground.png`));
+    expect(inkPixels(fg)).toBeGreaterThan(0.15 * (56 * scale) ** 2);
+  });
+
+  it('counts no ink in a blank tile or a transparent image', () => {
+    const size = 48;
+    const white = { width: size, height: size, rgba: Buffer.alloc(size * size * 4, 255) };
+    const clear = { width: size, height: size, rgba: Buffer.alloc(size * size * 4, 0) };
+    expect(inkPixels(white, [255, 255, 255])).toBe(0);
+    expect(inkPixels(clear)).toBe(0);
+    expect(maxInkRadius(clear)).toBe(0);
   });
 
   it('uses the website tile colour as the adaptive background', () => {

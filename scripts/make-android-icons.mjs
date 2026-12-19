@@ -45,7 +45,7 @@ const LEGACY_CORNER = 0.2;
 // 66 dp circle under every mask. A 56 dp emoji is the website's proportion of the 72 dp tile and
 // reaches 31.5 to 32.5 dp from the centre (by density), inside the 33 dp safe-zone radius.
 const FOREGROUND_DP = 108;
-const FOREGROUND_GLYPH_DP = 56;
+const FOREGROUND_GLYPH_DP = (72 * APP_ICON_TILE_GLYPH_SIZE) / APP_ICON_TILE_SIZE;
 const SAFE_RADIUS_DP = 33;
 // Below this the emoji did not render (next/og draws nothing when the Twemoji fetch fails).
 const MIN_INK_SHARE = 0.15;
@@ -90,15 +90,17 @@ async function render(element, size) {
 
 class RenderError extends Error {}
 
-// The emoji must be drawn (ink: opaque pixels away from the tile colour, a share of the glyph's
-// square) and stay within `radius` of the centre. threshold: alpha at or below it does not count
-// for the reach (a circle's anti-aliased rim).
-function checkIcon(name, data, { glyph, radius, threshold = 0 }) {
+// The emoji must be drawn (ink, a share of the glyph's square: opaque pixels, and on a tile only
+// those away from the tile colour) and stay within `radius` of the centre. threshold: alpha at or
+// below it does not count for the reach (a circle's anti-aliased rim).
+function checkIcon(name, data, { glyph, radius, tile, threshold = 0 }) {
   const png = readPng(data);
-  const ink = inkPixels(png, BACKGROUND_RGB);
+  const ink = inkPixels(png, tile ? BACKGROUND_RGB : null);
   if (ink < MIN_INK_SHARE * glyph * glyph) {
     throw new RenderError(
-      `${name}: the emoji did not render (${ink} ink pixels). The Twemoji fetch probably failed`,
+      tile
+        ? `${name}: the emoji did not render (${ink} ink pixels): the Twemoji fetch failed, or the emoji is too close to the tile colour ${APP_ICON_BACKGROUND}`
+        : `${name}: the emoji did not render (${ink} ink pixels): the Twemoji fetch failed`,
     );
   }
   const reach = maxInkRadius(png, threshold);
@@ -122,13 +124,13 @@ async function renderAll() {
       ),
       legacy,
     );
-    checkIcon(`${dir}/ic_launcher.png`, square, { glyph, radius: (tile / 2) * Math.SQRT2 + 1 });
+    checkIcon(`${dir}/ic_launcher.png`, square, { glyph, tile: true, radius: (tile / 2) * Math.SQRT2 + 1 });
     files.set(`${dir}/ic_launcher.png`, square);
     const round = await render(
       insetTile(inset, glyphBox({ fontSize: glyph, background: APP_ICON_BACKGROUND, borderRadius: '50%' })),
       legacy,
     );
-    checkIcon(`${dir}/ic_launcher_round.png`, round, { glyph, radius: tile / 2 + 1.5, threshold: 16 });
+    checkIcon(`${dir}/ic_launcher_round.png`, round, { glyph, tile: true, radius: tile / 2 + 1.5, threshold: 16 });
     files.set(`${dir}/ic_launcher_round.png`, round);
     const fg = FOREGROUND_GLYPH_DP * scale;
     const foreground = await render(glyphBox({ fontSize: fg }), FOREGROUND_DP * scale);
@@ -161,8 +163,9 @@ let rendered;
 try {
   rendered = await renderAll();
 } catch (error) {
-  if (!(error instanceof RenderError)) throw error;
-  console.error(`Could not render the icons, so nothing was ${check ? 'compared' : 'written'}:\n  ${error.message}`);
+  // A RenderError is a check above; anything else is next/og failing, most often an offline fetch.
+  const detail = error instanceof RenderError ? error.message : `${error?.name}: ${error?.message} (offline?)`;
+  console.error(`Could not render the icons, so nothing was ${check ? 'compared' : 'written'}:\n  ${detail}`);
   process.exit(2);
 }
 const all = [...[...rendered.files].map(([name, data]) => [join(RES, name), data]), [STAMP, rendered.stamp]];

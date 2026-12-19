@@ -226,8 +226,9 @@ node scripts/make-android-icons.mjs --check  # renders again and fails if a comm
 ```
 
 Node may print a `MODULE_TYPELESS_PACKAGE_JSON` warning about `lib/app-icon.ts`. It is harmless:
-do not add `"type": "module"` to `package.json`. If the Twemoji image cannot be fetched, the script
-stops with "the emoji did not render" and writes nothing.
+do not add `"type": "module"` to `package.json`. If the Twemoji image cannot be fetched (offline, or the
+CDN answers with an error), the script stops with "Could not render the icons" and exit code 2, and
+writes nothing. `--check` exits 1 when a committed file is out of date.
 
 The script renders with next/og, as the website build does, so the emoji is the same Twemoji image.
 It writes `ic_launcher.png` and `ic_launcher_round.png` (48 dp for Android 7: the home screen icon as

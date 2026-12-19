@@ -99,11 +99,14 @@ export function maxInkRadius({ width, height, rgba }, threshold = 0) {
   return max;
 }
 
-// Opaque pixels clearly away from the tile colour `rgb`: how much of the emoji was drawn.
-export function inkPixels({ width, height, rgba }, rgb) {
+// How much of the emoji was drawn: opaque pixels, and with a tile colour `rgb` only those clearly
+// away from it (null for a transparent image such as the adaptive foreground).
+export function inkPixels({ width, height, rgba }, rgb = null) {
   let count = 0;
   for (let i = 0; i < width * height * 4; i += 4) {
-    if (rgba[i + 3] > 200 && Math.max(...rgb.map((v, c) => Math.abs(rgba[i + c] - v))) > 48) count++;
+    if (rgba[i + 3] <= 200) continue;
+    if (rgb && Math.max(...rgb.map((v, c) => Math.abs(rgba[i + c] - v))) <= 48) continue;
+    count++;
   }
   return count;
 }
