@@ -30,6 +30,7 @@ const KIND_LABEL: Readonly<Record<HoldingKind, string>> = {
   fund_debt: 'Debt fund',
   fund_gold: 'Gold fund',
   silver_etf: 'Silver ETF',
+  endowment_policy: 'Endowment policy',
 };
 
 /** The fixed, value-free label a holding of `kind` is saved with. */

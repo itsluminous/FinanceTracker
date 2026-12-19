@@ -206,3 +206,24 @@ export function notesLeaks(text: string, kind: 'notes' | 'json' = 'notes'): stri
   }
   return [...out];
 }
+
+/**
+ * Whether text holds a written date with a digit 1 to 9 in it, the way a date of birth is jotted
+ * down: 12-03-1988, 12/03/88, 12 03 1988, 12th March 1988, March 12, 1988, or an ISO date before
+ * 2020. A capture's own timestamps are ISO and from 2020 on, so they pass, as do zeroed dates.
+ */
+export function holdsDayMonthYear(text: string): boolean {
+  const mon = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?';
+  const day = '[0-9]{1,2}(?:st|nd|rd|th)?';
+  const forms = [
+    // Day, month, year in numbers, split by a dash, slash, dot or spaces.
+    '(?<![0-9])[0-9]{1,2}(?:[-/.]|\\s+)[0-9]{1,2}(?:[-/.]|\\s+)[0-9]{2,4}(?![0-9])',
+    // Day, then a month word, then a year.
+    `(?<![0-9])${day}\\s*(?:of\\s+)?[-/ ]?\\s*${mon}\\s*[-/ ,]?\\s*[0-9]{2,4}(?![0-9])`,
+    // A month word, then a day, then a year.
+    `${mon}\\s+${day}\\s*,?\\s*[0-9]{2,4}(?![0-9])`,
+    // An ISO date before 2020.
+    '(?<![0-9])(?:1[0-9]{3}|200[0-9]|201[0-9])-[0-9]{2}-[0-9]{2}(?![0-9])',
+  ];
+  return forms.some((f) => [...text.matchAll(new RegExp(f, 'gi'))].some((m) => /[1-9]/.test(m[0])));
+}

@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { htmlFiles, localCaptureDir, notesLeaks, scrubLeaks } from '../testing/local-capture';
+import { holdsDayMonthYear, htmlFiles, localCaptureDir, notesLeaks, scrubLeaks } from '../testing/local-capture';
 
 const VAR = 'PF_TEST_CAPTURE_DIR';
 
@@ -143,5 +143,16 @@ describe('scrub checks on a saved page', () => {
     fs.symlinkSync(path.resolve(__dirname, '../__fixtures__'), path.join(dir, 'real', 'more'));
     expect(() => htmlFiles(dir)).toThrow('no links');
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('holdsDayMonthYear, the endowment capture tests\' check for a date of birth in notes', () => {
+  it('finds a written date with a digit 1 to 9', () => {
+    for (const t of ['DOB 12-03-1988', 'born 01/02/99', '7.11.2001', '12 03 1988', '12 Mar 1988', '12th March 1988', '1st Jan 1990', '3-September-1990', 'March 12, 1988', 'Sept. 3 1990', '1988-03-12'])
+      expect(holdsDayMonthYear(t), t).toBe(true);
+  });
+  it('lets zeroed dates, capture timestamps, sizes and timings through', () => {
+    for (const t of ['00-00-0000', '00 Mmm 0000', '0th Mmm 0000', '2026-12-19T10:00:00Z', '2020-01-01', 'took 12 s, 340 KB', 'row 3 of 7', 'step 2 of 5, 30 s', 'decimals 2, 2024'])
+      expect(holdsDayMonthYear(t), t).toBe(false);
   });
 });

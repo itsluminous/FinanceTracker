@@ -95,15 +95,32 @@ describe('provider registry', () => {
     expect(providersIn('banks').map((p) => p.id)).toEqual(PROVIDERS.filter((p) => p.categories.includes('banks')).map((p) => p.id));
   });
 
-  it('keeps real estate, endowment plans, ESOPs and other hand-entered kinds out of the pickers', () => {
+  it('keeps real estate, ESOPs and other hand-entered kinds out of the pickers', () => {
     const manual = manualCategories();
     expect(manual.map((c) => c.id)).toEqual(['property', 'other']);
     const covered = manual.flatMap((c) => c.covers);
-    for (const k of ['real_estate', 'endowment_plans', 'esops'] as const) expect(covered).toContain(k);
+    for (const k of ['real_estate', 'esops'] as const) expect(covered).toContain(k);
+    expect(covered).not.toContain('endowment_plans');
     for (const c of manual) {
       expect(providersIn(c.id)).toEqual([]);
       expect(pickableCategories()).not.toContain(c);
     }
+  });
+
+  it('offers endowment plans under their own login category, for Tata AIA and Aditya Birla Sun Life only (pf-p3-endowment)', () => {
+    const c = PROVIDER_CATEGORIES.find((x) => x.id === 'endowment');
+    expect(c?.covers).toEqual(['endowment_plans']);
+    expect(c?.entry).toBe('login');
+    expect(pickableCategories().map((x) => x.id)).toContain('endowment');
+    expect(providersIn('endowment').map((p) => p.id)).toEqual(['tata_aia', 'aditya_birla_sun_life']);
+    for (const id of ['tata_aia', 'aditya_birla_sun_life']) {
+      const p = PROVIDERS.find((x) => x.id === id);
+      expect(p?.categories).toEqual(['endowment']);
+      // The date of birth is typed on the insurer's page each time and never saved.
+      expect(p?.secretFields.map((s) => s.field)).toEqual(['username']);
+      expect(p?.maxLoginMode).toBe('user_types');
+    }
+    expect(SECRET_FIELDS).not.toContain('dob' as never);
   });
 
   it('lists a login under its provider\'s first category, and an unknown provider under none', () => {

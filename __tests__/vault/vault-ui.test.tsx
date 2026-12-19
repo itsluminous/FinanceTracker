@@ -449,7 +449,8 @@ describe('Settings > Accounts', () => {
     // The registry drives the pickers, and hand-entered kinds (property, other) are not offered.
     const categories = within(dialog).getByRole('group', { name: 'Kind of account' });
     expect(within(categories).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(pickableCategories().map((c) => c.id));
-    expect(within(categories).queryByRole('radio', { name: 'Property and endowment plans' })).toBeNull();
+    expect(within(categories).queryByRole('radio', { name: 'Property' })).toBeNull();
+    expect(within(categories).queryByRole('radio', { name: 'Other investments' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
     const providers = within(dialog).getByRole('group', { name: 'Provider' });
     expect(within(providers).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(providersIn('banks').map((p) => p.id));

@@ -1,0 +1,48 @@
+{
+  "about": "Made-up Tata AIA policies in the shape a reader passes to policyHolding: the words a page could show, then the facts. No value here comes from a real plan.",
+  "today": "2026-12-19",
+  "policies": [
+    {
+      "name": "yearly plan with a next due date",
+      "last4": "0042",
+      "frequency": "Annual",
+      "status": "In Force",
+      "startDate": "2019-03-15",
+      "instalmentPaise": 1234500,
+      "payingTermYears": 10,
+      "nextDueDate": "2027-03-15",
+      "maturityDate": "2034-03-15",
+      "expect": { "ref": "pol-0042", "units": 8, "valuePaise": 9876000 }
+    },
+    {
+      "name": "half-yearly plan from a month end, dates only",
+      "last4": "0007",
+      "frequency": "Half-Yearly",
+      "status": "Inforce",
+      "startDate": "2021-08-31",
+      "instalmentPaise": 600000,
+      "payingTermYears": 15,
+      "expect": { "ref": "pol-0007", "units": 11, "valuePaise": 6600000 }
+    },
+    {
+      "name": "lapsed plan",
+      "last4": "0003",
+      "frequency": "Monthly",
+      "status": "Lapsed",
+      "startDate": "2022-01-10",
+      "instalmentPaise": 50000,
+      "payingTermYears": 10,
+      "expect": null
+    },
+    {
+      "name": "single premium, a frequency the rule does not know",
+      "last4": "0004",
+      "frequency": "Single Premium",
+      "status": "In Force",
+      "startDate": "2022-01-10",
+      "instalmentPaise": 50000,
+      "payingTermYears": 1,
+      "expect": null
+    }
+  ]
+}
