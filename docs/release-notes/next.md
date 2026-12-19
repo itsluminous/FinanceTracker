@@ -14,8 +14,8 @@ Rename this file to the version you tag, for example `0.2.0.md`, before you push
 - The app reads Tata AIA Life plans. You sign in on the insurer's page with your mobile number or email, your date of birth and the OTP. The app saves no date of birth or OTP, and never types the mobile number or email you save with the login.
 - Each plan's value is the number of premiums paid so far times the plan's premium today.
 - When the insurer's page shows its Verify Your KYC Details popup, the app closes it with its close button and reads on. It never confirms or changes your KYC details.
-- Some plans stop the whole read, and nothing is saved for that login: a plan that is lapsed, paid up, surrendered or matured, a plan with every premium paid, a plan that is not a savings plan, a plan paid other than yearly, or one whose figures do not agree. The app then says the page looked different from what it expects. Until the app reads such plans, type that insurer's plans in Add or edit my values.
-- The app cannot read Aditya Birla Sun Life plans yet. Until it can, keep typing them in Add or edit my values.
+- Some plans stop the whole read, and nothing is saved for that login: a plan that is lapsed, paid up, surrendered or matured, a plan with every premium paid, a premium more than 30 days overdue, a plan that is not a savings plan, a plan paid other than yearly, two plans whose numbers end in the same 4 digits, a popup other than the KYC one, or figures that do not agree. The app then says the page looked different from what it expects, and the last value it saved stays as it was.
+- The app cannot read Aditya Birla Sun Life plans yet. Until it can, add them in Settings, Accounts, under Accounts you type in.
 
 ## Totals no longer drop after a partial save
 

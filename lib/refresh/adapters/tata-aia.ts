@@ -158,8 +158,9 @@ export function kycPopup(doc: Document): Element | null {
   if (all.length !== 1 || !all[0].matches(SEL.modal) || !isActionable(all[0])) return null;
   const m = all[0];
   const leaves = Array.from(m.querySelectorAll('*')).filter((e) => e.children.length === 0).map((e) => text(e)).filter((t) => t !== '');
-  // No more words or icons than the capture showed (20 and 10), so an added line is not it.
-  if (leaves.length > KYC_MAX_WORDS || m.querySelectorAll('img').length > KYC_MAX_ICONS) return null;
+  // No more pieces of text or icons than the capture showed (20 and 10), so an added line is not
+  // it. Text nodes are counted, not elements, so a line written beside a child element counts too.
+  if (textPieces(m) > KYC_MAX_WORDS || m.querySelectorAll('img').length > KYC_MAX_ICONS) return null;
   if (leaves.filter((t) => t === 'Verify Your KYC Details').length !== 1) return null;
   if (leaves.filter((t) => t === 'I confirm that above KYC details are correct').length !== 1) return null;
   for (const l of KYC_ROWS) if (leaves.filter((t) => t === l).length !== 1) return null;
@@ -176,6 +177,15 @@ export function kycPopup(doc: Document): Element | null {
   return m;
 }
 
+/** The number of text nodes under `el` that hold more than spaces. */
+function textPieces(el: Element): number {
+  const doc = el.ownerDocument;
+  const walker = doc.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */);
+  let n = 0;
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) if ((t.textContent ?? '').trim() !== '') n++;
+  return n;
+}
+
 /** The KYC popup's rows, as captured. */
 const KYC_ROWS = ['Policy Owner Name', 'Date of Birth', 'Mobile Number', 'Email Id', 'Address As Per Record', 'PAN Details', 'Bank Name', 'Account Number'] as const;
 const KYC_MAX_WORDS = 20;
@@ -185,7 +195,7 @@ const KYC_MAX_ICONS = 10;
  * A tap's own blockers inside the one popup it answers: any second popup still refuses it, and so
  * does a dialog the portal never showed in the capture.
  */
-const ONE_POPUP_BLOCKERS: readonly string[] = ['div.MuiModal-root ~ div.MuiModal-root', 'dialog[open]', '[role="dialog"]', '[aria-modal="true"]'];
+export const ONE_POPUP_BLOCKERS: readonly string[] = ['div.MuiModal-root ~ div.MuiModal-root', 'dialog[open]', '[role="dialog"]', '[aria-modal="true"]'];
 
 /** The dashboard's own heading, "Your Policies", exactly once. */
 function isDashboard(url: string, doc: Document): boolean {

@@ -215,8 +215,9 @@ export function notesLeaks(text: string, kind: 'notes' | 'json' = 'notes'): stri
  * order) count, and the two separators must match, so a clock time (10-42-07, 10.42, Dec 19
  * 14:36), a version with a 0 in it (4.0.16, 10.0.0.12) and an ISO date followed by a time
  * (2026-12-19_10-42) pass. A version whose parts look like a day, month and year (3.4.17) is
- * flagged: the check errs that way. A capture's own dates, from 2025 on, pass in any order, as do
- * zeroed dates. Separators allow at most one space on each side, so no pattern backtracks on long
+ * flagged, and so are a clock time after a date stamp (2026-12-19_10-12-07) and a recent date
+ * written with a month word or slashes (19 Dec 2026, 2026/12/19): the check errs that way. Dashed
+ * dates from 2025 on (2026-12-19, 19-12-2026) pass, as do zeroed dates. Separators allow at most one space on each side, so no pattern backtracks on long
  * runs of spaces. Local capture tests only.
  */
 export function holdsDayMonthYear(text: string): boolean {

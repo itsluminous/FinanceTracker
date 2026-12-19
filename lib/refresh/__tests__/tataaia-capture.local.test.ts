@@ -14,7 +14,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { holdsEmail } from '../adapters/groww';
-import { kycPopup, readCard, tataAiaAdapter, TATA_AIA_SEL } from '../adapters/tata-aia';
+import { kycPopup, ONE_POPUP_BLOCKERS, readCard, tataAiaAdapter, TATA_AIA_SEL } from '../adapters/tata-aia';
 import { parsePage } from '../testing/fixture-harness';
 import { describeLocalCapture, holdsDayMonthYear, htmlFiles, notesLeaks, scrubLeaks } from '../testing/local-capture';
 
@@ -66,6 +66,8 @@ describeLocalCapture('TATAAIA_CAPTURE_DIR', 'Tata AIA Life real pages', (dir) =>
     expect(kycPopup(page.doc)).not.toBeNull();
     expect(page.doc.querySelectorAll(TATA_AIA_SEL.kycClose)).toHaveLength(1);
     expect(tataAiaAdapter.next({ kind: 'read', target: { kind: 'holdings' } }, page, tataAiaAdapter.classify(page))).toMatchObject({ type: 'click', selector: TATA_AIA_SEL.kycClose });
+    // The tap's own blockers match nothing here, or the host would refuse it on the real page.
+    expect(ONE_POPUP_BLOCKERS.filter((b) => page.doc.querySelector(b))).toEqual([]);
   });
 
   it.each(['real/mobile/login.html', 'real/mobile/login-state-05.html'].filter(has))('%s reads as the login', (rel) => {
@@ -85,5 +87,6 @@ describeLocalCapture('TATAAIA_CAPTURE_DIR', 'Tata AIA Life real pages', (dir) =>
   it.each(['real/wide/logout-confirm.html'].filter(has))('%s: the confirmation is answered with Yes', (rel) => {
     const page = at(rel, D);
     expect(tataAiaAdapter.logout?.(page, tataAiaAdapter.classify(page))).toMatchObject({ type: 'click', selector: TATA_AIA_SEL.logoutYes });
+    expect(ONE_POPUP_BLOCKERS.filter((b) => page.doc.querySelector(b))).toEqual([]);
   });
 });

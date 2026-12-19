@@ -4,7 +4,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { cardHolding, kycPopup, readCard, tataAiaAdapter as a, TATA_AIA_SEL as SEL, TATA_AIA_UNREADABLE } from '../adapters/tata-aia';
+import { cardHolding, kycPopup, ONE_POPUP_BLOCKERS, readCard, tataAiaAdapter as a, TATA_AIA_SEL as SEL, TATA_AIA_UNREADABLE } from '../adapters/tata-aia';
 import { parsePage } from '../testing/fixture-harness';
 import { blockNetwork } from '../testing/network-guard';
 
@@ -89,6 +89,8 @@ describe('Tata AIA Life reader', () => {
       base.replace('Edit Details</p>', 'Edit Details</p><p>Closing this confirms your details</p>'),
       base.replace('Edit Details</p>', 'Edit Details</p><img class="cursor-pointer" alt="" src="/x.svg">'),
       base.replace('<p>PAN Details</p>', '<p>Nominee</p>'),
+      // A line written beside a child element, which adds no leaf element.
+      base.replace('<p>Verify Your KYC Details</p>', '<p>Verify Your KYC Details</p><div>Closing this confirms your details<br></div>'),
       // A second popup alongside it.
       base.replace('</body>', '<dialog open><p>Renew now</p></dialog></body>'),
     ];
@@ -99,6 +101,16 @@ describe('Tata AIA Life reader', () => {
       expect(a.next(read, p, a.classify(p))).toEqual({ type: 'blocked', reason: 'unknown_page' });
     }
     expect(kycPopup(parsePage(D, base).doc)).not.toBeNull();
+  });
+
+  it("the taps' own blockers match nothing on the popup they answer, and a second popup at tap time", () => {
+    const none = (doc: Document) => ONE_POPUP_BLOCKERS.filter((b) => doc.querySelector(b));
+    expect(none(at('dashboard-kyc.html').doc)).toEqual([]);
+    expect(none(at('logout-confirm.html').doc)).toEqual([]);
+    expect(none(at('dashboard-kyc-stacked.html').doc)).not.toEqual([]);
+    const base = fs.readFileSync(path.join(__dirname, '../__fixtures__/tata-aia/mobile/dashboard-kyc.html'), 'utf8');
+    expect(none(parsePage(D, base.replace('</body>', '<dialog open><p>Renew now</p></dialog></body>')).doc)).not.toEqual([]);
+    expect(none(parsePage(D, base.replace('</body>', '<div role="presentation" class="MuiModal-root"><p>Pay</p></div></body>')).doc)).not.toEqual([]);
   });
 
   it('a signed-in dashboard ends the login even under the KYC popup', () => {
