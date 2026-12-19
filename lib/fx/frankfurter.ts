@@ -12,7 +12,7 @@
  * and v2 without a provider blends other central banks and can answer with a
  * date after the one asked for.
  */
-import { rateToMicros } from './usd';
+import { MAX_BELIEVABLE_RATE_MICROS, MIN_BELIEVABLE_RATE_MICROS, rateToMicros } from './usd';
 
 export const FX_ORIGIN = 'https://api.frankfurter.dev';
 
@@ -83,6 +83,6 @@ function parseRate(body: unknown, day: string): UsdInrResult {
   if (typeof b.date !== 'string' || !isRealDay(b.date) || b.date > day) return { kind: 'failed', reason: 'bad_response' };
   const micros = typeof b.rate === 'number' ? rateToMicros(b.rate) : null;
   // A USD to INR rate outside ₹1 to ₹10,000 is not believable, so it is treated as a bad answer.
-  if (micros === null || micros < 1_000_000 || micros > 10_000_000_000) return { kind: 'failed', reason: 'bad_response' };
+  if (micros === null || micros < MIN_BELIEVABLE_RATE_MICROS || micros > MAX_BELIEVABLE_RATE_MICROS) return { kind: 'failed', reason: 'bad_response' };
   return { kind: 'ok', rate: { rateMicros: micros, rateDate: b.date, source: 'ecb' } };
 }

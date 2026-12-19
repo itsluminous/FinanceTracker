@@ -78,6 +78,9 @@ interface HoldingValueRow {
   member_id: string;
   value_date: string;
   value_paise: number;
+  usd_cents?: number | null;
+  fx_rate_micros?: number | null;
+  fx_rate_date?: string | null;
   source: 'manual' | 'refresh' | 'import' | 'migrated';
   created_at: string;
   updated_at: string;
@@ -963,8 +966,9 @@ export class FakeSupabase {
         throw new Rejected(pgError('22023', 'The values could not be read.'));
       }
       const date = String(args.p_date);
+      const usd = this.usdFields(holding, item, date);
       const existing = state.holding_values.find((v) => v.holding_id === holding.id && v.value_date === date);
-      if (existing) Object.assign(existing, { value_paise: item.value_paise, source, updated_at: NOW });
+      if (existing) Object.assign(existing, { value_paise: item.value_paise, ...usd, source, updated_at: NOW });
       else {
         state.holding_values.push({
           id: uuid(state),
@@ -972,6 +976,7 @@ export class FakeSupabase {
           member_id: member.id,
           value_date: date,
           value_paise: item.value_paise,
+          ...usd,
           source: source as HoldingValueRow['source'],
           created_at: NOW,
           updated_at: NOW,
@@ -979,6 +984,32 @@ export class FakeSupabase {
       }
     }
     return items.length;
+  }
+
+  /**
+   * The dollar fields of one save_holding_values item, checked the way the real function and
+   * holding_values_usd_check do: all three or none, US stocks only, the rate's date on or before
+   * the value's, and the rupees equal to cents times the rate, rounded half up.
+   */
+  private usdFields(holding: HoldingRow, item: Record<string, unknown>, date: string) {
+    const given = ['usd_cents', 'fx_rate_micros', 'fx_rate_date'].filter((k) => item[k] !== undefined && item[k] !== null);
+    if (given.length === 0) return { usd_cents: null, fx_rate_micros: null, fx_rate_date: null };
+    const cents = item.usd_cents;
+    const rate = item.fx_rate_micros;
+    const rateDate = item.fx_rate_date;
+    if (
+      given.length !== 3 ||
+      typeof cents !== 'number' || !Number.isSafeInteger(cents) || cents < 0 ||
+      typeof rate !== 'number' || !Number.isSafeInteger(rate) || rate <= 0 ||
+      typeof rateDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rateDate)
+    ) {
+      throw new Rejected(pgError('22023', "A dollar value needs whole cents, a rate and the rate's date."));
+    }
+    if (rateDate > date) throw new Rejected(pgError('22023', "The rate's date cannot be after the value's date."));
+    const paise = (BigInt(cents) * BigInt(rate) + BigInt(500_000)) / BigInt(1_000_000);
+    if (BigInt(item.value_paise as number) !== paise) throw new Rejected(pgError('22023', 'The rupee amount does not match the dollars at that rate.'));
+    if (holding.category !== 'us_stocks') throw new Rejected(pgError('22023', 'Only US stocks can be saved in dollars.'));
+    return { usd_cents: cents, fx_rate_micros: rate, fx_rate_date: rateDate };
   }
 
   private claim(state: FakeState, uid: string, args: Record<string, unknown>): string {

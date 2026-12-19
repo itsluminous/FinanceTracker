@@ -118,7 +118,8 @@ describe('no person picker', () => {
     expect(typed).not.toMatch(/export\s+async\s+function\s+saveValues/);
     expect(typed).toMatch(/p_member: memberId,/);
     expect(typed).toMatch(/const member = await myMemberId\(db, userId\);/);
-    expect(typed.match(/saveValues\(db, (memberId|member\.value),/g)).toHaveLength(2);
+    // Adding an account, saving typed values and the US stocks rate update.
+    expect(typed.match(/saveValues\(db, (memberId|member\.value),/g)).toHaveLength(3);
     for (const { file, text } of sourceFiles) {
       if (['lib/db/values.ts', 'lib/db/refresh.ts', 'lib/db/typed-accounts.ts', 'lib/database.types.ts', 'lib/categories.ts'].includes(file) || file.startsWith('lib/dev-preview/') || isTestCode(file)) continue;
       expect(text, file).not.toMatch(/save_category_values|save_holding_values/);
@@ -170,11 +171,18 @@ describe('dev preview stays out of builds', () => {
       .filter(({ text }) => /dev-preview\/(fake-|preview-data)/.test(text))
       .map((f) => f.file)
       .filter((file) => !file.startsWith('lib/dev-preview/'));
-    expect(importers.sort()).toEqual(['app/dev/preview/page.dev.tsx', 'app/dev/refresh-preview/refresh-preview.dev.tsx', 'lib/db/browser-client.ts', 'next.config.ts']);
+    expect(importers.sort()).toEqual([
+      'app/dev/preview/page.dev.tsx',
+      'app/dev/refresh-preview/refresh-preview.dev.tsx',
+      'lib/db/browser-client.ts',
+      'lib/fx/rate-source.ts',
+      'next.config.ts',
+    ]);
     // An app file that imports the fake is a dev-only file (.dev.tsx), which a build never compiles.
     for (const file of importers.filter((f) => f.startsWith('app/'))) expect(file).toMatch(/\.dev\.tsx$/);
-    // browser-client only names the fake in a comment.
-    const real = readFileSync(path.join(ROOT, 'lib/db/browser-client.ts'), 'utf8');
-    expect(real).not.toMatch(/^import .*dev-preview/m);
+    // browser-client and the rate source only name their fakes in a comment.
+    for (const file of ['lib/db/browser-client.ts', 'lib/fx/rate-source.ts']) {
+      expect(readFileSync(path.join(ROOT, file), 'utf8')).not.toMatch(/^import .*dev-preview/m);
+    }
   });
 });

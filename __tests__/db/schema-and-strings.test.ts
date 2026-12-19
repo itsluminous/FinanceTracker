@@ -12,10 +12,15 @@ const types = readFileSync(path.join(ROOT, 'lib/database.types.ts'), 'utf8');
 function tableColumns(table: string): string[] {
   const match = new RegExp(`create table public\\.${table} \\(([\\s\\S]*?)\\n\\);`).exec(sql);
   if (!match) throw new Error(`no table ${table}`);
-  return match[1]
+  const created = match[1]
     .split('\n')
     .map((line) => /^\s{2}([a-z_]+)\s+(uuid|text|integer|bigint|date|timestamptz|bytea|numeric)/.exec(line)?.[1])
     .filter((name): name is string => Boolean(name));
+  // Columns a later migration added, mirrored in DB_Setup.sql as alter table statements.
+  const added = [...sql.matchAll(new RegExp(`alter table public\\.${table}\\n([\\s\\S]*?);`, 'g'))].flatMap((m) =>
+    [...m[1].matchAll(/add column if not exists ([a-z_]+) /g)].map((c) => c[1]),
+  );
+  return [...created, ...added];
 }
 
 function rowColumns(table: string): string[] {

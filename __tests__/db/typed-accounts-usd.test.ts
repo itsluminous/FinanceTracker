@@ -1,0 +1,144 @@
+/**
+ * US stocks typed in dollars, in the data layer, against the dev preview's fake database. The
+ * rate comes from a stand-in, never the network. Made-up values only.
+ */
+import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
+import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
+import {
+  addMyTypedAccount,
+  dueTypedAccounts,
+  listMyTypedAccounts,
+  monthsBefore,
+  oldUsdRateDate,
+  refreshMyUsdRates,
+  saveMyTypedValues,
+  type TypedAccount,
+} from '@/lib/db/typed-accounts';
+import type { Db } from '@/lib/db/types';
+import type { UsdInrResult } from '@/lib/fx/frankfurter';
+import { blockNetwork } from '@/lib/refresh/testing/network-guard';
+
+blockNetwork();
+
+const TODAY = '2026-12-21';
+const rateOf = (rateMicros: number, rateDate: string) => async (): Promise<UsdInrResult> => ({ kind: 'ok', rate: { rateMicros, rateDate, source: 'ecb' } });
+
+async function signIn() {
+  const fake = new FakeSupabase(memoryStorage(), () => previewSeed());
+  const { data } = await fake.auth.signInWithPassword({ email: 'asha@example.com', password: PREVIEW_PASSWORD });
+  return { fake, db: fake as unknown as Db, userId: (data as { user: { id: string } }).user.id };
+}
+
+async function addUsd(db: Db, userId: string, cents = 1_520_00, rateMicros = 92_310_000, date = '2026-12-18') {
+  const paise = Math.round((cents * rateMicros) / 1_000_000);
+  const r = await addMyTypedAccount(
+    db,
+    userId,
+    { provider: 'vested', category: 'us_stocks', name: 'Shares', valuePaise: paise, date, usd: { cents, rateMicros, rateDate: date } },
+    'Earlier total',
+    TODAY,
+  );
+  if (!r.ok) throw new Error(`add failed: ${r.error}`);
+  return r.value;
+}
+
+async function mine(db: Db, userId: string): Promise<TypedAccount[]> {
+  const r = await listMyTypedAccounts(db, userId);
+  if (!r.ok) throw new Error('list failed');
+  return r.value;
+}
+
+describe('US stocks in dollars', () => {
+  it('saves the dollars, the rate and its date with the rupees, and reads them back', async () => {
+    const { fake, db, userId } = await signIn();
+    const added = await addUsd(db, userId);
+    // $1,520.00 at ₹92.31 is ₹1,40,311.20.
+    expect(added.lastPaise).toBe(1_40_311_20);
+    const row = (fake.snapshot().holding_values ?? []).find((v) => v.holding_id === added.id);
+    expect(row).toMatchObject({ value_paise: 1_40_311_20, usd_cents: 1_520_00, fx_rate_micros: 92_310_000, fx_rate_date: '2026-12-18', source: 'manual' });
+    const a = (await mine(db, userId)).find((x) => x.id === added.id);
+    expect(a?.lastUsd).toEqual({ cents: 1_520_00, rateMicros: 92_310_000, rateDate: '2026-12-18' });
+    expect(a?.lastTypedDate).toBe('2026-12-18');
+  });
+
+  it('refuses dollars that do not match the rupees, a rate after the day, or a category other than US stocks', async () => {
+    const { db, userId } = await signIn();
+    const a = await addUsd(db, userId);
+    const usd = { cents: 1_000_00, rateMicros: 92_000_000, rateDate: '2026-12-18' };
+    expect(await saveMyTypedValues(db, userId, '2026-12-18', [{ holdingId: a.id, valuePaise: 92_000_01, usd }], TODAY)).toEqual({ ok: false, error: 'invalid' });
+    expect(await saveMyTypedValues(db, userId, '2026-12-17', [{ holdingId: a.id, valuePaise: 92_000_00, usd }], TODAY)).toEqual({ ok: false, error: 'invalid' });
+    const fd = await addMyTypedAccount(db, userId, { provider: 'bank_of_baroda', category: 'fixed_deposits', name: 'FD', valuePaise: 1_000_00, date: '2026-12-18' }, 'Earlier total', TODAY);
+    if (!fd.ok) throw new Error('fd');
+    expect(await saveMyTypedValues(db, userId, '2026-12-18', [{ holdingId: fd.value.id, valuePaise: 92_000_00, usd }], TODAY)).toEqual({ ok: false, error: 'invalid' });
+    expect(
+      await addMyTypedAccount(db, userId, { provider: 'bank_of_baroda', category: 'fixed_deposits', name: 'FD 2', valuePaise: 92_000_00, date: '2026-12-18', usd }, 'Earlier total', TODAY),
+    ).toEqual({ ok: false, error: 'invalid' });
+  });
+
+  it('the fake database refuses a mismatch the way the real check does', async () => {
+    const { db, userId } = await signIn();
+    const a = await addUsd(db, userId);
+    const member = (await import('@/lib/db/families')).getMyMembership;
+    const m = await member(db, userId);
+    if (!m.ok || !m.value) throw new Error('member');
+    const { error } = await db.rpc('save_holding_values', {
+      p_member: m.value.memberId,
+      p_date: '2026-12-18',
+      p_values: [{ holding_id: a.id, value_paise: 1, usd_cents: 1_520_00, fx_rate_micros: 92_310_000, fx_rate_date: '2026-12-18' }],
+      p_source: 'manual',
+    });
+    expect(error?.message).toBe('The rupee amount does not match the dollars at that rate.');
+  });
+
+  it('a rate update saves the same dollars for today at the new rate, and does not count as typing them', async () => {
+    const { fake, db, userId } = await signIn();
+    const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
+    const result = await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), TODAY);
+    expect(result).toEqual({ kind: 'updated', count: 1, rateMicros: 92_430_000, rateDate: '2026-12-18' });
+    const rows = (fake.snapshot().holding_values ?? []).filter((v) => v.holding_id === a.id).sort((x, y) => x.value_date.localeCompare(y.value_date));
+    expect(rows.map((r) => [r.value_date, r.value_paise, r.usd_cents, r.fx_rate_micros, r.fx_rate_date, r.source])).toEqual([
+      ['2026-12-11', 1_40_311_20, 1_520_00, 92_310_000, '2026-12-11', 'manual'],
+      // $1,520.00 at ₹92.43 is ₹1,40,493.60. The older day keeps its own rate.
+      [TODAY, 1_40_493_60, 1_520_00, 92_430_000, '2026-12-18', 'manual'],
+    ]);
+    const after = (await mine(db, userId)).find((x) => x.id === a.id) as TypedAccount;
+    expect(after.lastDate).toBe(TODAY);
+    expect(after.lastTypedDate).toBe('2026-12-11');
+    expect(dueTypedAccounts([after], TODAY).map((x) => x.id)).toEqual([a.id]);
+  });
+
+  it('leaves an account that already has the day rate, and does nothing without dollar accounts', async () => {
+    const { fake, db, userId } = await signIn();
+    expect(await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'none' });
+    await addUsd(db, userId, 1_520_00, 92_430_000, '2026-12-18');
+    const before = fake.snapshot().holding_values?.length;
+    expect(await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rateMicros: 92_430_000, rateDate: '2026-12-18' });
+    expect(fake.snapshot().holding_values?.length).toBe(before);
+  });
+
+  it('saves nothing and says so when the rate cannot be fetched', async () => {
+    const { fake, db, userId } = await signIn();
+    await addUsd(db, userId);
+    const before = JSON.stringify(fake.snapshot().holding_values);
+    expect(await refreshMyUsdRates(db, userId, async () => ({ kind: 'failed', reason: 'network' }), TODAY)).toEqual({ kind: 'failed', offline: true });
+    expect(await refreshMyUsdRates(db, userId, async () => ({ kind: 'none' }), TODAY)).toEqual({ kind: 'failed', offline: false });
+    expect(JSON.stringify(fake.snapshot().holding_values)).toBe(before);
+  });
+
+  it('finds a rate three months old or more, the month kept to its last day', () => {
+    expect(monthsBefore('2026-12-21', 3)).toBe('2026-09-21');
+    expect(monthsBefore('2026-05-31', 3)).toBe('2026-02-28');
+    const acct = (rateDate: string | null): TypedAccount => ({
+      id: rateDate ?? 'x',
+      provider: 'vested',
+      category: 'us_stocks',
+      name: 'n',
+      lastPaise: 1,
+      lastDate: '2026-12-01',
+      lastUsd: rateDate ? { cents: 1, rateMicros: 1_000_000, rateDate } : null,
+      lastTypedDate: '2026-12-01',
+    });
+    expect(oldUsdRateDate([acct('2026-09-22'), acct(null)], TODAY)).toBeNull();
+    expect(oldUsdRateDate([acct('2026-09-21'), acct('2026-08-14'), acct('2026-12-18')], TODAY)).toBe('2026-08-14');
+  });
+});

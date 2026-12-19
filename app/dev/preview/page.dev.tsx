@@ -33,7 +33,9 @@ export default function DevPreviewPage() {
  * resets the made-up data, signs in as asha and opens /settings. slow=1 and
  * fail=1 turn on the two switches below. failday=YYYY-MM-DD makes that day's
  * values fail to load, and failsave=1 makes saving values fail, for the
- * Day-wise page's error states.
+ * Day-wise page's error states. oldrate=1 seeds Asha's US stocks with a rate
+ * from August, so Home finds it old, and failrate=1 makes the made-up USD to
+ * INR rate fail.
  */
 function useShortcuts(signInAs: (email: string, next?: string) => Promise<void>) {
   const params = useSearchParams();
@@ -43,11 +45,11 @@ function useShortcuts(signInAs: (email: string, next?: string) => Promise<void>)
     const as = params.get('as');
     if (!as && !params.get('reset')) return;
     done.current = true;
-    if (params.get('reset')) previewFake().reset(previewSeed({ history: true, typed: true }));
+    if (params.get('reset')) previewFake().reset(previewSeed({ history: true, typed: true, oldRate: !!params.get('oldrate') }));
     const failDay = params.get('failday');
     previewFake().configure({
       latencyMs: params.get('slow') ? 1500 : 0,
-      failRpc: previewFailRpc({ totals: !!params.get('fail'), save: !!params.get('failsave') }),
+      failRpc: previewFailRpc({ totals: !!params.get('fail'), save: !!params.get('failsave'), rate: !!params.get('failrate') }),
       failDates: failDay ? [failDay] : [],
     });
     if (as) void signInAs(`${as}@example.com`, params.get('next') ?? undefined);

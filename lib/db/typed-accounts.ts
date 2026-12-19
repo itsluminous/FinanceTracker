@@ -13,6 +13,13 @@
  * Only the caller's own member is ever written. The member comes from the
  * caller's own membership row, never from an argument, and RLS and the RPC
  * check it again on the server.
+ *
+ * US stocks are typed in dollars. Each value keeps the dollars, the ECB USD to
+ * INR rate and the rate's date, and value_paise is the rupees at that rate
+ * (supabase/migrations/20261222000000_us_stocks_dollars.sql). Every Refresh
+ * balances run saves the same dollars again for that day at the day's rate
+ * (refreshMyUsdRates), so totals follow the rate. Those copies are not typed
+ * values, so they do not reset when the app next asks for the dollars.
  */
 import type { CategoryKey } from '@/lib/database.types';
 import { isCategory } from '@/lib/categories';
@@ -20,6 +27,8 @@ import { isDate, localToday } from '@/lib/db/dates';
 import { readDayValues } from '@/lib/db/day-values';
 import { getMyMembership } from '@/lib/db/families';
 import { fail, ok, toErrorCode, type Db, type DbResult } from '@/lib/db/types';
+import type { UsdInrResult } from '@/lib/fx/frankfurter';
+import { MAX_RATE_MICROS, MAX_USD_CENTS, usdToPaise } from '@/lib/fx/usd';
 import { categoryById, providerById, typedEntryProviders, typedRegistryCategories } from '@/lib/providers/registry';
 
 export const TYPED_KIND = 'typed';
@@ -27,6 +36,10 @@ export const TYPED_KIND = 'typed';
 export const TYPED_DUE_DAYS = 7;
 /** The provider part of the ref for the one "Earlier total" account per category. */
 export const EARLIER_PROVIDER = 'earlier';
+/** The category whose typed accounts are typed in dollars. */
+export const USD_CATEGORY: CategoryKey = 'us_stocks';
+/** Home tries to update a US stocks rate, and then offers to, once it is this many months old. */
+export const USD_RATE_OLD_MONTHS = 3;
 
 const TYPED_REF_RE = /^([a-z][a-z0-9_]{1,29})\.t([0-9a-f]{8})$/;
 const EARLIER_REF_RE = /^earlier\.([a-z_]{2,30})$/;
@@ -43,6 +56,32 @@ export interface TypedAccount {
   name: string;
   lastPaise: number | null;
   lastDate: string | null;
+  /** The dollars, the rate and the rate's date of the latest value, when it was saved in dollars. */
+  lastUsd: UsdValue | null;
+  /**
+   * The day the latest value was typed. A rate update saves the same dollars on a later day,
+   * which does not count as typing them. Equal to lastDate for a value without dollars.
+   */
+  lastTypedDate: string | null;
+}
+
+/** A value typed in dollars: whole cents, the rate as micros (rupees for $1 times 1,000,000), and the rate's date. */
+export interface UsdValue {
+  cents: number;
+  rateMicros: number;
+  rateDate: string;
+}
+
+export interface TypedValueItem {
+  holdingId: string;
+  valuePaise: number;
+  /** Only for a US stocks account. valuePaise must be usdToPaise(cents, rateMicros). */
+  usd?: UsdValue | null;
+}
+
+/** True when the account is typed in dollars: a US stocks account that is not an Earlier total. */
+export function isUsdAccount(a: Pick<TypedAccount, 'category' | 'provider'>): boolean {
+  return a.category === USD_CATEGORY && a.provider !== EARLIER_PROVIDER;
 }
 
 export interface NewTypedAccount {
@@ -51,6 +90,7 @@ export interface NewTypedAccount {
   name: string;
   valuePaise: number;
   date: string;
+  usd?: UsdValue | null;
 }
 
 /**
@@ -117,14 +157,71 @@ export function daysBefore(today: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The accounts Refresh balances asks for: no value yet, or a value TYPED_DUE_DAYS days old or more. */
+/** The day `months` months before `today` (both YYYY-MM-DD), kept to the last day of a shorter month. */
+export function monthsBefore(today: string, months: number): string {
+  const [y, m, d] = today.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 - months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(d, last));
+  return first.toISOString().slice(0, 10);
+}
+
+/** True when a typed account is due for a new value: none yet, or typed TYPED_DUE_DAYS days ago or more. */
+export function isDue(a: Pick<TypedAccount, 'lastTypedDate'>, today: string, days = TYPED_DUE_DAYS): boolean {
+  return a.lastTypedDate === null || a.lastTypedDate <= daysBefore(today, days);
+}
+
+/** The accounts Refresh balances asks for: no value yet, or a value typed TYPED_DUE_DAYS days ago or more. */
 export function dueTypedAccounts(accounts: readonly TypedAccount[], today: string, days = TYPED_DUE_DAYS): TypedAccount[] {
-  const cutoff = daysBefore(today, days);
-  return accounts.filter((a) => a.lastDate === null || a.lastDate <= cutoff);
+  return accounts.filter((a) => isDue(a, today, days));
+}
+
+/**
+ * The oldest rate among the caller's dollar accounts when it is USD_RATE_OLD_MONTHS months old or
+ * more, or null. Home updates the rates then, and offers to when that fails.
+ */
+export function oldUsdRateDate(accounts: readonly TypedAccount[], today: string): string | null {
+  const cutoff = monthsBefore(today, USD_RATE_OLD_MONTHS);
+  const old = accounts.filter((a) => isUsdAccount(a) && a.lastUsd && a.lastUsd.rateDate <= cutoff).map((a) => (a.lastUsd as UsdValue).rateDate);
+  return old.length > 0 ? old.sort()[0] : null;
+}
+
+/** The newest rate any of the caller's dollar accounts was saved with, on or before `day`. */
+export function lastKnownRate(accounts: readonly TypedAccount[], day: string): Omit<UsdValue, 'cents'> | null {
+  let best: Omit<UsdValue, 'cents'> | null = null;
+  for (const a of accounts) {
+    const u = a.lastUsd;
+    if (u && u.rateDate <= day && (!best || u.rateDate > best.rateDate)) best = { rateMicros: u.rateMicros, rateDate: u.rateDate };
+  }
+  return best;
 }
 
 function validValue(paise: unknown): paise is number {
   return typeof paise === 'number' && Number.isSafeInteger(paise) && paise >= 0;
+}
+
+/** The same rules the database check keeps (holding_values_usd_check). */
+function validUsd(usd: UsdValue, valuePaise: number, date: string): boolean {
+  return (
+    Number.isSafeInteger(usd.cents) &&
+    usd.cents >= 0 &&
+    usd.cents <= MAX_USD_CENTS &&
+    Number.isSafeInteger(usd.rateMicros) &&
+    usd.rateMicros > 0 &&
+    usd.rateMicros <= MAX_RATE_MICROS &&
+    isDate(usd.rateDate) &&
+    usd.rateDate <= date &&
+    usdToPaise(usd.cents, usd.rateMicros) === valuePaise
+  );
+}
+
+/** Each item has a valid value, and dollars only for a dollar account. */
+function validItems(items: readonly TypedValueItem[], date: string, usdIds: ReadonlySet<string>): boolean {
+  return items.every((i) => {
+    if (!UUID_RE.test(i.holdingId) || !validValue(i.valuePaise)) return false;
+    if (!i.usd) return true;
+    return usdIds.has(i.holdingId) && validUsd(i.usd, i.valuePaise, date);
+  });
 }
 
 async function myMemberId(db: Db, userId: string): Promise<DbResult<string>> {
@@ -150,7 +247,7 @@ async function readTyped(db: Db, memberId: string): Promise<TypedAccount[]> {
     .order('id', { ascending: true });
   if (error) throw error;
   const rows = ((data ?? []) as HoldingRow[]).filter((r) => isCategory(r.category) && providerOfRef(r.ref));
-  const latest = new Map<string, { value_date: string; value_paise: number }>();
+  const values = new Map<string, ValueRow[]>();
   // Accounts a reader took over (see TAKEN_OVER_SOURCE): kept with their history, never listed.
   const takenOver = new Set<string>();
   if (rows.length > 0) {
@@ -160,24 +257,27 @@ async function readTyped(db: Db, memberId: string): Promise<TypedAccount[]> {
       if (page >= MAX_PAGES) throw new Error('too many values');
       const res = await db
         .from('holding_values')
-        .select('id, holding_id, value_date, value_paise, source')
+        .select('id, holding_id, value_date, value_paise, source, usd_cents, fx_rate_micros, fx_rate_date')
         .eq('member_id', memberId)
         .in('holding_id', ids)
         .order('id', { ascending: true })
         .range(count, count + PAGE_SIZE - 1);
       if (res.error) throw res.error;
-      const batch = (res.data ?? []) as { holding_id: string; value_date: string; value_paise: number; source?: string }[];
+      const batch = (res.data ?? []) as ValueRow[];
       if (batch.length === 0) break;
       count += batch.length;
       for (const v of batch) {
         if (v.source === TAKEN_OVER_SOURCE) takenOver.add(v.holding_id);
-        const seen = latest.get(v.holding_id);
-        if (!seen || v.value_date > seen.value_date) latest.set(v.holding_id, v);
+        const list = values.get(v.holding_id) ?? [];
+        list.push(v);
+        values.set(v.holding_id, list);
       }
     }
   }
   return rows.filter((r) => !takenOver.has(r.id)).map((r) => {
-    const v = latest.get(r.id);
+    const list = (values.get(r.id) ?? []).sort((a, b) => (a.value_date < b.value_date ? 1 : a.value_date > b.value_date ? -1 : 0));
+    const v = list[0];
+    const usd = v ? usdOf(v) : null;
     return {
       id: r.id,
       provider: providerOfRef(r.ref) as string,
@@ -185,8 +285,40 @@ async function readTyped(db: Db, memberId: string): Promise<TypedAccount[]> {
       name: r.label,
       lastPaise: v ? v.value_paise : null,
       lastDate: v ? v.value_date : null,
+      lastUsd: usd,
+      lastTypedDate: v ? typedDate(list) : null,
     };
   });
+}
+
+interface ValueRow {
+  holding_id: string;
+  value_date: string;
+  value_paise: number;
+  source?: string;
+  usd_cents?: number | null;
+  fx_rate_micros?: number | null;
+  fx_rate_date?: string | null;
+}
+
+function usdOf(v: ValueRow): UsdValue | null {
+  if (typeof v.usd_cents !== 'number' || typeof v.fx_rate_micros !== 'number' || typeof v.fx_rate_date !== 'string') return null;
+  return { cents: v.usd_cents, rateMicros: v.fx_rate_micros, rateDate: v.fx_rate_date };
+}
+
+/**
+ * The day the newest value was typed, from values sorted newest first. A run of values with the
+ * same dollars is one typed value that rate updates copied forward, so it counts from its first day.
+ */
+function typedDate(newestFirst: readonly ValueRow[]): string {
+  const cents = newestFirst[0].usd_cents;
+  if (typeof cents !== 'number') return newestFirst[0].value_date;
+  let day = newestFirst[0].value_date;
+  for (const v of newestFirst) {
+    if (v.usd_cents !== cents) break;
+    day = v.value_date;
+  }
+  return day;
 }
 
 /** The caller's own typed accounts, each with its latest value and date. */
@@ -200,11 +332,19 @@ export async function listMyTypedAccounts(db: Db, userId: string): Promise<DbRes
   }
 }
 
-async function saveValues(db: Db, memberId: string, date: string, items: { holdingId: string; valuePaise: number }[]) {
+async function saveValues(db: Db, memberId: string, date: string, items: readonly TypedValueItem[]) {
   const { error } = await db.rpc('save_holding_values', {
     p_member: memberId,
     p_date: date,
-    p_values: items.map((i) => ({ holding_id: i.holdingId, value_paise: i.valuePaise, units: null, price_micros: null })),
+    p_values: items.map((i) => ({
+      holding_id: i.holdingId,
+      value_paise: i.valuePaise,
+      units: null,
+      price_micros: null,
+      usd_cents: i.usd ? i.usd.cents : null,
+      fx_rate_micros: i.usd ? i.usd.rateMicros : null,
+      fx_rate_date: i.usd ? i.usd.rateDate : null,
+    })),
     p_source: 'manual',
   });
   if (error) throw error;
@@ -229,7 +369,8 @@ export async function addMyTypedAccount(
     name.length > NAME_MAX ||
     !validValue(input.valuePaise) ||
     !isDate(input.date) ||
-    input.date > today
+    input.date > today ||
+    (input.usd != null && (input.category !== USD_CATEGORY || !validUsd(input.usd, input.valuePaise, input.date)))
   ) {
     return fail('invalid');
   }
@@ -252,7 +393,7 @@ export async function addMyTypedAccount(
     const account = made.find((m) => m.ref === rows[0].ref);
     const earlierRow = made.find((m) => m.ref !== rows[0].ref);
     if (!account || (earlier !== null && !earlierRow)) return fail('unknown');
-    const items = [{ holdingId: account.id, valuePaise: input.valuePaise }];
+    const items: TypedValueItem[] = [{ holdingId: account.id, valuePaise: input.valuePaise, usd: input.usd ?? null }];
     if (earlierRow && earlier !== null) items.push({ holdingId: earlierRow.id, valuePaise: earlier });
     try {
       await saveValues(db, memberId, input.date, items);
@@ -261,7 +402,16 @@ export async function addMyTypedAccount(
       await db.from('holdings').delete().in('id', made.map((m) => m.id)).eq('member_id', memberId).eq('kind', TYPED_KIND);
       return fail(toErrorCode(error));
     }
-    return ok({ id: account.id, provider: input.provider, category: input.category, name, lastPaise: input.valuePaise, lastDate: input.date });
+    return ok({
+      id: account.id,
+      provider: input.provider,
+      category: input.category,
+      name,
+      lastPaise: input.valuePaise,
+      lastDate: input.date,
+      lastUsd: input.usd ?? null,
+      lastTypedDate: input.date,
+    });
   } catch (error) {
     return fail(toErrorCode(error));
   }
@@ -272,7 +422,7 @@ export async function saveMyTypedValues(
   db: Db,
   userId: string,
   date: string,
-  items: readonly { holdingId: string; valuePaise: number }[],
+  items: readonly TypedValueItem[],
   today: string = localToday(),
 ): Promise<DbResult<number>> {
   if (!isDate(date) || date > today || items.length < 1 || items.length > 200) return fail('invalid');
@@ -280,7 +430,9 @@ export async function saveMyTypedValues(
   try {
     const member = await myMemberId(db, userId);
     if (!member.ok) return member;
-    const mine = new Set((await readTyped(db, member.value)).map((a) => a.id));
+    const accounts = await readTyped(db, member.value);
+    const mine = new Set(accounts.map((a) => a.id));
+    if (!validItems(items, date, new Set(accounts.filter(isUsdAccount).map((a) => a.id)))) return fail('invalid');
     // Only typed accounts: a read account's value comes from its provider. A takeover that lands
     // between this read and the save below, on the same day, is overwritten by the manual value;
     // the provider's next read finds no takeover mark and takes the account over again.
@@ -309,5 +461,52 @@ export async function removeMyTypedAccount(db: Db, userId: string, holdingId: st
     return (data ?? []).length === 1 ? ok(true) : fail('not_found');
   } catch (error) {
     return fail(toErrorCode(error));
+  }
+}
+
+export type UsdRateRefresh =
+  /** The caller has no account with dollars saved yet. Nothing was fetched. */
+  | { kind: 'none' }
+  /** The day's rate is the one every dollar account already has. Nothing was saved. */
+  | { kind: 'upToDate'; rateMicros: number; rateDate: string }
+  | { kind: 'updated'; count: number; rateMicros: number; rateDate: string }
+  /** The rate could not be fetched or saved. Every account keeps its last rate. */
+  | { kind: 'failed'; offline: boolean };
+
+/**
+ * Saves each of the caller's dollar accounts again for `today`, with the same dollars at the
+ * day's ECB rate, so totals follow the rate. Refresh balances runs it each time, and Home runs it
+ * when a rate is USD_RATE_OLD_MONTHS months old. An account whose rate is already the day's rate
+ * is left as it is. The values are saved as 'manual', like every typed value, so a provider
+ * reader never mistakes them for its own.
+ */
+export async function refreshMyUsdRates(
+  db: Db,
+  userId: string,
+  getRate: (day: string) => Promise<UsdInrResult>,
+  today: string = localToday(),
+): Promise<UsdRateRefresh> {
+  if (!isDate(today)) return { kind: 'failed', offline: false };
+  try {
+    const member = await myMemberId(db, userId);
+    if (!member.ok) return { kind: 'failed', offline: member.error === 'network' };
+    const accounts = (await readTyped(db, member.value)).filter((a) => isUsdAccount(a) && a.lastUsd);
+    if (accounts.length === 0) return { kind: 'none' };
+    const got = await getRate(today);
+    if (got.kind !== 'ok') return { kind: 'failed', offline: got.kind === 'failed' && (got.reason === 'network' || got.reason === 'timeout') };
+    const { rateMicros, rateDate } = got.rate;
+    const items: TypedValueItem[] = [];
+    for (const a of accounts) {
+      const u = a.lastUsd as UsdValue;
+      if (u.rateDate >= rateDate || (a.lastDate ?? '') > today) continue;
+      const paise = usdToPaise(u.cents, rateMicros);
+      if (paise === null) continue;
+      items.push({ holdingId: a.id, valuePaise: paise, usd: { cents: u.cents, rateMicros, rateDate } });
+    }
+    if (items.length === 0) return { kind: 'upToDate', rateMicros, rateDate };
+    await saveValues(db, member.value, today, items);
+    return { kind: 'updated', count: items.length, rateMicros, rateDate };
+  } catch (error) {
+    return { kind: 'failed', offline: toErrorCode(error) === 'network' };
   }
 }

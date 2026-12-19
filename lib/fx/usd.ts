@@ -75,3 +75,25 @@ export function usdToPaise(cents: number, rateMicros: number): number | null {
   const paise = (BigInt(cents) * BigInt(rateMicros) + HALF_MICROS) / MICROS;
   return paise <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(paise) : null;
 }
+
+/** Lowest and highest USD to INR rate the app believes, in micros (₹1 and ₹10,000). */
+export const MIN_BELIEVABLE_RATE_MICROS = 1_000_000;
+export const MAX_BELIEVABLE_RATE_MICROS = 10_000_000_000;
+
+/**
+ * Read a rate the person typed, as rupees for $1: digits, an optional
+ * decimal point and up to six decimals. Commas, spaces and a ₹ are ignored.
+ * Null when it is empty, not a number, or outside ₹1 to ₹10,000.
+ */
+export function inputToRateMicros(text: string): number | null {
+  const value = text.replace(/[,\s₹]/g, '');
+  if (!/^\d{1,5}(\.\d{1,6})?$/.test(value)) return null;
+  const [whole, fraction = ''] = value.split('.');
+  const micros = Number(whole) * 1_000_000 + Number(fraction.padEnd(6, '0'));
+  return micros >= MIN_BELIEVABLE_RATE_MICROS && micros <= MAX_BELIEVABLE_RATE_MICROS ? micros : null;
+}
+
+/** The plain rate text an input starts with: 92430000 micros -> "92.43". */
+export function rateMicrosToInput(micros: number): string {
+  return String(micros / 1_000_000);
+}

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { format } from 'date-fns';
 import { Pencil, PlusCircle, Trash2 } from 'lucide-react';
 import { useSession } from '@/components/auth-handler';
-import { Money } from '@/components/money';
+import { UsdRateBlock, useUsdEntry, type UsdEntry } from '@/components/fx/usd-entry';
+import { Money, Usd } from '@/components/money';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -15,17 +16,21 @@ import { CATEGORIES } from '@/lib/categories';
 import { isDate, localToday } from '@/lib/db/dates';
 import {
   EARLIER_PROVIDER,
+  USD_CATEGORY,
   addMyTypedAccount,
-  daysBefore,
+  isDue,
+  isUsdAccount,
+  lastKnownRate,
   listMyTypedAccounts,
   removeMyTypedAccount,
   saveMyTypedValues,
   typedCategoriesFor,
-  TYPED_DUE_DAYS,
   type TypedAccount,
+  type UsdValue,
 } from '@/lib/db/typed-accounts';
 import type { DbErrorCode } from '@/lib/db/types';
 import { t, type MessageKey } from '@/lib/i18n';
+import { centsToInput, formatRate, inputToCents, usdToPaise } from '@/lib/fx/usd';
 import { inputToPaise, paiseToInput } from '@/lib/money';
 import { providerById, typedEntryProviders } from '@/lib/providers/registry';
 import { notifyValuesChanged, onValuesChanged } from '@/lib/values-changed';
@@ -61,6 +66,7 @@ function ValueFields({
   onDate,
   disabled,
   invalid,
+  usd = false,
 }: {
   idBase: string;
   value: string;
@@ -71,18 +77,20 @@ function ValueFields({
   disabled: boolean;
   /** The box the error message is about, if any. */
   invalid: ErrorField;
+  /** The value is typed in dollars (US stocks). */
+  usd?: boolean;
 }) {
   const errorId = `${idBase}-error`;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
         <Label htmlFor={`${idBase}-value`}>
-          {t('typed.value')}
-          <span className="sr-only"> {t('common.inRupees')}</span>
+          {usd ? t('typed.valueUsd') : t('typed.value')}
+          {usd ? null : <span className="sr-only"> {t('common.inRupees')}</span>}
         </Label>
         <div className="relative">
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden="true">
-            ₹
+            {usd ? '$' : '₹'}
           </span>
           <Input
             id={`${idBase}-value`}
@@ -98,7 +106,7 @@ function ValueFields({
         </div>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor={`${idBase}-date`}>{t('typed.date')}</Label>
+        <Label htmlFor={`${idBase}-date`}>{usd ? t('typed.dateUsd') : t('typed.date')}</Label>
         <Input
           id={`${idBase}-date`}
           type="date"
@@ -115,25 +123,57 @@ function ValueFields({
   );
 }
 
-type ErrorField = 'provider' | 'name' | 'value' | 'date' | null;
+type ErrorField = 'provider' | 'name' | 'value' | 'date' | 'rate' | null;
 
-function checkValue(value: string, date: string, today: string): { paise: number } | { error: string; field: ErrorField } {
+type Checked = { paise: number; usd: UsdValue | null } | { error: string; field: ErrorField };
+
+function checkValue(value: string, date: string, today: string): Checked {
   const paise = inputToPaise(value);
   if (value.trim() === '' || paise === null) return { error: t('typed.error.value'), field: 'value' };
   if (!isDate(date) || date > today) return { error: t('typed.error.date'), field: 'date' };
-  return { paise };
+  return { paise, usd: null };
+}
+
+/** A US stocks value: dollars, and the rate the app got or the person picked. */
+export function checkUsdValue(value: string, date: string, today: string, entry: UsdEntry): Checked {
+  const cents = inputToCents(value);
+  if (cents === null) return { error: t('typed.error.usd'), field: 'value' };
+  if (!isDate(date) || date > today) return { error: t('typed.error.date'), field: 'date' };
+  const choice = entry.resolve(date);
+  if ('error' in choice) {
+    if (choice.error === 'loading') return { error: t('typed.error.rateLoading'), field: null };
+    return choice.error === 'pick' ? { error: t('typed.error.pickRate'), field: 'rate' } : { error: t('typed.error.rate'), field: 'rate' };
+  }
+  const paise = usdToPaise(cents, choice.rate.rateMicros);
+  if (paise === null) return { error: t('typed.error.usd'), field: 'value' };
+  return { paise, usd: { cents, rateMicros: choice.rate.rateMicros, rateDate: choice.rate.rateDate } };
 }
 
 /** Puts the focus on the box an error is about, once the message shows. */
 function focusField(idBase: string, field: ErrorField) {
   if (field === 'provider') {
     document.querySelector<HTMLInputElement>(`input[name="${idBase}-provider"]`)?.focus();
+  } else if (field === 'rate') {
+    (document.getElementById(`${idBase}-rate`) ?? document.querySelector<HTMLInputElement>(`input[name="${idBase}-ratechoice"]`))?.focus();
   } else if (field) {
     document.getElementById(`${idBase}-${field}`)?.focus();
   }
 }
 
-function AddTypedDialog({ open, onOpenChange, onSaved, onReturnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; onSaved: () => void; onReturnFocus: () => void }) {
+function AddTypedDialog({
+  open,
+  accounts,
+  onOpenChange,
+  onSaved,
+  onReturnFocus,
+}: {
+  open: boolean;
+  /** The caller's typed accounts, for the last rate the app has. */
+  accounts: readonly TypedAccount[];
+  onOpenChange: (o: boolean) => void;
+  onSaved: () => void;
+  onReturnFocus: () => void;
+}) {
   const { db, user } = useSession();
   const base = useId();
   const today = localToday();
@@ -146,6 +186,8 @@ function AddTypedDialog({ open, onOpenChange, onSaved, onReturnFocus }: { open: 
   const [error, setError] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ErrorField>(null);
   const kinds = providerId ? typedCategoriesFor(providerId) : [];
+  const usd = category === USD_CATEGORY;
+  const entry = useUsdEntry(open && usd ? date : null, lastKnownRate(accounts, date));
   const fail = (text: string, field: ErrorField) => {
     setError(text);
     setErrorField(field);
@@ -167,13 +209,19 @@ function AddTypedDialog({ open, onOpenChange, onSaved, onReturnFocus }: { open: 
     const trimmed = name.trim();
     if (trimmed === '') return fail(t('typed.error.name'), 'name');
     if (trimmed.length > NAME_MAX) return fail(t('typed.error.nameLong', { max: String(NAME_MAX) }), 'name');
-    const checked = checkValue(value, date, today);
+    const checked = usd ? checkUsdValue(value, date, today, entry) : checkValue(value, date, today);
     if ('error' in checked) return fail(checked.error, checked.field);
     setBusy(true);
     setError(null);
     setErrorField(null);
     try {
-      const saved = await addMyTypedAccount(db, user.id, { provider: providerId, category, name: trimmed, valuePaise: checked.paise, date }, t('typed.earlierName'), today);
+      const saved = await addMyTypedAccount(
+        db,
+        user.id,
+        { provider: providerId, category, name: trimmed, valuePaise: checked.paise, date, usd: checked.usd },
+        t('typed.earlierName'),
+        today,
+      );
       if (!saved.ok) return setError(errorText(saved.error, 'typed.error.saveFailed'));
       onSaved();
       onOpenChange(false);
@@ -236,7 +284,10 @@ function AddTypedDialog({ open, onOpenChange, onSaved, onReturnFocus }: { open: 
               {t('typed.nameHint')}
             </p>
           </div>
-          <ValueFields idBase={base} value={value} date={date} today={today} onValue={setValue} onDate={setDate} disabled={busy} invalid={errorField} />
+          <ValueFields idBase={base} value={value} date={date} today={today} onValue={setValue} onDate={setDate} disabled={busy} invalid={errorField} usd={usd} />
+          {usd && isDate(date) && date <= today ? (
+            <UsdRateBlock idBase={base} day={date} cents={inputToCents(value)} entry={entry} invalid={errorField === 'rate'} disabled={busy} />
+          ) : null}
           <FormError id={`${base}-error`} text={error} />
         </form>
         <DialogFooter>
@@ -252,21 +303,38 @@ function AddTypedDialog({ open, onOpenChange, onSaved, onReturnFocus }: { open: 
   );
 }
 
-function UpdateTypedDialog({ account, onOpenChange, onSaved, onReturnFocus }: { account: TypedAccount | null; onOpenChange: (o: boolean) => void; onSaved: () => void; onReturnFocus: () => void }) {
+function UpdateTypedDialog({
+  account,
+  accounts,
+  onOpenChange,
+  onSaved,
+  onReturnFocus,
+}: {
+  account: TypedAccount | null;
+  /** The caller's typed accounts, for the last rate the app has. */
+  accounts: readonly TypedAccount[];
+  onOpenChange: (o: boolean) => void;
+  onSaved: () => void;
+  onReturnFocus: () => void;
+}) {
   const { db, user } = useSession();
   const base = useId();
   const today = localToday();
-  const [value, setValue] = useState(account?.lastPaise != null ? paiseToInput(account.lastPaise) : '');
+  const usd = account !== null && isUsdAccount(account);
+  const [value, setValue] = useState(
+    usd ? centsToInput(account?.lastUsd?.cents) : account?.lastPaise != null ? paiseToInput(account.lastPaise) : '',
+  );
   const [date, setDate] = useState(today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ErrorField>(null);
   const label = account ? typedAccountName(account) : '';
+  const entry = useUsdEntry(usd ? date : null, lastKnownRate(accounts, date));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !db || !user || !account) return;
-    const checked = checkValue(value, date, today);
+    const checked = usd ? checkUsdValue(value, date, today, entry) : checkValue(value, date, today);
     if ('error' in checked) {
       setError(checked.error);
       setErrorField(checked.field);
@@ -277,7 +345,7 @@ function UpdateTypedDialog({ account, onOpenChange, onSaved, onReturnFocus }: { 
     setError(null);
     setErrorField(null);
     try {
-      const saved = await saveMyTypedValues(db, user.id, date, [{ holdingId: account.id, valuePaise: checked.paise }], today);
+      const saved = await saveMyTypedValues(db, user.id, date, [{ holdingId: account.id, valuePaise: checked.paise, usd: checked.usd }], today);
       if (!saved.ok) return setError(errorText(saved.error, 'typed.error.saveFailed'));
       onSaved();
       onOpenChange(false);
@@ -289,6 +357,7 @@ function UpdateTypedDialog({ account, onOpenChange, onSaved, onReturnFocus }: { 
   return (
     <Dialog open={account !== null} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
       <DialogContent
+        className="max-h-[90vh] overflow-y-auto"
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           onReturnFocus();
@@ -296,10 +365,13 @@ function UpdateTypedDialog({ account, onOpenChange, onSaved, onReturnFocus }: { 
       >
         <DialogHeader>
           <DialogTitle>{t('typed.updateTitle', { account: label })}</DialogTitle>
-          <DialogDescription>{t('typed.updateBody')}</DialogDescription>
+          <DialogDescription>{usd ? t('typed.updateBodyUsd') : t('typed.updateBody')}</DialogDescription>
         </DialogHeader>
         <form id={`${base}-form`} onSubmit={submit} className="space-y-4" aria-label={t('typed.updateTitle', { account: label })} noValidate>
-          <ValueFields idBase={base} value={value} date={date} today={today} onValue={setValue} onDate={setDate} disabled={busy} invalid={errorField} />
+          <ValueFields idBase={base} value={value} date={date} today={today} onValue={setValue} onDate={setDate} disabled={busy} invalid={errorField} usd={usd} />
+          {usd && isDate(date) && date <= today ? (
+            <UsdRateBlock idBase={base} day={date} cents={inputToCents(value)} entry={entry} invalid={errorField === 'rate'} disabled={busy} />
+          ) : null}
           <FormError id={`${base}-error`} text={error} />
         </form>
         <DialogFooter>
@@ -362,7 +434,8 @@ function RemoveTypedDialog({ account, onOpenChange, onRemoved, onReturnFocus }: 
 function TypedCard({ account, today, onUpdate, onRemove }: { account: TypedAccount; today: string; onUpdate: () => void; onRemove: () => void }) {
   const label = typedAccountName(account);
   const earlier = account.provider === EARLIER_PROVIDER;
-  const old = account.lastDate === null || account.lastDate <= daysBefore(today, TYPED_DUE_DAYS);
+  const old = isDue(account, today);
+  const usd = account.lastUsd;
   return (
     <li className="rounded-lg border border-border bg-background p-4" data-testid="typed-account">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
@@ -379,14 +452,22 @@ function TypedCard({ account, today, onUpdate, onRemove }: { account: TypedAccou
           <p className="text-sm text-muted-foreground">{earlier ? t('typed.earlierNote') : t('typed.youType')}</p>
           <p className="text-sm text-muted-foreground">
             {account.lastPaise !== null && account.lastDate !== null ? (
-              <>
-                {t('typed.lastValue')} <Money paise={account.lastPaise} className="font-medium text-foreground" /> {t('typed.onDate', { date: dayText(account.lastDate) })}
-              </>
+              usd ? (
+                <>
+                  {t('typed.lastValue')} <Usd cents={usd.cents} className="font-medium text-foreground" /> (<Money paise={account.lastPaise} />){' '}
+                  {t('typed.onDate', { date: dayText(account.lastDate) })}
+                </>
+              ) : (
+                <>
+                  {t('typed.lastValue')} <Money paise={account.lastPaise} className="font-medium text-foreground" /> {t('typed.onDate', { date: dayText(account.lastDate) })}
+                </>
+              )
             ) : (
               t('typed.noValue')
             )}{' '}
             {old ? <span className="font-medium text-foreground">{t('typed.old')}</span> : null}
           </p>
+          {usd ? <p className="text-sm text-muted-foreground">{t('typed.lastRate', { rate: formatRate(usd.rateMicros), date: dayText(usd.rateDate) })}</p> : null}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={onUpdate} aria-label={t('typed.updateAria', { account: label })}>
@@ -449,6 +530,7 @@ export function TypedAccountsSection() {
   // A balance typed in Refresh balances changes the dates shown here.
   useEffect(() => onValuesChanged(() => void load()), [load]);
 
+  const accounts = useMemo(() => (list.kind === 'ready' ? list.accounts : []), [list]);
   const groups = useMemo(() => {
     if (list.kind !== 'ready') return [];
     return CATEGORIES.map((c) => ({ category: c, accounts: list.accounts.filter((a) => a.category === c) })).filter((g) => g.accounts.length > 0);
@@ -512,8 +594,15 @@ export function TypedAccountsSection() {
           </div>
         ))
       )}
-      <AddTypedDialog key={addKey} open={adding} onOpenChange={setAdding} onSaved={changed} onReturnFocus={returnFocus} />
-      <UpdateTypedDialog key={`update-${updating?.id ?? 'none'}`} account={updating} onOpenChange={(o) => (o ? undefined : setUpdating(null))} onSaved={changed} onReturnFocus={returnFocus} />
+      <AddTypedDialog key={addKey} open={adding} accounts={accounts} onOpenChange={setAdding} onSaved={changed} onReturnFocus={returnFocus} />
+      <UpdateTypedDialog
+        key={`update-${updating?.id ?? 'none'}`}
+        account={updating}
+        accounts={accounts}
+        onOpenChange={(o) => (o ? undefined : setUpdating(null))}
+        onSaved={changed}
+        onReturnFocus={returnFocus}
+      />
       <RemoveTypedDialog key={`remove-${removing?.id ?? 'none'}`} account={removing} onOpenChange={(o) => (o ? undefined : setRemoving(null))} onRemoved={onRemoved} onReturnFocus={returnFocus} />
     </section>
   );

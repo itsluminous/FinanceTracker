@@ -48,7 +48,7 @@ describe('typed account helpers', () => {
   });
 
   it('asks for accounts with no value or a value a week old or more', () => {
-    const a = (id: string, lastDate: string | null): TypedAccount => ({ id, provider: 'bank_of_baroda', category: 'bank_balance', name: id, lastPaise: 1, lastDate });
+    const a = (id: string, lastDate: string | null): TypedAccount => ({ id, provider: 'bank_of_baroda', category: 'bank_balance', name: id, lastPaise: 1, lastDate, lastUsd: null, lastTypedDate: lastDate });
     expect(daysBefore(TODAY, 7)).toBe('2026-12-13');
     expect(dueTypedAccounts([a('new', null), a('old', '2026-12-13'), a('fresh', '2026-12-14')], TODAY).map((x) => x.id)).toEqual(['new', 'old']);
   });

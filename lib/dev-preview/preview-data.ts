@@ -138,7 +138,7 @@ function previewHistory(): ValueRowSeed[] {
  * dev preview can show every screen. With typed as well, Asha has accounts
  * she types in by hand. Tests use the plain seed.
  */
-export function previewSeed(options: { history?: boolean; typed?: boolean } = {}): FakeState {
+export function previewSeed(options: { history?: boolean; typed?: boolean; oldRate?: boolean } = {}): FakeState {
   const base = plainSeed();
   if (!options.history) return base;
   const P = PREVIEW_IDS;
@@ -183,15 +183,20 @@ export function previewSeed(options: { history?: boolean; typed?: boolean } = {}
     base.category_values.push({ id: id(n), member_id: P.kiranPlaceholder, value_date: date, category, value_paise: paise, source: 'migrated', created_at: NOW, updated_at: NOW });
   }
   const refreshed = previewRefresh();
-  const typed = options.typed ? previewTyped() : { holdings: [], holding_values: [] };
+  const typed = options.typed ? previewTyped(options.oldRate === true) : { holdings: [], holding_values: [] };
   base.holdings = [...(refreshed.holdings ?? []), ...(typed.holdings ?? [])];
   base.holding_values = [...(refreshed.holding_values ?? []), ...(typed.holding_values ?? [])];
   return base;
 }
 
 /** The RPCs the preview's fail switches break: the home totals, and saving values. */
-export function previewFailRpc(knobs: { totals: boolean; save?: boolean }): string[] {
-  return [...(knobs.totals ? ['family_daily_totals'] : []), ...(knobs.save ? ['save_category_values', 'save_holding_values'] : [])];
+export function previewFailRpc(knobs: { totals: boolean; save?: boolean; rate?: boolean }): string[] {
+  return [
+    ...(knobs.totals ? ['family_daily_totals'] : []),
+    ...(knobs.save ? ['save_category_values', 'save_holding_values'] : []),
+    // Not an RPC: lib/dev-preview/fake-rate-source.ts reads it to fail the USD to INR rate.
+    ...(knobs.rate ? ['fx_rate'] : []),
+  ];
 }
 
 /** The newest day with a balance refresh in the preview. */
@@ -232,15 +237,32 @@ function previewRefresh(): Pick<FakeState, 'holdings' | 'holding_values'> {
 }
 
 /**
- * Accounts Asha types in by hand, for providers the app cannot read yet. Two are a week old or
- * more, so Refresh balances asks for them. They sit on days the history already has.
+ * Made-up USD to INR rates for the preview, one per working day like the ECB: a Saturday or a
+ * Sunday gets the Friday before. Null before the ECB series began.
  */
-function previewTyped(): Pick<FakeState, 'holdings' | 'holding_values'> {
+export function previewRateOn(day: string): { rateMicros: number; rateDate: string; source: 'ecb' } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < '1999-01-04') return null;
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  const dayNumber = Math.floor(d.getTime() / 86_400_000);
+  return { rateMicros: 92_000_000 + ((dayNumber * 37) % 60) * 10_000, rateDate: d.toISOString().slice(0, 10), source: 'ecb' };
+}
+
+/**
+ * Accounts Asha types in by hand, for providers the app cannot read yet. Two are a week old or
+ * more, so Refresh balances asks for them. They sit on days the history already has. The US
+ * stocks one is typed in dollars: $1,562.50 at a made-up ₹92.80 is ₹1,45,000. With oldRate its
+ * value and rate are from August, so Home finds the rate more than three months old.
+ */
+function previewTyped(oldRate = false): Pick<FakeState, 'holdings' | 'holding_values'> {
   const P = PREVIEW_IDS;
+  const usdDate = oldRate ? '2026-08-14' : '2026-11-28';
+  const usd = { usd_cents: 1_562_50, fx_rate_micros: 92_800_000, fx_rate_date: oldRate ? '2026-08-14' : '2026-11-27' };
   const accounts = [
-    { n: 0x300001, category: 'ppf', ref: 'sbi.t00a1b2c3', label: 'PPF', date: '2026-12-05', paise: 3_10_000_00 },
-    { n: 0x300002, category: 'us_stocks', ref: 'vested.t00d4e5f6', label: 'US stocks', date: '2026-11-28', paise: 1_45_000_00 },
-    { n: 0x300003, category: 'bank_balance', ref: 'kotak.t0a7b8c9d', label: 'Salary', date: PREVIEW_REFRESH_DATE, paise: 62_000_00 },
+    { n: 0x300001, category: 'ppf', ref: 'sbi.t00a1b2c3', label: 'PPF', date: '2026-12-05', paise: 3_10_000_00, usd: null },
+    { n: 0x300002, category: 'us_stocks', ref: 'vested.t00d4e5f6', label: 'US stocks', date: usdDate, paise: 1_45_000_00, usd },
+    { n: 0x300003, category: 'bank_balance', ref: 'kotak.t0a7b8c9d', label: 'Salary', date: PREVIEW_REFRESH_DATE, paise: 62_000_00, usd: null },
   ] as const;
   return {
     holdings: accounts.map((a) => ({ id: id(a.n), member_id: P.ashaMember, category: a.category, kind: 'typed', label: a.label, ref: a.ref, provider_login_id: null, created_at: NOW })),
@@ -250,6 +272,7 @@ function previewTyped(): Pick<FakeState, 'holdings' | 'holding_values'> {
       member_id: P.ashaMember,
       value_date: a.date,
       value_paise: a.paise,
+      ...(a.usd ?? {}),
       source: 'manual' as const,
       created_at: NOW,
       updated_at: NOW,

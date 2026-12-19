@@ -1,15 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { format } from 'date-fns';
 import { Keyboard } from 'lucide-react';
-import { Money } from '@/components/money';
-import { dayText, typedAccountName } from '@/components/settings/typed-accounts-section';
+import { UsdRateBlock, cachedUsdInrRate, useUsdEntry } from '@/components/fx/usd-entry';
+import { Money, Usd } from '@/components/money';
+import { checkUsdValue, dayText, typedAccountName } from '@/components/settings/typed-accounts-section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localToday } from '@/lib/db/dates';
-import { dueTypedAccounts, listMyTypedAccounts, saveMyTypedValues, type TypedAccount } from '@/lib/db/typed-accounts';
+import {
+  dueTypedAccounts,
+  isUsdAccount,
+  lastKnownRate,
+  listMyTypedAccounts,
+  refreshMyUsdRates,
+  saveMyTypedValues,
+  type TypedAccount,
+  type TypedValueItem,
+  type UsdRateRefresh,
+} from '@/lib/db/typed-accounts';
 import type { Db } from '@/lib/db/types';
+import { formatRate, inputToCents } from '@/lib/fx/usd';
 import { inputToPaise } from '@/lib/money';
 import { rt as t } from '@/lib/refresh-ui/i18n';
 import { notifyValuesChanged } from '@/lib/values-changed';
@@ -20,8 +33,10 @@ type State =
   /** The person has no typed accounts. Nothing is shown. */
   | { kind: 'none' }
   | { kind: 'upToDate' }
-  | { kind: 'asking'; due: TypedAccount[]; index: number; saved: number }
+  | { kind: 'asking'; due: TypedAccount[]; all: TypedAccount[]; index: number; saved: number }
   | { kind: 'done'; saved: number };
+
+type RateStatus = { kind: 'idle' } | { kind: 'updating' } | { kind: 'result'; result: UsdRateRefresh };
 
 export interface TypedValuesStepProps {
   db: Db;
@@ -34,6 +49,10 @@ export interface TypedValuesStepProps {
  * The typing part of Refresh balances: after the app reads what it can, it asks for each typed
  * account whose value is a week old or more, one at a time. Next saves that one balance for today
  * at once, so stopping halfway loses nothing. Skip keeps the last value.
+ *
+ * First it updates the dollar rate of every US stocks account saved in dollars (refreshMyUsdRates)
+ * and says what it did. It waits for that before asking, so a value typed today is never
+ * overwritten by the update.
  */
 export function TypedValuesStep({ db, userId, today = localToday() }: TypedValuesStepProps) {
   const base = useId();
@@ -41,16 +60,28 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rates, setRates] = useState<RateStatus>({ kind: 'idle' });
   const inputRef = useRef<HTMLInputElement>(null) as RefObject<HTMLInputElement>;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async () => {
     setState({ kind: 'loading' });
-    const result = await listMyTypedAccounts(db, userId);
+    let result = await listMyTypedAccounts(db, userId);
     if (!result.ok) return setState({ kind: 'error' });
     if (result.value.length === 0) return setState({ kind: 'none' });
-    const due = dueTypedAccounts(result.value, today);
-    setState(due.length === 0 ? { kind: 'upToDate' } : { kind: 'asking', due, index: 0, saved: 0 });
+    if (result.value.some((a) => isUsdAccount(a) && a.lastUsd)) {
+      setRates({ kind: 'updating' });
+      const updated = await refreshMyUsdRates(db, userId, cachedUsdInrRate, today);
+      setRates({ kind: 'result', result: updated });
+      if (updated.kind === 'updated') {
+        notifyValuesChanged();
+        const again = await listMyTypedAccounts(db, userId);
+        if (again.ok) result = again;
+      }
+    }
+    const all = result.value;
+    const due = dueTypedAccounts(all, today);
+    setState(due.length === 0 ? { kind: 'upToDate' } : { kind: 'asking', due, all, index: 0, saved: 0 });
   }, [db, userId, today]);
 
   useEffect(() => {
@@ -77,19 +108,17 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
     else setState({ ...state, index: state.index + 1, saved });
   };
 
-  const next = async (e: FormEvent) => {
-    e.preventDefault();
+  const next = async (item: TypedValueItem | { error: string }) => {
     if (state.kind !== 'asking' || busy) return;
-    const paise = inputToPaise(value);
-    if (value.trim() === '' || paise === null) {
-      setError(t('refresh.typed.badValue'));
+    if ('error' in item) {
+      setError(item.error);
       inputRef.current?.focus();
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const result = await saveMyTypedValues(db, userId, today, [{ holdingId: state.due[state.index].id, valuePaise: paise }], today);
+      const result = await saveMyTypedValues(db, userId, today, [item], today);
       if (!result.ok) {
         setError(t('refresh.typed.saveFailed'));
         // Next was disabled while saving, which drops focus. Put it back on the field.
@@ -111,6 +140,7 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
         <Keyboard className="h-4 w-4" aria-hidden />
         {t('refresh.typed.title')}
       </h3>
+      <RateLine status={rates} />
       {state.kind === 'loading' ? (
         <p role="status" className="text-sm text-muted-foreground">
           {t('refresh.loading')}
@@ -132,8 +162,11 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
         </p>
       ) : (
         <AskOne
+          key={state.due[state.index].id}
           idBase={base}
           account={state.due[state.index]}
+          accounts={state.all}
+          today={today}
           position={t('refresh.typed.position', { n: state.index + 1, total: state.due.length })}
           first={state.index === 0}
           value={value}
@@ -152,9 +185,36 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
   );
 }
 
+function RateLine({ status }: { status: RateStatus }) {
+  if (status.kind === 'idle') return null;
+  const r = status.kind === 'result' ? status.result : null;
+  const text =
+    status.kind === 'updating'
+      ? t('refresh.fx.updating')
+      : r?.kind === 'updated'
+        ? t('refresh.fx.updated', { count: r.count, rate: formatRate(r.rateMicros), date: day(r.rateDate) })
+        : r?.kind === 'upToDate'
+          ? t('refresh.fx.upToDate', { rate: formatRate(r.rateMicros), date: day(r.rateDate) })
+          : r?.kind === 'failed'
+            ? t('refresh.fx.failed')
+            : null;
+  if (!text) return null;
+  return (
+    <p role="status" className={r?.kind === 'failed' ? 'text-sm font-medium text-destructive-text' : 'text-sm text-muted-foreground'} data-testid="usd-rate-refresh">
+      {text}
+    </p>
+  );
+}
+
+function day(date: string): string {
+  return format(new Date(`${date}T00:00:00`), 'd MMM yyyy');
+}
+
 function AskOne({
   idBase,
   account,
+  accounts,
+  today,
   position,
   first,
   value,
@@ -167,6 +227,9 @@ function AskOne({
 }: {
   idBase: string;
   account: TypedAccount;
+  /** All the caller's typed accounts, for the last rate the app has. */
+  accounts: readonly TypedAccount[];
+  today: string;
   position: string;
   first: boolean;
   value: string;
@@ -174,12 +237,24 @@ function AskOne({
   error: string | null;
   busy: boolean;
   inputRef: RefObject<HTMLInputElement>;
-  onSubmit: (e: FormEvent) => void;
+  onSubmit: (item: TypedValueItem | { error: string }) => void;
   onSkip: () => void;
 }) {
   const inputId = `${idBase}-value`;
+  const usd = isUsdAccount(account);
+  const entry = useUsdEntry(usd ? today : null, lastKnownRate(accounts, today));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (usd) {
+      const checked = checkUsdValue(value, today, today, entry);
+      return onSubmit('error' in checked ? { error: checked.error } : { holdingId: account.id, valuePaise: checked.paise, usd: checked.usd });
+    }
+    const paise = inputToPaise(value);
+    onSubmit(value.trim() === '' || paise === null ? { error: t('refresh.typed.badValue') } : { holdingId: account.id, valuePaise: paise });
+  };
+  const last = account.lastUsd;
   return (
-    <form onSubmit={onSubmit} className="space-y-3" noValidate aria-label={typedAccountName(account)}>
+    <form onSubmit={submit} className="space-y-3" noValidate aria-label={typedAccountName(account)}>
       {first ? <p className="text-sm text-muted-foreground">{t('refresh.typed.intro')}</p> : null}
       <p className="text-xs font-medium text-muted-foreground" aria-live="polite">
         {position}
@@ -188,9 +263,16 @@ function AskOne({
         <p className="font-semibold leading-tight">{typedAccountName(account)}</p>
         <p className="text-sm text-muted-foreground">
           {account.lastPaise !== null && account.lastDate !== null ? (
-            <>
-              {t('refresh.typed.lastValue')} <Money paise={account.lastPaise} className="font-medium text-foreground" /> {t('refresh.typed.onDate', { date: dayText(account.lastDate) })}
-            </>
+            last ? (
+              <>
+                {t('refresh.typed.lastValue')} <Usd cents={last.cents} className="font-medium text-foreground" /> (<Money paise={account.lastPaise} />){' '}
+                {t('refresh.typed.onDate', { date: dayText(account.lastDate) })}
+              </>
+            ) : (
+              <>
+                {t('refresh.typed.lastValue')} <Money paise={account.lastPaise} className="font-medium text-foreground" /> {t('refresh.typed.onDate', { date: dayText(account.lastDate) })}
+              </>
+            )
           ) : (
             t('refresh.typed.noValue')
           )}
@@ -198,12 +280,12 @@ function AskOne({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={inputId}>
-          {t('refresh.typed.today')}
-          <span className="sr-only"> {t('common.inRupees')}</span>
+          {usd ? t('refresh.typed.todayUsd') : t('refresh.typed.today')}
+          {usd ? null : <span className="sr-only"> {t('common.inRupees')}</span>}
         </Label>
         <div className="relative">
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden="true">
-            ₹
+            {usd ? '$' : '₹'}
           </span>
           <Input
             id={inputId}
@@ -227,6 +309,7 @@ function AskOne({
           {t('refresh.typed.skipNote')}
         </p>
       </div>
+      {usd ? <UsdRateBlock idBase={idBase} day={today} cents={inputToCents(value)} entry={entry} invalid={false} disabled={busy} /> : null}
       <div className="flex gap-2">
         <Button type="button" variant="outline" className="h-11 flex-1" onClick={onSkip} disabled={busy}>
           {t('refresh.typed.skip')}

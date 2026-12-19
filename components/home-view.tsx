@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { CategoryBreakdown } from '@/components/category-breakdown';
 import { MemberRow, TotalBlock } from '@/components/family-panel';
 import { TrendCard } from '@/components/trend-card';
+import { UsdRatePill } from '@/components/usd-rate-pill';
 import { useSession } from '@/components/auth-handler';
 import type { Membership } from '@/lib/db/families';
 import type { FamilyMember } from '@/lib/db/members';
@@ -61,6 +62,7 @@ export function HomeView({ membership, members, history }: HomeViewProps) {
           points={points}
           range={range}
         />
+        <UsdRatePill />
         <section
           className="mt-5 rounded-lg border border-border bg-card px-4 pb-2 shadow-sm lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
           aria-labelledby="members-title"

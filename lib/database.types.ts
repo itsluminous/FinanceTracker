@@ -191,6 +191,9 @@ export type Database = {
           value_paise: number;
           units: number | null;
           price_micros: number | null;
+          usd_cents: number | null;
+          fx_rate_micros: number | null;
+          fx_rate_date: string | null;
           source: ValueSource;
           refreshed_at: string | null;
           created_at: string;
@@ -204,6 +207,9 @@ export type Database = {
           value_paise: number;
           units?: number | null;
           price_micros?: number | null;
+          usd_cents?: number | null;
+          fx_rate_micros?: number | null;
+          fx_rate_date?: string | null;
           source: Exclude<ValueSource, 'migrated'>;
           refreshed_at?: string | null;
         };
@@ -211,6 +217,9 @@ export type Database = {
           value_paise?: number;
           units?: number | null;
           price_micros?: number | null;
+          usd_cents?: number | null;
+          fx_rate_micros?: number | null;
+          fx_rate_date?: string | null;
           source?: Exclude<ValueSource, 'migrated'>;
           refreshed_at?: string | null;
         };
