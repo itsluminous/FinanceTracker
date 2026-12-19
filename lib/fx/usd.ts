@@ -7,7 +7,12 @@
  * components/money.tsx decides whether to call them.
  */
 
-/** Largest dollar amount the database takes: 15 digits of cents. */
+/**
+ * Largest dollar amount the database takes: 15 digits of cents. Postgres keeps
+ * about 16 significant digits when it divides, so above about ₹100 crore its
+ * rounding can differ from this one in rare cases, and the save is then refused
+ * rather than stored wrong.
+ */
 export const MAX_USD_CENTS = 999_999_999_999_999;
 
 /** Largest rate the database takes: 12 digits of micros. */
@@ -82,18 +87,14 @@ export const MAX_BELIEVABLE_RATE_MICROS = 10_000_000_000;
 
 /**
  * Read a rate the person typed, as rupees for $1: digits, an optional
- * decimal point and up to six decimals. Commas, spaces and a ₹ are ignored.
- * Null when it is empty, not a number, or outside ₹1 to ₹10,000.
+ * decimal point and up to six decimals. Spaces and a ₹ are ignored. A comma is
+ * refused, not dropped, because "92,31" may mean 92.31 and dropping it would
+ * read 9231. Null when it is empty, not a number, or outside ₹1 to ₹10,000.
  */
 export function inputToRateMicros(text: string): number | null {
-  const value = text.replace(/[,\s₹]/g, '');
+  const value = text.replace(/[\s₹]/g, '');
   if (!/^\d{1,5}(\.\d{1,6})?$/.test(value)) return null;
   const [whole, fraction = ''] = value.split('.');
   const micros = Number(whole) * 1_000_000 + Number(fraction.padEnd(6, '0'));
   return micros >= MIN_BELIEVABLE_RATE_MICROS && micros <= MAX_BELIEVABLE_RATE_MICROS ? micros : null;
-}
-
-/** The plain rate text an input starts with: 92430000 micros -> "92.43". */
-export function rateMicrosToInput(micros: number): string {
-  return String(micros / 1_000_000);
 }

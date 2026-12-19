@@ -7,6 +7,9 @@
  * ECB publishes on working days only, so for a weekend or a holiday the
  * answer is the last rate published before it, and rateDate says which day
  * that was. A future date, or one before the ECB series began, has no rate.
+ * The app asks for the day itself or the current UTC day, whichever is
+ * earlier, because the local day in India starts 5.5 hours before the UTC one
+ * and the service may treat that local day as the future.
  *
  * v2 with providers=ECB is used on purpose. v1 carries a deprecation header,
  * and v2 without a provider blends other central banks and can answer with a
@@ -34,7 +37,12 @@ export type UsdInrResult =
 export interface FxDeps {
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** The current time, for tests. */
+  now?: () => Date;
 }
+
+/** The first day of the ECB euro reference rates. No day before it has a rate. */
+export const FIRST_ECB_DAY = '1999-01-04';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -47,33 +55,42 @@ function isRealDay(day: string): boolean {
 /** The ECB USD to INR rate for `day`, or the last one published before it. */
 export async function fetchUsdInrOnOrBefore(day: string, deps: FxDeps = {}): Promise<UsdInrResult> {
   if (!isRealDay(day)) throw new RangeError('day must be a real date as YYYY-MM-DD');
+  const utcToday = (deps.now ?? (() => new Date()))().toISOString().slice(0, 10);
+  const ask = day < utcToday ? day : utcToday;
   const doFetch = deps.fetch ?? globalThis.fetch;
   const controller = new AbortController();
+  // The time limit covers the whole answer, the body included, so a stalled body cannot hang.
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 8000);
-  let response: Response;
   try {
-    response = await doFetch(`${FX_ORIGIN}/v2/rate/USD/INR?providers=ECB&date=${day}`, {
-      method: 'GET',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-  } catch {
-    return { kind: 'failed', reason: controller.signal.aborted ? 'timeout' : 'network' };
+    let response: Response;
+    try {
+      response = await doFetch(`${FX_ORIGIN}/v2/rate/USD/INR?providers=ECB&date=${ask}`, {
+        method: 'GET',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+    } catch {
+      return { kind: 'failed', reason: controller.signal.aborted ? 'timeout' : 'network' };
+    }
+    // Only a day before the ECB series has no rate. Any other 404 is a fault, so Try again stays.
+    if (response.status === 404) return ask < FIRST_ECB_DAY ? { kind: 'none' } : { kind: 'failed', reason: 'http' };
+    if (!response.ok) return { kind: 'failed', reason: 'http' };
+    let body: unknown;
+    try {
+      // A test fetch, or a WebView that does not tie the body to the signal, could read forever.
+      const stopped = new Promise<never>((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true }));
+      body = await Promise.race([response.json(), stopped]);
+    } catch {
+      return { kind: 'failed', reason: controller.signal.aborted ? 'timeout' : 'bad_response' };
+    }
+    if (Array.isArray(body) && body.length === 0) return ask < FIRST_ECB_DAY ? { kind: 'none' } : { kind: 'failed', reason: 'bad_response' };
+    return parseRate(body, ask);
   } finally {
     clearTimeout(timer);
   }
-  if (response.status === 404) return { kind: 'none' };
-  if (!response.ok) return { kind: 'failed', reason: 'http' };
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { kind: 'failed', reason: 'bad_response' };
-  }
-  if (Array.isArray(body) && body.length === 0) return { kind: 'none' };
-  return parseRate(body, day);
 }
 
 function parseRate(body: unknown, day: string): UsdInrResult {

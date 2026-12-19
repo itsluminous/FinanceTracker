@@ -5,9 +5,12 @@
 import fc from 'fast-check';
 import { blockNetwork } from '@/lib/refresh/testing/network-guard';
 import { FX_ORIGIN, fetchUsdInrOnOrBefore } from '@/lib/fx/frankfurter';
-import { centsToInput, formatRate, formatUsd, inputToCents, rateToMicros, usdToPaise } from '@/lib/fx/usd';
+import { centsToInput, formatRate, formatUsd, inputToCents, inputToRateMicros, rateToMicros, usdToPaise } from '@/lib/fx/usd';
 
 blockNetwork();
+
+// The adapter never asks for a day after the current UTC day, so the clock is fixed here.
+const NOW = () => new Date('2026-06-01T12:00:00Z');
 
 function reply(status: number, body: unknown): typeof fetch {
   return vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })) as unknown as typeof fetch;
@@ -23,6 +26,16 @@ describe('dollar helpers', () => {
     expect(inputToCents('-5')).toBeNull();
     expect(inputToCents('1e3')).toBeNull();
     expect(inputToCents('99999999999999')).toBeNull();
+  });
+
+  it('reads a typed rate, and refuses a comma rather than dropping it', () => {
+    expect(inputToRateMicros('92.31')).toBe(92310000);
+    expect(inputToRateMicros(' ₹ 92.123456 ')).toBe(92123456);
+    expect(inputToRateMicros('92,31')).toBeNull();
+    expect(inputToRateMicros('1,092.31')).toBeNull();
+    expect(inputToRateMicros('0.5')).toBeNull();
+    expect(inputToRateMicros('10000.000001')).toBeNull();
+    expect(inputToRateMicros('')).toBeNull();
   });
 
   it('formats dollars and rates', () => {
@@ -73,23 +86,42 @@ describe('dollar helpers', () => {
 describe('fetchUsdInrOnOrBefore', () => {
   it('asks only for the date and the pair, with no credentials or referrer', async () => {
     const f = reply(200, { date: '2026-01-09', base: 'USD', quote: 'INR', rate: 81.5 });
-    await fetchUsdInrOnOrBefore('2026-01-11', { fetch: f });
+    await fetchUsdInrOnOrBefore('2026-01-11', { fetch: f, now: NOW });
     const [url, init] = (f as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(url).toBe(`${FX_ORIGIN}/v2/rate/USD/INR?providers=ECB&date=2026-01-11`);
-    expect(init).toMatchObject({ method: 'GET', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    expect(init).toMatchObject({ method: 'GET', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
     expect(Object.keys(init.headers)).toEqual(['Accept']);
   });
 
   it('returns the rate and the day the ECB published it', async () => {
     const r = await fetchUsdInrOnOrBefore('2026-01-11', {
+      now: NOW,
       fetch: reply(200, { date: '2026-01-09', base: 'USD', quote: 'INR', rate: 81.5 }),
     });
     expect(r).toEqual({ kind: 'ok', rate: { rateMicros: 81500000, rateDate: '2026-01-09', source: 'ecb' } });
   });
 
-  it('says there is no rate on a 404 or an empty list', async () => {
-    expect(await fetchUsdInrOnOrBefore('1998-06-01', { fetch: reply(404, { status: 404, message: 'not found' }) })).toEqual({ kind: 'none' });
-    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: reply(200, []) })).toEqual({ kind: 'none' });
+  it('says there is no rate on a 404 or an empty list for a day before the ECB series', async () => {
+    expect(await fetchUsdInrOnOrBefore('1998-06-01', { now: NOW, fetch: reply(404, { status: 404, message: 'not found' }) })).toEqual({ kind: 'none' });
+    expect(await fetchUsdInrOnOrBefore('1998-06-01', { now: NOW, fetch: reply(200, []) })).toEqual({ kind: 'none' });
+  });
+
+  it('treats a 404 or an empty list for a later day as a fault that Try again can fix', async () => {
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { now: NOW, fetch: reply(404, { message: 'not found' }) })).toEqual({ kind: 'failed', reason: 'http' });
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { now: NOW, fetch: reply(200, []) })).toEqual({ kind: 'failed', reason: 'bad_response' });
+  });
+
+  it('asks for the UTC day when the local day is ahead of it', async () => {
+    // 00:30 on 2 Jun in India is 19:00 on 1 Jun in UTC.
+    const f = reply(200, { date: '2026-06-01', base: 'USD', quote: 'INR', rate: 83.2 });
+    const r = await fetchUsdInrOnOrBefore('2026-06-02', { fetch: f, now: () => new Date('2026-06-01T19:00:00Z') });
+    expect((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe(`${FX_ORIGIN}/v2/rate/USD/INR?providers=ECB&date=2026-06-01`);
+    expect(r).toEqual({ kind: 'ok', rate: { rateMicros: 83200000, rateDate: '2026-06-01', source: 'ecb' } });
+  });
+
+  it('stops at the time limit when the body never ends', async () => {
+    const stalls = vi.fn(async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) })) as unknown as typeof fetch;
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: stalls, timeoutMs: 5, now: NOW })).toEqual({ kind: 'failed', reason: 'timeout' });
   });
 
   it('reports a failure, never a guessed rate, when the answer is wrong', async () => {
@@ -105,27 +137,27 @@ describe('fetchUsdInrOnOrBefore', () => {
       null,
     ];
     for (const body of bad) {
-      expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: reply(200, body) })).toEqual({ kind: 'failed', reason: 'bad_response' });
+      expect(await fetchUsdInrOnOrBefore('2026-01-11', { now: NOW, fetch: reply(200, body) })).toEqual({ kind: 'failed', reason: 'bad_response' });
     }
-    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: reply(200, 'not json') })).toEqual({ kind: 'failed', reason: 'bad_response' });
-    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: reply(500, { message: 'down' }) })).toEqual({ kind: 'failed', reason: 'http' });
-    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: reply(422, { message: 'bad' }) })).toEqual({ kind: 'failed', reason: 'http' });
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { now: NOW, fetch: reply(200, 'not json') })).toEqual({ kind: 'failed', reason: 'bad_response' });
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { now: NOW, fetch: reply(500, { message: 'down' }) })).toEqual({ kind: 'failed', reason: 'http' });
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { now: NOW, fetch: reply(422, { message: 'bad' }) })).toEqual({ kind: 'failed', reason: 'http' });
   });
 
   it('reports offline and a timeout', async () => {
     const offline = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     }) as unknown as typeof fetch;
-    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: offline })).toEqual({ kind: 'failed', reason: 'network' });
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: offline, now: NOW })).toEqual({ kind: 'failed', reason: 'network' });
     const hangs = ((_url: string, init: RequestInit) =>
       new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))) as unknown as typeof fetch;
-    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: hangs, timeoutMs: 5 })).toEqual({ kind: 'failed', reason: 'timeout' });
+    expect(await fetchUsdInrOnOrBefore('2026-01-11', { fetch: hangs, timeoutMs: 5, now: NOW })).toEqual({ kind: 'failed', reason: 'timeout' });
   });
 
   it('refuses a day that is not a real date before any request', async () => {
     const f = reply(200, {});
-    await expect(fetchUsdInrOnOrBefore('2026-13-01', { fetch: f })).rejects.toThrow(RangeError);
-    await expect(fetchUsdInrOnOrBefore('2026-01-11&providers=X', { fetch: f })).rejects.toThrow(RangeError);
+    await expect(fetchUsdInrOnOrBefore('2026-13-01', { fetch: f, now: NOW })).rejects.toThrow(RangeError);
+    await expect(fetchUsdInrOnOrBefore('2026-01-11&providers=X', { fetch: f, now: NOW })).rejects.toThrow(RangeError);
     expect(f).not.toHaveBeenCalled();
   });
 

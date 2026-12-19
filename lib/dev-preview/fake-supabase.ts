@@ -997,13 +997,18 @@ export class FakeSupabase {
     const cents = item.usd_cents;
     const rate = item.fx_rate_micros;
     const rateDate = item.fx_rate_date;
+    // Like the SQL: a rate or a rate date without whole cents is its own error.
+    if (typeof cents !== 'number') throw new Rejected(pgError('22023', 'A rate needs a dollar value with it.'));
     if (
-      given.length !== 3 ||
-      typeof cents !== 'number' || !Number.isSafeInteger(cents) || cents < 0 ||
-      typeof rate !== 'number' || !Number.isSafeInteger(rate) || rate <= 0 ||
+      !Number.isSafeInteger(cents) || cents < 0 || cents > 999_999_999_999_999 ||
+      typeof rate !== 'number' || !Number.isSafeInteger(rate) || rate < 1 || rate > 999_999_999_999 ||
       typeof rateDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rateDate)
     ) {
       throw new Rejected(pgError('22023', "A dollar value needs whole cents, a rate and the rate's date."));
+    }
+    const real = new Date(`${rateDate}T00:00:00Z`);
+    if (Number.isNaN(real.getTime()) || real.toISOString().slice(0, 10) !== rateDate) {
+      throw new Rejected(pgError('22008', `date/time field value out of range: "${rateDate}"`));
     }
     if (rateDate > date) throw new Rejected(pgError('22023', "The rate's date cannot be after the value's date."));
     const paise = (BigInt(cents) * BigInt(rate) + BigInt(500_000)) / BigInt(1_000_000);

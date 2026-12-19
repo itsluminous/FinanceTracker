@@ -496,14 +496,21 @@ export async function refreshMyUsdRates(
     if (got.kind !== 'ok') return { kind: 'failed', offline: got.kind === 'failed' && (got.reason === 'network' || got.reason === 'timeout') };
     const { rateMicros, rateDate } = got.rate;
     const items: TypedValueItem[] = [];
+    let kept: Omit<UsdValue, 'cents'> | null = null;
     for (const a of accounts) {
       const u = a.lastUsd as UsdValue;
-      if (u.rateDate >= rateDate || (a.lastDate ?? '') > today) continue;
+      // A rate from a later day stays, and so does the same rate. A rate typed by hand for the
+      // ECB rate's own day is replaced, because the ECB rate is the one the app trusts.
+      if (u.rateDate > rateDate || (u.rateDate === rateDate && u.rateMicros === rateMicros) || (a.lastDate ?? '') > today) {
+        if (!kept || u.rateDate > kept.rateDate) kept = { rateMicros: u.rateMicros, rateDate: u.rateDate };
+        continue;
+      }
       const paise = usdToPaise(u.cents, rateMicros);
       if (paise === null) continue;
       items.push({ holdingId: a.id, valuePaise: paise, usd: { cents: u.cents, rateMicros, rateDate } });
     }
-    if (items.length === 0) return { kind: 'upToDate', rateMicros, rateDate };
+    // Say the rate the accounts actually use, which can be a later one typed by hand.
+    if (items.length === 0) return { kind: 'upToDate', ...(kept ?? { rateMicros, rateDate }) };
     await saveValues(db, member.value, today, items);
     return { kind: 'updated', count: items.length, rateMicros, rateDate };
   } catch (error) {

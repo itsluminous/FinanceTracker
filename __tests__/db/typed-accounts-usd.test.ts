@@ -116,6 +116,20 @@ describe('US stocks in dollars', () => {
     expect(fake.snapshot().holding_values?.length).toBe(before);
   });
 
+  it('replaces a rate typed by hand for the ECB day, and keeps one typed for a later day', async () => {
+    const { fake, db, userId } = await signIn();
+    // Typed offline on Fri 18 Dec at ₹91.50. The ECB rate for 18 Dec is ₹92.43, so it replaces it.
+    const a = await addUsd(db, userId, 1_000_00, 91_500_000, '2026-12-18');
+    expect(await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'updated', count: 1, rateMicros: 92_430_000, rateDate: '2026-12-18' });
+    const today = (fake.snapshot().holding_values ?? []).find((v) => v.holding_id === a.id && v.value_date === TODAY);
+    expect(today).toMatchObject({ value_paise: 92_430_00, fx_rate_micros: 92_430_000, fx_rate_date: '2026-12-18' });
+
+    // A rate typed for Mon 21 Dec is newer than the 18 Dec ECB rate, so it stays, and the line says so.
+    const { db: db2, userId: user2 } = await signIn();
+    await addUsd(db2, user2, 1_000_00, 92_900_000, TODAY);
+    expect(await refreshMyUsdRates(db2, user2, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rateMicros: 92_900_000, rateDate: TODAY });
+  });
+
   it('saves nothing and says so when the rate cannot be fetched', async () => {
     const { fake, db, userId } = await signIn();
     await addUsd(db, userId);

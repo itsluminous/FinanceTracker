@@ -27,6 +27,9 @@ import { inputToPaise } from '@/lib/money';
 import { rt as t } from '@/lib/refresh-ui/i18n';
 import { notifyValuesChanged } from '@/lib/values-changed';
 
+/** An error and the part of the form it is about. Null is about the form as a whole. */
+type StepError = { text: string; field: 'value' | 'rate' | null };
+
 type State =
   | { kind: 'loading' }
   | { kind: 'error' }
@@ -59,7 +62,7 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StepError | null>(null);
   const [rates, setRates] = useState<RateStatus>({ kind: 'idle' });
   const inputRef = useRef<HTMLInputElement>(null) as RefObject<HTMLInputElement>;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -108,11 +111,16 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
     else setState({ ...state, index: state.index + 1, saved });
   };
 
-  const next = async (item: TypedValueItem | { error: string }) => {
+  const next = async (item: TypedValueItem | { error: string; field: StepError['field'] }) => {
     if (state.kind !== 'asking' || busy) return;
     if ('error' in item) {
-      setError(item.error);
-      inputRef.current?.focus();
+      setError({ text: item.error, field: item.field });
+      if (item.field === 'rate') {
+        // The typed rate box, or the first rate choice when no box is open.
+        (document.getElementById(`${base}-rate`) ?? document.querySelector<HTMLInputElement>(`input[name="${base}-ratechoice"]`))?.focus();
+      } else {
+        inputRef.current?.focus();
+      }
       return;
     }
     setBusy(true);
@@ -120,7 +128,7 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
     try {
       const result = await saveMyTypedValues(db, userId, today, [item], today);
       if (!result.ok) {
-        setError(t('refresh.typed.saveFailed'));
+        setError({ text: t('refresh.typed.saveFailed'), field: null });
         // Next was disabled while saving, which drops focus. Put it back on the field.
         inputRef.current?.focus();
         return;
@@ -174,6 +182,9 @@ export function TypedValuesStep({ db, userId, today = localToday() }: TypedValue
             setValue(v);
             if (error) setError(null);
           }}
+          onRateEdit={() => {
+            if (error?.field === 'rate') setError(null);
+          }}
           error={error}
           busy={busy}
           inputRef={inputRef}
@@ -224,6 +235,7 @@ function AskOne({
   inputRef,
   onSubmit,
   onSkip,
+  onRateEdit,
 }: {
   idBase: string;
   account: TypedAccount;
@@ -234,11 +246,12 @@ function AskOne({
   first: boolean;
   value: string;
   onValue: (v: string) => void;
-  error: string | null;
+  error: StepError | null;
   busy: boolean;
   inputRef: RefObject<HTMLInputElement>;
-  onSubmit: (item: TypedValueItem | { error: string }) => void;
+  onSubmit: (item: TypedValueItem | { error: string; field: StepError['field'] }) => void;
   onSkip: () => void;
+  onRateEdit: () => void;
 }) {
   const inputId = `${idBase}-value`;
   const usd = isUsdAccount(account);
@@ -247,12 +260,20 @@ function AskOne({
     e.preventDefault();
     if (usd) {
       const checked = checkUsdValue(value, today, today, entry);
-      return onSubmit('error' in checked ? { error: checked.error } : { holdingId: account.id, valuePaise: checked.paise, usd: checked.usd });
+      if ('error' in checked) return onSubmit({ error: checked.error, field: checked.field === 'rate' ? 'rate' : checked.field === null ? null : 'value' });
+      return onSubmit({ holdingId: account.id, valuePaise: checked.paise, usd: checked.usd });
     }
     const paise = inputToPaise(value);
-    onSubmit(value.trim() === '' || paise === null ? { error: t('refresh.typed.badValue') } : { holdingId: account.id, valuePaise: paise });
+    onSubmit(value.trim() === '' || paise === null ? { error: t('refresh.typed.badValue'), field: 'value' } : { holdingId: account.id, valuePaise: paise });
   };
   const last = account.lastUsd;
+  const errorId = `${inputId}-error`;
+  const valueError = error?.field === 'value';
+  const errorText = error ? (
+    <p id={errorId} role="alert" className="text-sm font-medium text-destructive-text">
+      {error.text}
+    </p>
+  ) : null;
   return (
     <form onSubmit={submit} className="space-y-3" noValidate aria-label={typedAccountName(account)}>
       {first ? <p className="text-sm text-muted-foreground">{t('refresh.typed.intro')}</p> : null}
@@ -295,24 +316,32 @@ function AskOne({
             ref={inputRef}
             inputMode="decimal"
             autoComplete="off"
-            className={error ? 'h-11 border-2 border-destructive-text pl-7' : 'h-11 pl-7'}
+            className={valueError ? 'h-11 border-2 border-destructive-text pl-7' : 'h-11 pl-7'}
             value={value}
             readOnly={busy}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${inputId}-error ${inputId}-note` : `${inputId}-note`}
+            aria-invalid={valueError ? true : undefined}
+            aria-describedby={valueError ? `${errorId} ${inputId}-note` : `${inputId}-note`}
             onChange={(e) => onValue(e.target.value)}
           />
         </div>
-        {error ? (
-          <p id={`${inputId}-error`} role="alert" className="text-sm font-medium text-destructive-text">
-            {error}
-          </p>
-        ) : null}
+        {valueError ? errorText : null}
         <p id={`${inputId}-note`} className="text-xs text-muted-foreground">
           {t('refresh.typed.skipNote')}
         </p>
       </div>
-      {usd ? <UsdRateBlock idBase={idBase} day={today} cents={inputToCents(value)} entry={entry} invalid={false} disabled={busy} /> : null}
+      {usd ? (
+        <UsdRateBlock
+          idBase={idBase}
+          day={today}
+          cents={inputToCents(value)}
+          entry={entry}
+          invalid={error?.field === 'rate'}
+          disabled={busy}
+          errorId={errorId}
+          onEdit={onRateEdit}
+        />
+      ) : null}
+      {error && !valueError ? errorText : null}
       <div className="flex gap-2">
         <Button type="button" variant="outline" className="h-11 flex-1" onClick={onSkip} disabled={busy}>
           {t('refresh.typed.skip')}

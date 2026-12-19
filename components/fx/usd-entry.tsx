@@ -6,7 +6,7 @@
  * the person picks the last rate the app has, shown with its date, or types one. The app never
  * picks a rate on its own without showing it.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { Money } from '@/components/money';
 import { Button } from '@/components/ui/button';
@@ -119,6 +119,8 @@ export function UsdRateBlock({
   entry,
   invalid,
   disabled,
+  errorId = `${idBase}-error`,
+  onEdit,
 }: {
   idBase: string;
   day: string;
@@ -128,16 +130,24 @@ export function UsdRateBlock({
   /** True when the error message is about the typed rate or the missing pick. */
   invalid: boolean;
   disabled: boolean;
+  /** The id of the element that shows the form's error, for aria-describedby. */
+  errorId?: string;
+  /** Called when the person changes the rate choice or the typed rate, so a stale error can go. */
+  onEdit?: () => void;
 }) {
   const { state } = entry;
+  const tryAgainRef = useRef<HTMLButtonElement>(null);
+  const retried = useRef(false);
+  const statusRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Try again is replaced by the loading line while it asks, which drops the focus. Put it
+    // back on Try again when the second try fails too, or on the rate when it arrives.
+    if (!retried.current || state.kind === 'loading') return;
+    retried.current = false;
+    if (state.kind === 'failed') tryAgainRef.current?.focus();
+    else if (state.kind === 'ok') statusRef.current?.focus();
+  }, [state.kind]);
   if (state.kind === 'idle') return null;
-  if (state.kind === 'loading') {
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('fx.loading')}
-      </p>
-    );
-  }
   const rupees = (rate: Rate | null) => {
     const paise = rate && cents !== null ? usdToPaise(cents, rate.rateMicros) : null;
     return paise === null ? null : (
@@ -146,76 +156,108 @@ export function UsdRateBlock({
       </p>
     );
   };
-  if (state.kind === 'ok') {
-    return (
-      <div className="space-y-1 rounded-md bg-muted px-3 py-2.5 text-sm" aria-live="polite" data-testid="usd-rate">
-        <p>{t('fx.rate', { rate: formatRate(state.rate.rateMicros), date: dayText(state.rate.rateDate) })}</p>
-        {state.rate.rateDate < day ? <p className="text-muted-foreground">{t('fx.rateEarlier', { date: dayText(day) })}</p> : null}
-        {rupees(state.rate)}
-      </div>
-    );
-  }
+  const ok = state.kind === 'ok' ? state.rate : null;
+  // One region stays in the page from loading to the answer, so a screen reader reads the change.
+  const status = (
+    <div
+      ref={statusRef}
+      tabIndex={-1}
+      role="status"
+      className={state.kind === 'failed' || state.kind === 'none' ? 'sr-only' : 'space-y-1 rounded-md bg-muted px-3 py-2.5 text-sm outline-none'}
+      data-testid={ok ? 'usd-rate' : undefined}
+    >
+      {state.kind === 'loading' ? <p className="text-muted-foreground">{t('fx.loading')}</p> : null}
+      {ok ? (
+        <>
+          <p>{t('fx.rate', { rate: formatRate(ok.rateMicros), date: dayText(ok.rateDate) })}</p>
+          {ok.rateDate < day ? <p className="text-muted-foreground">{t('fx.rateEarlier', { date: dayText(day) })}</p> : null}
+          {rupees(ok)}
+        </>
+      ) : null}
+    </div>
+  );
+  if (state.kind !== 'failed' && state.kind !== 'none') return status;
   const choice = chosenRate(state, entry.mode, entry.typedRate, entry.lastKnown, day);
   const rateId = `${idBase}-rate`;
   const radio =
     'flex min-h-11 cursor-pointer items-start gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring';
+  const pick = (mode: RateMode) => {
+    entry.setMode(mode);
+    onEdit?.();
+  };
   return (
-    <div className="space-y-2 rounded-md border border-destructive-text/60 px-3 py-2.5 text-sm" data-testid="usd-rate">
-      <p role="alert" className="font-medium text-destructive-text">
-        {state.kind === 'none' ? t('fx.none') : state.offline ? t('fx.failedOffline') : t('fx.failed')}
-      </p>
-      <fieldset className="space-y-2" disabled={disabled}>
-        <legend className="sr-only">{t('fx.choose')}</legend>
-        {entry.lastKnown ? (
+    <>
+      {status}
+      <div className="space-y-2 rounded-md border border-destructive-text/60 px-3 py-2.5 text-sm" data-testid="usd-rate">
+        <p role="alert" className="font-medium text-destructive-text">
+          {state.kind === 'none' ? t('fx.none') : state.offline ? t('fx.failedOffline') : t('fx.failed')}
+        </p>
+        <fieldset className="space-y-2" disabled={disabled} aria-describedby={invalid && entry.mode === 'last' ? errorId : undefined}>
+          <legend className="sr-only">{t('fx.choose')}</legend>
+          {entry.lastKnown ? (
+            <label className={radio}>
+              <input
+                type="radio"
+                name={`${idBase}-ratechoice`}
+                checked={entry.mode === 'last'}
+                onChange={() => pick('last')}
+                className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]"
+              />
+              <span>{t('fx.useLast', { rate: formatRate(entry.lastKnown.rateMicros), date: dayText(entry.lastKnown.rateDate) })}</span>
+            </label>
+          ) : null}
           <label className={radio}>
             <input
               type="radio"
               name={`${idBase}-ratechoice`}
-              checked={entry.mode === 'last'}
-              onChange={() => entry.setMode('last')}
+              checked={entry.mode === 'typed'}
+              onChange={() => pick('typed')}
               className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]"
             />
-            <span>{t('fx.useLast', { rate: formatRate(entry.lastKnown.rateMicros), date: dayText(entry.lastKnown.rateDate) })}</span>
+            <span>{t('fx.typeRate')}</span>
           </label>
-        ) : null}
-        <label className={radio}>
-          <input
-            type="radio"
-            name={`${idBase}-ratechoice`}
-            checked={entry.mode === 'typed'}
-            onChange={() => entry.setMode('typed')}
-            className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]"
-          />
-          <span>{t('fx.typeRate')}</span>
-        </label>
-      </fieldset>
-      {entry.mode === 'typed' ? (
-        <div className="space-y-1.5">
-          <Label htmlFor={rateId}>{t('fx.rateLabel')}</Label>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden="true">
-              ₹
-            </span>
-            <Input
-              id={rateId}
-              inputMode="decimal"
-              autoComplete="off"
-              className="h-11 pl-7"
-              value={entry.typedRate}
-              readOnly={disabled}
-              aria-invalid={invalid ? true : undefined}
-              aria-describedby={invalid ? `${idBase}-error` : undefined}
-              onChange={(e) => entry.setTypedRate(e.target.value)}
-            />
+        </fieldset>
+        {entry.mode === 'typed' ? (
+          <div className="space-y-1.5">
+            <Label htmlFor={rateId}>{t('fx.rateLabel')}</Label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden="true">
+                ₹
+              </span>
+              <Input
+                id={rateId}
+                inputMode="decimal"
+                autoComplete="off"
+                className={invalid ? 'h-11 border-2 border-destructive-text pl-7' : 'h-11 pl-7'}
+                value={entry.typedRate}
+                readOnly={disabled}
+                aria-invalid={invalid ? true : undefined}
+                aria-describedby={invalid ? errorId : undefined}
+                onChange={(e) => {
+                  entry.setTypedRate(e.target.value);
+                  onEdit?.();
+                }}
+              />
+            </div>
           </div>
-        </div>
-      ) : null}
-      {'rate' in choice ? rupees(choice.rate) : null}
-      {state.kind === 'failed' ? (
-        <Button type="button" variant="outline" size="sm" onClick={entry.retry} disabled={disabled}>
-          {t('fx.tryAgain')}
-        </Button>
-      ) : null}
-    </div>
+        ) : null}
+        {'rate' in choice ? rupees(choice.rate) : null}
+        {state.kind === 'failed' ? (
+          <Button
+            ref={tryAgainRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              retried.current = true;
+              entry.retry();
+            }}
+            disabled={disabled}
+          >
+            {t('fx.tryAgain')}
+          </Button>
+        ) : null}
+      </div>
+    </>
   );
 }

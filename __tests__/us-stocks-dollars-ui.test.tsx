@@ -143,6 +143,20 @@ describe('Settings, US stocks in dollars', () => {
     expect(usStocks().at(-1)).toMatchObject({ value_paise: 91_50_00, usd_cents: 100_00, fx_rate_micros: 91_500_000, fx_rate_date: localToday() });
   });
 
+  it('starts the dollar box empty while balances are hidden', async () => {
+    rate.mockResolvedValue(ok(92_310_000, '2026-12-18'));
+    const dialog = await openUpdate();
+    expect((within(dialog).getByLabelText('Value in dollars') as HTMLInputElement).value).toBe('');
+  });
+
+  it('puts the focus back on Try again when the second try fails too', async () => {
+    rate.mockResolvedValue({ kind: 'failed', reason: 'network' });
+    const dialog = await openUpdate();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(rate).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Try again' })));
+  });
+
   it('Try again asks for the rate again', async () => {
     rate.mockResolvedValueOnce({ kind: 'failed', reason: 'network' }).mockResolvedValue(ok(92_310_000, '2026-12-18'));
     const dialog = await openUpdate();
@@ -178,6 +192,24 @@ describe('Refresh balances, the US stocks rate', () => {
     expect((await screen.findByTestId('usd-rate')).textContent).toContain('In rupees: ');
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await waitFor(() => expect(usStocks().at(-1)).toMatchObject({ value_date: TODAY, usd_cents: 1_600_00, value_paise: 1_47_888_00 }));
+  });
+
+  it('puts a rate error on the rate box, not the dollar box, and clears it when the rate changes', async () => {
+    rate.mockResolvedValue({ kind: 'failed', reason: 'network' });
+    renderStep();
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    const box = await screen.findByLabelText('Value today in dollars');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Type the rate' }));
+    fireEvent.change(box, { target: { value: '1500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    const error = await screen.findByText('Type the rate, such as 92.31.');
+    const rateBox = screen.getByLabelText('Rupees for $1');
+    expect(document.activeElement).toBe(rateBox);
+    expect(rateBox.getAttribute('aria-invalid')).toBe('true');
+    expect(rateBox.getAttribute('aria-describedby')).toBe(error.id);
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.change(rateBox, { target: { value: '92' } });
+    expect(screen.queryByText('Type the rate, such as 92.31.')).toBeNull();
   });
 
   it('says the rate could not be updated and keeps every value', async () => {
@@ -220,6 +252,10 @@ describe('Home, an old US stocks rate', () => {
     await act(async () => fireEvent.click(within(pill).getByRole('button', { name: 'Update rate' })));
     await waitFor(() => expect(screen.queryByTestId('usd-rate-pill')).toBeNull());
     expect(usStocks().at(-1)).toMatchObject({ value_date: TODAY, fx_rate_micros: 92_430_000 });
+    // The pill gives way to a message that says so, and the focus goes to it.
+    const done = screen.getByTestId('usd-rate-updated');
+    expect(done.textContent).toBe('Your US stocks now use the rate ₹92.43 for $1, from 18 Dec 2026.');
+    expect(document.activeElement).toBe(done);
   });
 
   it('shows nothing and asks nothing while the rate is recent', async () => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { format } from 'date-fns';
 import { Pencil, PlusCircle, Trash2 } from 'lucide-react';
 import { useSession } from '@/components/auth-handler';
+import { useBalanceVisibility } from '@/components/balance-visibility';
 import { UsdRateBlock, useUsdEntry, type UsdEntry } from '@/components/fx/usd-entry';
 import { Money, Usd } from '@/components/money';
 import { Button } from '@/components/ui/button';
@@ -286,7 +287,16 @@ function AddTypedDialog({
           </div>
           <ValueFields idBase={base} value={value} date={date} today={today} onValue={setValue} onDate={setDate} disabled={busy} invalid={errorField} usd={usd} />
           {usd && isDate(date) && date <= today ? (
-            <UsdRateBlock idBase={base} day={date} cents={inputToCents(value)} entry={entry} invalid={errorField === 'rate'} disabled={busy} />
+            <UsdRateBlock idBase={base} day={date} cents={inputToCents(value)} entry={entry}
+              invalid={errorField === 'rate'}
+              disabled={busy}
+              onEdit={() => {
+                if (errorField === 'rate') {
+                  setError(null);
+                  setErrorField(null);
+                }
+              }}
+            />
           ) : null}
           <FormError id={`${base}-error`} text={error} />
         </form>
@@ -321,8 +331,10 @@ function UpdateTypedDialog({
   const base = useId();
   const today = localToday();
   const usd = account !== null && isUsdAccount(account);
+  const { balancesVisible } = useBalanceVisibility();
+  // The saved dollars are a balance, so the box starts empty while balances are hidden.
   const [value, setValue] = useState(
-    usd ? centsToInput(account?.lastUsd?.cents) : account?.lastPaise != null ? paiseToInput(account.lastPaise) : '',
+    usd ? (balancesVisible ? centsToInput(account?.lastUsd?.cents) : '') : account?.lastPaise != null ? paiseToInput(account.lastPaise) : '',
   );
   const [date, setDate] = useState(today);
   const [busy, setBusy] = useState(false);
@@ -370,7 +382,16 @@ function UpdateTypedDialog({
         <form id={`${base}-form`} onSubmit={submit} className="space-y-4" aria-label={t('typed.updateTitle', { account: label })} noValidate>
           <ValueFields idBase={base} value={value} date={date} today={today} onValue={setValue} onDate={setDate} disabled={busy} invalid={errorField} usd={usd} />
           {usd && isDate(date) && date <= today ? (
-            <UsdRateBlock idBase={base} day={date} cents={inputToCents(value)} entry={entry} invalid={errorField === 'rate'} disabled={busy} />
+            <UsdRateBlock idBase={base} day={date} cents={inputToCents(value)} entry={entry}
+              invalid={errorField === 'rate'}
+              disabled={busy}
+              onEdit={() => {
+                if (errorField === 'rate') {
+                  setError(null);
+                  setErrorField(null);
+                }
+              }}
+            />
           ) : null}
           <FormError id={`${base}-error`} text={error} />
         </form>
