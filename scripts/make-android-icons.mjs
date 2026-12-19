@@ -8,6 +8,7 @@
 // Needs Node 22.18 or newer (it imports a .ts file) and network access: next/og fetches the
 // Twemoji image for the emoji, as the website build does. Writes, under android/app/src/main/res:
 //   mipmap-<density>/ic_launcher.png             48 dp, the website's home screen icon (apple-icon.tsx)
+//                                                as a rounded square, for Android 7
 //   mipmap-<density>/ic_launcher_round.png       48 dp, the same on a circle
 //   mipmap-<density>/ic_launcher_foreground.png  108 dp adaptive foreground, the emoji inside the
 //                                                66 dp safe zone so circle and squircle masks keep it whole
@@ -32,6 +33,11 @@ const TILE_GLYPH = 140 / 180;
 // The adaptive foreground is 108 dp. Launchers show at most the middle 72 dp and keep the middle
 // 66 dp circle under every mask. A 56 dp emoji is the website's proportion of the 72 dp tile and
 // reaches 31.5 dp from the centre, inside the 33 dp safe-zone radius (checked below on every render).
+// Android 7 shows the 48 dp legacy icons as drawn. Material keeps them 2 dp in from the edge
+// (lint IconLauncherShape: they must not fill the square), so the tile is 44 dp: a rounded square,
+// as a phone shows the website's home screen icon, and a circle for ic_launcher_round.
+const LEGACY_INSET_DP = 2;
+const LEGACY_CORNER = 0.2;
 const FOREGROUND_DP = 108;
 const FOREGROUND_GLYPH_DP = 56;
 const SAFE_RADIUS_DP = 33;
@@ -55,6 +61,15 @@ function glyphBox({ fontSize, background, borderRadius }) {
   );
 }
 
+// A tile `inset` px in from each edge of the image, transparent around it.
+function insetTile(inset, tile) {
+  return React.createElement(
+    'div',
+    { style: { width: '100%', height: '100%', display: 'flex', padding: inset } },
+    tile,
+  );
+}
+
 async function render(element, size) {
   const response = new ImageResponse(element, { width: size, height: size });
   return Buffer.from(await response.arrayBuffer());
@@ -73,15 +88,28 @@ export async function renderAll() {
   for (const [density, scale] of Object.entries(DENSITIES)) {
     const dir = `mipmap-${density}`;
     const legacy = 48 * scale;
-    files.set(
-      `${dir}/ic_launcher.png`,
-      await render(glyphBox({ fontSize: TILE_GLYPH * legacy, background: APP_ICON_BACKGROUND }), legacy),
-    );
-    const round = await render(
-      glyphBox({ fontSize: TILE_GLYPH * legacy, background: APP_ICON_BACKGROUND, borderRadius: '50%' }),
+    const inset = LEGACY_INSET_DP * scale;
+    const tile = legacy - 2 * inset;
+    const square = await render(
+      insetTile(
+        inset,
+        glyphBox({
+          fontSize: TILE_GLYPH * tile,
+          background: APP_ICON_BACKGROUND,
+          borderRadius: LEGACY_CORNER * tile,
+        }),
+      ),
       legacy,
     );
-    assertInside(`${dir}/ic_launcher_round.png`, readPng(round), legacy / 2 + 1.5, 16);
+    files.set(`${dir}/ic_launcher.png`, square);
+    const round = await render(
+      insetTile(
+        inset,
+        glyphBox({ fontSize: TILE_GLYPH * tile, background: APP_ICON_BACKGROUND, borderRadius: '50%' }),
+      ),
+      legacy,
+    );
+    assertInside(`${dir}/ic_launcher_round.png`, readPng(round), tile / 2 + 1.5, 16);
     files.set(`${dir}/ic_launcher_round.png`, round);
     const fg = FOREGROUND_DP * scale;
     const foreground = await render(glyphBox({ fontSize: FOREGROUND_GLYPH_DP * scale }), fg);
