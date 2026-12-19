@@ -101,6 +101,7 @@ export function maxInkRadius({ width, height, rgba }, threshold = 0) {
 
 // How much of the emoji was drawn: opaque pixels, and with a tile colour `rgb` only those clearly
 // away from it (null for a transparent image such as the adaptive foreground).
+/** @param {{ width: number, height: number, rgba: Uint8Array }} png @param {number[] | null} [rgb] */
 export function inkPixels({ width, height, rgba }, rgb = null) {
   let count = 0;
   for (let i = 0; i < width * height * 4; i += 4) {
