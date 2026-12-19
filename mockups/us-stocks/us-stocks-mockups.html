@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US stocks in dollars: three options to pick from</title>
+<style>
+/* Page chrome (the mockup document, not the app) */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.doc { background: #e9e9e7; color: #171717; font-family: Arial, Helvetica, sans-serif; font-size: 14px; }
+.doc-head { position: sticky; top: 0; z-index: 50; background: #fafaf9; border-bottom: 1px solid #d4d4d4; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.doc-head h1 { font-size: 17px; margin: 0 16px 0 0; }
+.ctl { display: flex; align-items: center; gap: 6px; }
+.ctl > span { color: #525252; font-size: 13px; }
+.ctl button { height: 32px; min-width: 40px; padding: 0 12px; border: 1px solid #a3a3a3; background: #fff; color: #171717; border-radius: 6px; font: inherit; cursor: pointer; }
+.ctl button[aria-pressed="true"] { background: #171717; color: #fff; border-color: #171717; }
+.ctl button:focus-visible { outline: 2px solid #0d776b; outline-offset: 2px; }
+.doc-nav a { color: #0d5f56; margin-right: 12px; }
+section.opt { padding: 8px 20px 24px; border-bottom: 1px solid #d4d4d4; }
+section.opt > h2 { font-size: 19px; margin: 20px 0 6px; }
+section.opt > p.lead { max-width: 920px; line-height: 1.5; margin: 4px 0 12px; }
+.rec-tag { display: inline-block; background: #0d776b; color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12px; margin-left: 8px; vertical-align: middle; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; max-width: 1240px; margin-bottom: 14px; }
+.fact { background: #fff; border: 1px solid #d4d4d4; border-radius: 10px; padding: 10px 14px; }
+.fact h3 { font-size: 13px; margin: 0 0 6px; color: #404040; }
+.fact ul { margin: 0; padding-left: 18px; line-height: 1.5; }
+.strip { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.frame-box { display: flex; flex-direction: column; gap: 6px; }
+.frame-cap { font-size: 13px; color: #262626; font-weight: bold; max-width: 360px; }
+.frame-cap small { display: block; font-weight: normal; color: #525252; margin-top: 2px; }
+.frame { position: relative; overflow: hidden; box-shadow: 0 8px 24px rgb(0 0 0 / .12); width: 360px; height: 640px; border-radius: 26px; border: 8px solid #262626; }
+.frame.short { height: 330px; }
+.pair { display: flex; gap: 14px; }
+.pair[data-mode="light"] > .dark-copy, .pair[data-mode="dark"] > .light-copy { display: none; }
+
+/* App tokens, copied from app/globals.css (light and .dark) */
+.pf {
+  --background: 0 0% 100%; --foreground: 0 0% 9%;
+  --card: 0 0% 100%; --popover: 0 0% 100%;
+  --muted: 0 0% 96%; --muted-foreground: 0 0% 45%;
+  --accent: 0 0% 96%; --border: 0 0% 90%; --input: 0 0% 55%; --ring: 0 0% 9%;
+  --destructive-text: 0 72% 42%;
+  --brand: 173 80% 26%; --brand-foreground: 0 0% 100%; --brand-soft: 173 55% 94%;
+  background: hsl(var(--background)); color: hsl(var(--foreground));
+  font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.45;
+  height: 100%; position: relative;
+}
+.pf.dark {
+  --background: 0 0% 4%; --foreground: 0 0% 93%;
+  --card: 0 0% 6%; --popover: 0 0% 6%;
+  --muted: 0 0% 15%; --muted-foreground: 0 0% 64%;
+  --accent: 0 0% 15%; --border: 0 0% 15%; --input: 0 0% 45%; --ring: 0 0% 83%;
+  --destructive-text: 0 90% 72%;
+  --brand: 168 55% 50%; --brand-foreground: 0 0% 6%; --brand-soft: 170 40% 13%;
+}
+.pf .muted { color: hsl(var(--muted-foreground)); }
+.pf .hdr { height: 56px; border-bottom: 1px solid hsl(var(--border)); display: flex; align-items: center; gap: 8px; padding: 0 12px; font-weight: bold; }
+.pf main { padding: 14px; }
+.pf .btn { height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid hsl(var(--border)); background: hsl(var(--background)); color: hsl(var(--foreground)); display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 600; }
+.pf .btn.brand { background: hsl(var(--primary, var(--foreground))); color: hsl(var(--background)); border-color: transparent; }
+.pf .btn.sm { height: 34px; padding: 0 10px; font-size: 13px; }
+.pf .btn[disabled] { opacity: .5; }
+.pf .li { border: 1px solid hsl(var(--border)); border-radius: 8px; padding: 14px; margin-bottom: 10px; }
+.pf .li p { margin: 3px 0; }
+.pf .li .t { font-weight: 600; }
+.pf .scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .55); z-index: 6; }
+.pf .dlg { position: absolute; left: 10px; right: 10px; top: 40px; z-index: 7; background: hsl(var(--background)); border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 18px 16px; box-shadow: 0 10px 30px rgb(0 0 0 / .3); }
+.pf .dlg h4 { margin: 0 0 4px; font-size: 17px; }
+.pf .dlg .desc { margin: 0 0 14px; color: hsl(var(--muted-foreground)); font-size: 13px; }
+.pf label.l { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+.pf .field { height: 44px; border: 1px solid hsl(var(--input)); border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.pf .field .pre { color: hsl(var(--muted-foreground)); }
+.pf .field.focus { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+.pf .field.bad { border-color: hsl(var(--destructive-text)); }
+.pf .hint { font-size: 12px; color: hsl(var(--muted-foreground)); margin: 4px 0 0; }
+.pf .rate { margin-top: 12px; border-radius: 8px; background: hsl(var(--muted)); padding: 10px 12px; font-size: 13px; }
+.pf .rate p { margin: 2px 0; }
+.pf .rate b { font-variant-numeric: tabular-nums; }
+.pf .rupees { font-size: 16px; font-weight: bold; font-variant-numeric: tabular-nums; }
+.pf .warn { margin-top: 12px; border: 1px solid hsl(var(--destructive-text) / .6); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.pf .warn .h { color: hsl(var(--destructive-text)); font-weight: 600; margin: 0 0 6px; }
+.pf .radio { display: flex; gap: 8px; align-items: flex-start; border: 1px solid hsl(var(--border)); border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+.pf .radio.on { border-color: hsl(var(--brand)); background: hsl(var(--brand-soft)); }
+.pf .radio i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid hsl(var(--input)); margin-top: 2px; flex-shrink: 0; }
+.pf .radio.on i { border-color: hsl(var(--brand)); background: radial-gradient(hsl(var(--brand)) 40%, transparent 45%); }
+.pf .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pf .tag { position: absolute; z-index: 9; background: #fef3c7; color: #422006; border: 1px solid #d97706; border-radius: 6px; padding: 3px 7px; font-size: 11.5px; max-width: 200px; }
+.pf .mask { letter-spacing: 1px; }
+</style>
+</head>
+<body class="doc">
+<header class="doc-head">
+  <h1>US stocks in dollars: three options</h1>
+  <div class="ctl" role="group" aria-label="Theme"><span>Theme</span>
+    <button type="button" data-mode="both" aria-pressed="true">Both</button>
+    <button type="button" data-mode="light" aria-pressed="false">Light</button>
+    <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
+  </div>
+  <nav class="doc-nav"><a href="#a">Option A</a><a href="#b">Option B</a><a href="#c">Option C</a><a href="#shared">Same in all</a></nav>
+</header>
+
+<section class="opt" style="border-bottom:0">
+  <p class="lead">All values in these screens are made up. The rate is the European Central Bank (ECB) reference rate from Frankfurter. The ECB publishes on working days only, so a Saturday, a Sunday or a holiday uses the last rate published before it. Home, the pie and the trend keep counting rupees, so nothing there changes. Each option shows the Update dialog with a rate, the same dialog when the rate cannot be fetched, and how a saved value shows in Settings with balances shown and hidden.</p>
+</section>
+
+<section class="opt" id="a">
+  <h2>Option A: type dollars, the app works out rupees<span class="rec-tag">Recommended</span></h2>
+  <p class="lead">One box, in dollars. The app fetches the ECB rate for the chosen day as soon as the day is set, and shows the rate, its date and the rupee amount before Save. The saved value keeps the dollars, the rate and the rate's date. If the rate cannot be fetched, Save waits until the person picks the last rate the app has (shown with its date) or types a rate.</p>
+  <div class="facts">
+    <div class="fact"><h3>Pros</h3><ul><li>One number to type, the one the broker shows.</li><li>The rate is always ECB unless the person chooses otherwise, so every saved value is comparable.</li><li>The rupee amount is visible before saving.</li></ul></div>
+    <div class="fact"><h3>Cons</h3><ul><li>A fresh rate needs the network. Offline, it falls back to the last rate, which can be days old.</li><li>A fetch on each date change (cached per date, so one call per day picked).</li></ul></div>
+  </div>
+  <div class="strip">
+    <div class="frame-box"><div class="frame-cap">Update, rate found<small>18 Dec 2026 is a Friday, so the rate date matches.</small></div><div class="pair" data-tpl="a-ok"></div></div>
+    <div class="frame-box"><div class="frame-cap">Update on a Sunday<small>The day is 20 Dec. The last ECB rate is from 18 Dec, and the dialog says so.</small></div><div class="pair" data-tpl="a-weekend"></div></div>
+    <div class="frame-box"><div class="frame-cap">Update, rate not available<small>Offline. Save stays off until a rate is picked or typed. Nothing is guessed.</small></div><div class="pair" data-tpl="a-fail"></div></div>
+  </div>
+</section>
+
+<section class="opt" id="b">
+  <h2>Option B: type dollars and the rate, the rate starts as ECB</h2>
+  <p class="lead">Two boxes: dollars and the rate. The rate box fills in with the ECB rate for the day, and the person can change it, for example to the rate on their broker's statement. A changed rate is saved as "typed" and shown that way later. Offline, the rate box stays empty and asks for a rate.</p>
+  <div class="facts">
+    <div class="fact"><h3>Pros</h3><ul><li>Works offline with no fallback step: the person types the rate.</li><li>Can match the broker's own rate exactly.</li></ul></div>
+    <div class="fact"><h3>Cons</h3><ul><li>Two numbers to check on a phone instead of one.</li><li>Saved values can mix ECB rates and typed rates, so two days are not always comparable.</li><li>Easy to change the rate by mistake.</li></ul></div>
+  </div>
+  <div class="strip">
+    <div class="frame-box"><div class="frame-cap">Update, rate filled in<small>The rate came from the ECB and can be changed.</small></div><div class="pair" data-tpl="b-ok"></div></div>
+    <div class="frame-box"><div class="frame-cap">Update, rate not available<small>The rate box is empty and Save waits for a rate.</small></div><div class="pair" data-tpl="b-fail"></div></div>
+  </div>
+</section>
+
+<section class="opt" id="c">
+  <h2>Option C: type rupees as now, dollars as a note</h2>
+  <p class="lead">The rupee box stays as it is. A second, optional box takes the dollar amount, and the app shows what the ECB rate would give as a check. Totals use the rupees the person typed. No rate is needed to save, so offline works as today.</p>
+  <div class="facts">
+    <div class="fact"><h3>Pros</h3><ul><li>Smallest change. Offline works as today.</li><li>Nothing to fall back on: rupees are always typed.</li></ul></div>
+    <div class="fact"><h3>Cons</h3><ul><li>Does not do what kupraki's capture notes asked: the value is not saved in dollars.</li><li>The person converts dollars to rupees themselves, so the ECB rate is only a hint.</li></ul></div>
+  </div>
+  <div class="strip">
+    <div class="frame-box"><div class="frame-cap">Update, both boxes<small>The ECB line is a check only. Totals use the rupees typed.</small></div><div class="pair" data-tpl="c-ok"></div></div>
+    <div class="frame-box"><div class="frame-cap">Update, rate not available<small>The check line says the rate could not be fetched. Save still works.</small></div><div class="pair" data-tpl="c-fail"></div></div>
+  </div>
+</section>
+
+<section class="opt" id="shared">
+  <h2>How a saved value shows, in Settings and in Refresh</h2>
+  <p class="lead">Options A and B show the saved dollars, the rupees and the rate line. Option B adds "rate you typed" when the person changed it. Option C shows rupees first and the dollar note after. With balances hidden, the dollar and rupee amounts are masked. The rate stays visible, because it is public and says nothing about the balance.</p>
+  <div class="strip">
+    <div class="frame-box"><div class="frame-cap">Settings, balances shown (A and B)</div><div class="pair" data-tpl="s-shown"></div></div>
+    <div class="frame-box"><div class="frame-cap">Settings, balances hidden (A and B)</div><div class="pair" data-tpl="s-hidden"></div></div>
+    <div class="frame-box"><div class="frame-cap">Refresh, the typing step (A)<small>Same rate line and fallback as the Update dialog.</small></div><div class="pair" data-tpl="r-a"></div></div>
+  </div>
+</section>
+
+<!-- Frames. Each is written once and drawn twice, light and dark. -->
+<template id="a-ok">
+  <div class="hdr">Settings</div>
+  <div class="scrim"></div>
+  <div class="dlg" role="dialog">
+    <h4>Update Vested, US stocks</h4>
+    <p class="desc">Type the value in dollars and the day it is for.</p>
+    <label class="l">Value in dollars</label>
+    <div class="field focus"><span class="pre">$</span>1520.00</div>
+    <label class="l">Value on</label>
+    <div class="field">18/12/2026</div>
+    <div class="rate" aria-live="polite">
+      <p>ECB rate for 18 Dec 2026: <b>₹92.31</b> for $1</p>
+      <p>In rupees: <span class="rupees">₹1,40,311.20</span></p>
+    </div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn brand">Save value</span></div>
+  </div>
+</template>
+
+<template id="a-weekend">
+  <div class="hdr">Settings</div>
+  <div class="scrim"></div>
+  <div class="dlg" role="dialog">
+    <h4>Update Vested, US stocks</h4>
+    <p class="desc">Type the value in dollars and the day it is for.</p>
+    <label class="l">Value in dollars</label>
+    <div class="field"><span class="pre">$</span>1520.00</div>
+    <label class="l">Value on</label>
+    <div class="field focus">20/12/2026</div>
+    <div class="rate" aria-live="polite">
+      <p>ECB rate: <b>₹92.31</b> for $1, from 18 Dec 2026.</p>
+      <p class="muted">The ECB publishes on working days only, so this is the last rate before 20 Dec 2026.</p>
+      <p>In rupees: <span class="rupees">₹1,40,311.20</span></p>
+    </div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn brand">Save value</span></div>
+  </div>
+</template>
+
+<template id="a-fail">
+  <div class="hdr">Settings</div>
+  <div class="scrim"></div>
+  <div class="dlg" role="dialog">
+    <h4>Update Vested, US stocks</h4>
+    <p class="desc">Type the value in dollars and the day it is for.</p>
+    <label class="l">Value in dollars</label>
+    <div class="field"><span class="pre">$</span>1520.00</div>
+    <label class="l">Value on</label>
+    <div class="field">19/12/2026</div>
+    <div class="warn" role="alert">
+      <p class="h">We could not get the ECB rate. You seem to be offline.</p>
+      <div class="radio on"><i></i><span>Use the last rate the app has: ₹92.31 for $1, from 18 Dec 2026</span></div>
+      <div class="radio"><i></i><span>Type the rate</span></div>
+      <p class="hint" style="margin-top:8px">Or <u>try again</u>.</p>
+    </div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn brand">Save value</span></div>
+  </div>
+  <div class="tag" style="left:16px;bottom:12px">With neither choice picked, Save says "Pick a rate first."</div>
+</template>
+
+<template id="b-ok">
+  <div class="hdr">Settings</div>
+  <div class="scrim"></div>
+  <div class="dlg" role="dialog">
+    <h4>Update Vested, US stocks</h4>
+    <p class="desc">Type the value in dollars. The rate starts as the ECB rate for the day.</p>
+    <label class="l">Value in dollars</label>
+    <div class="field"><span class="pre">$</span>1520.00</div>
+    <label class="l">Rupees for $1</label>
+    <div class="field focus"><span class="pre">₹</span>92.31</div>
+    <p class="hint">ECB rate from 18 Dec 2026. Change it to use your broker's rate.</p>
+    <label class="l">Value on</label>
+    <div class="field">18/12/2026</div>
+    <div class="rate"><p>In rupees: <span class="rupees">₹1,40,311.20</span></p></div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn brand">Save value</span></div>
+  </div>
+</template>
+
+<template id="b-fail">
+  <div class="hdr">Settings</div>
+  <div class="scrim"></div>
+  <div class="dlg" role="dialog">
+    <h4>Update Vested, US stocks</h4>
+    <p class="desc">Type the value in dollars. The rate starts as the ECB rate for the day.</p>
+    <label class="l">Value in dollars</label>
+    <div class="field"><span class="pre">$</span>1520.00</div>
+    <label class="l">Rupees for $1</label>
+    <div class="field bad focus"><span class="pre">₹</span></div>
+    <p class="hint" style="color:hsl(var(--destructive-text))">We could not get the ECB rate. Type the rate, or <u>try again</u>.</p>
+    <label class="l">Value on</label>
+    <div class="field">19/12/2026</div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn brand">Save value</span></div>
+  </div>
+</template>
+
+<template id="c-ok">
+  <div class="hdr">Settings</div>
+  <div class="scrim"></div>
+  <div class="dlg" role="dialog">
+    <h4>Update Vested, US stocks</h4>
+    <p class="desc">Type the balance and the day it is for.</p>
+    <label class="l">Balance</label>
+    <div class="field"><span class="pre">₹</span>140311.20</div>
+    <label class="l">In dollars (optional)</label>
+    <div class="field focus"><span class="pre">$</span>1520.00</div>
+    <label class="l">Balance on</label>
+    <div class="field">18/12/2026</div>
+    <div class="rate"><p>At the ECB rate for 18 Dec 2026 (₹92.31 for $1), $1,520.00 is ₹1,40,311.20.</p></div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn brand">Save balance</span></div>
+  </div>
+</template>
+
+<template id="c-fail">
+  <div class="hdr">Settings</div>
+  <div class="scrim"></div>
+  <div class="dlg" role="dialog">
+    <h4>Update Vested, US stocks</h4>
+    <p class="desc">Type the balance and the day it is for.</p>
+    <label class="l">Balance</label>
+    <div class="field"><span class="pre">₹</span>140311.20</div>
+    <label class="l">In dollars (optional)</label>
+    <div class="field"><span class="pre">$</span>1520.00</div>
+    <label class="l">Balance on</label>
+    <div class="field">19/12/2026</div>
+    <div class="rate"><p class="muted">We could not get the ECB rate to check this. You can still save.</p></div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn brand">Save balance</span></div>
+  </div>
+</template>
+
+<template id="s-shown">
+  <div class="hdr">Settings</div>
+  <main>
+    <div class="li">
+      <p class="t">Vested <span class="muted" style="font-weight:normal">US stocks</span></p>
+      <p class="muted">You type this one.</p>
+      <p class="muted">Last value <b style="color:hsl(var(--foreground))">$1,520.00</b> (₹1,40,311) on 18 Dec 2026.</p>
+      <p class="muted">ECB rate ₹92.31 for $1, from 18 Dec 2026.</p>
+      <p style="margin-top:8px"><span class="btn sm">Update</span> <span class="btn sm">Remove</span></p>
+    </div>
+  </main>
+</template>
+
+<template id="s-hidden">
+  <div class="hdr">Settings</div>
+  <main>
+    <div class="li">
+      <p class="t">Vested <span class="muted" style="font-weight:normal">US stocks</span></p>
+      <p class="muted">You type this one.</p>
+      <p class="muted">Last value <b class="mask" style="color:hsl(var(--foreground))">$ ••••••</b> (<span class="mask">₹ ••••••</span>) on 18 Dec 2026.</p>
+      <p class="muted">ECB rate ₹92.31 for $1, from 18 Dec 2026.</p>
+      <p style="margin-top:8px"><span class="btn sm">Update</span> <span class="btn sm">Remove</span></p>
+    </div>
+  </main>
+</template>
+
+<template id="r-a">
+  <div class="hdr">Refresh balances</div>
+  <main>
+    <div class="li">
+      <p class="t">Now the ones you type</p>
+      <p class="muted">1 of 2</p>
+      <p class="t">Vested, US stocks</p>
+      <p class="muted">Last value $1,450.00 (₹1,34,078) on 28 Nov 2026.</p>
+      <label class="l">Value today in dollars</label>
+      <div class="field focus"><span class="pre">$</span>1520.00</div>
+      <div class="rate"><p>ECB rate: <b>₹92.31</b> for $1, from 18 Dec 2026.</p><p>In rupees: <span class="rupees">₹1,40,311.20</span></p></div>
+      <p style="margin-top:10px"><span class="btn sm">Skip</span> <span class="btn sm brand" style="background:hsl(var(--foreground));color:hsl(var(--background))">Next</span></p>
+    </div>
+  </main>
+</template>
+
+<script>
+(function () {
+  document.querySelectorAll('.pair[data-tpl]').forEach(function (pair) {
+    var tpl = document.getElementById(pair.getAttribute('data-tpl'));
+    ['light', 'dark'].forEach(function (mode) {
+      var frame = document.createElement('div');
+      frame.className = 'frame ' + mode + '-copy';
+      if (pair.getAttribute('data-tpl').charAt(0) === 's') frame.classList.add('short');
+      var pf = document.createElement('div');
+      pf.className = 'pf' + (mode === 'dark' ? ' dark' : '');
+      pf.setAttribute('aria-label', mode + ' theme');
+      pf.appendChild(tpl.content.cloneNode(true));
+      frame.appendChild(pf);
+      pair.appendChild(frame);
+    });
+  });
+  var buttons = document.querySelectorAll('.ctl button');
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      buttons.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      document.querySelectorAll('.pair').forEach(function (p) { p.setAttribute('data-mode', b.getAttribute('data-mode')); });
+    });
+  });
+})();
+</script>
+</body>
+</html>
