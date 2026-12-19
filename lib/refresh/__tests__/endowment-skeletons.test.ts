@@ -123,15 +123,22 @@ describe('policyRef and policyHolding', () => {
     const h = policyHolding('0042', facts, '2022-06-01');
     expect(() => cleanHoldings([h, { ...h }], 'holdings')).toThrow(/layout_changed/);
   });
-  it('drop a maturity date that is not a real date', () => {
-    expect(policyHolding('0042', facts, '2022-06-01', '2031-02-30').maturityDate).toBeUndefined();
+  it('refuse a maturity date that is shown but cannot be read, and keep a real one', () => {
+    for (const m of ['2031-02-30', '01/06/2031', 'soon']) expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', m).valuePaise)).toBe(true);
+    for (const m of [null, undefined, '']) expect(policyHolding('0042', facts, '2022-06-01', m).maturityDate).toBeUndefined();
     expect(policyHolding('0042', facts, '2022-06-01', '2031-02-28').maturityDate).toBe('2031-02-28');
+  });
+  it('refuse a maturity on or before the last premium of the term or the next due date', () => {
+    // Five yearly premiums from 2020: the last falls due on 1 January 2024.
+    expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', '2024-01-01').valuePaise)).toBe(true);
+    expect(policyHolding('0042', facts, '2022-06-01', '2024-01-02').valuePaise).toBe(30_000);
+    expect(Number.isNaN(policyHolding('0042', { ...facts, payingTermYears: null, nextDueDate: '2023-01-01' }, '2022-06-01', '2023-01-01').valuePaise)).toBe(true);
   });
   it('refuse a plan shown in force on or after its maturity date, or maturing before it started', () => {
     expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', '2022-06-01').valuePaise)).toBe(true);
     expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', '2021-01-01').valuePaise)).toBe(true);
     expect(Number.isNaN(policyHolding('0042', facts, '2022-06-01', '2019-01-01').valuePaise)).toBe(true);
-    expect(policyHolding('0042', facts, '2022-06-01', '2022-06-02').valuePaise).toBe(30_000);
+    expect(policyHolding('0042', facts, '2022-06-01', '2024-06-02').valuePaise).toBe(30_000);
   });
   it('refuse a plan before its start date', () => {
     expect(Number.isNaN(policyHolding('0042', facts, '2019-12-31').valuePaise)).toBe(true);

@@ -296,6 +296,16 @@ describe('a shown total and the schedule flag', () => {
     expect(count(plan({ paidTotalPaise: -1 }), '2034-12-01')).toBe('bad_input');
   });
 
+  it('checks a shown total against a next due date, a full term and a shown count', () => {
+    expect(count(plan({ paidTotalPaise: 4 * P, nextDueDate: '2035-03-15' }), '2034-12-01')).toBe(4);
+    expect(count(plan({ paidTotalPaise: 3 * P, nextDueDate: '2035-03-15' }), '2034-12-01')).toBe('figures_disagree');
+    expect(count(plan({ state: 'premiums_complete', payingTermYears: 5, paidTotalPaise: 5 * P }), '2040-01-01')).toBe(5);
+    expect(count(plan({ state: 'premiums_complete', payingTermYears: 5, paidTotalPaise: 4 * P }), '2040-01-01')).toBe('figures_disagree');
+    expect(count(plan({ paidCount: 4, paidTotalPaise: 4 * P }), '2034-12-01')).toBe(4);
+    expect(count(plan({ paidCount: 4, paidTotalPaise: 3 * P }), '2034-12-01')).toBe('figures_disagree');
+    expect(count(plan({ paidTotalPaise: 0 }), '2034-12-01')).toBe('figures_disagree');
+  });
+
   it('takes a null schedule flag as no change', () => {
     expect(count(plan({ scheduleChanged: null }), '2034-12-01')).toBe(4);
   });

@@ -20,6 +20,12 @@
  * the run's record date (the device's local day), never a UTC date, or a due date that falls
  * today would count one premium short until 05:30 in India.
  *
+ * The instalment is the figure the page shows as one premium. If it includes tax or riders and
+ * that part changed during the plan's life, the count times today's instalment is off, so the
+ * reader passes scheduleChanged when the page shows such a change. A shown total paid must be a
+ * whole number of today's instalments, or the plan is refused. The capture says which premium
+ * figure each insurer shows.
+ *
  * A plan in force at the end of its paying term with no next due date is refused unless the page
  * says every premium is paid (premiums_complete). So the capture must show the word a fully paid
  * plan carries before a reader maps it. Surrendered and matured plans are refused as doubt, like
@@ -271,17 +277,26 @@ export function policyRef(last4: string): string | null {
  * One policy as a holding of kind endowment_policy: units are the premiums counted, the price is
  * one instalment (millionths of a rupee), the value is their product. A plan the rule refuses, or a
  * policy number with no 4 digits to end it, gives a NaN value, which the engine refuses, so the
- * whole read fails rather than save a guess, and so does a maturity date on or before the day of
- * the read or the start date. `maturityDate` is kept only when it is a real ISO date.
+ * whole read fails rather than save a guess. So does a maturity date that is shown but cannot be
+ * read, or that falls on or before the day of the read, the start date, the last premium of the
+ * term or the next due date.
  */
 export function policyHolding(last4: string, facts: EndowmentFacts, today: string, maturityDate?: string | null): HoldingRead {
   const ref = policyRef(last4) ?? 'unreadable';
   const v = endowmentValue(facts, today);
-  // A plan the page still shows in force on or after its maturity date, or maturing before it
-  // started, is in doubt.
-  const maturity = maturityDate && parseIso(maturityDate) ? maturityDate : null;
-  const pastMaturity = maturity !== null && (maturity <= today || maturity <= facts.startDate);
-  if (!v.ok || ref === 'unreadable' || pastMaturity) return { ref, kind: 'endowment_policy', label: kindLabel('endowment_policy'), valuePaise: NaN };
+  // No maturity date shown is fine. One that is shown but cannot be read is doubt. So is a plan
+  // the page still shows in force on or after its maturity date, or maturing before it started,
+  // on or before its last premium, or on or before its next due date.
+  const shown = maturityDate !== null && maturityDate !== undefined && maturityDate !== '';
+  const maturity = shown && parseIso(maturityDate) ? (maturityDate as string) : null;
+  let badMaturity = shown && maturity === null;
+  if (maturity !== null && v.ok) {
+    if (maturity <= today || maturity <= facts.startDate) badMaturity = true;
+    const term = facts.payingTermYears;
+    if (isFrequency(facts.frequency) && typeof term === 'number' && maturity <= dueDate(facts.startDate, facts.frequency, term * (12 / MONTHS_APART[facts.frequency]) - 1)) badMaturity = true;
+    if (facts.nextDueDate && maturity <= facts.nextDueDate) badMaturity = true;
+  }
+  if (!v.ok || ref === 'unreadable' || badMaturity) return { ref, kind: 'endowment_policy', label: kindLabel('endowment_policy'), valuePaise: NaN };
   const h: HoldingRead = {
     ref,
     kind: 'endowment_policy',
