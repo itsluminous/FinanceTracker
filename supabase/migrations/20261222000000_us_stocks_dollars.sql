@@ -6,26 +6,28 @@
 -- only. holding_values had nowhere to keep the dollars or the rate, so a
 -- later refresh could not work out the rupees again at a new rate.
 --
--- What this does, in one transaction:
---   1. Takes a copy of every member's total per day, holdings and category
---      values, in a temporary table that is gone at the end.
---   2. Adds three empty (null) columns to holding_values: usd_cents (whole
---      cents), fx_rate_micros (rupees for $1, times 1,000,000) and
---      fx_rate_date (the day the ECB published that rate).
---   3. Adds a check: the three are all empty or all set. When set, cents are
---      0 or more, the rate is above 0, the rate's date is on or before the
---      value's date, and value_paise equals cents times the rate, rounded
---      half up to the paisa.
---   4. save_holding_values takes the same three fields, optional, in each
+-- What this does:
+--   1. In one statement: lists every member's total per day (holdings and
+--      category values), adds three empty (null) columns to holding_values,
+--      adds their check, lists the totals again and stops, changing nothing,
+--      if any total differs. The columns are usd_cents (whole cents),
+--      fx_rate_micros (rupees for $1, times 1,000,000) and fx_rate_date (the
+--      day the ECB published that rate). The check: the three are all empty
+--      or all set. When set, cents are 0 or more, the rate is above 0, the
+--      rate's date is on or before the value's date, and value_paise equals
+--      cents times the rate, rounded half up to the paisa.
+--   2. save_holding_values takes the same three fields, optional, in each
 --      item of p_values. It refuses them for a holding that is not US stocks.
---   5. Compares every member's total per day with the copy from step 1 and
---      stops, changing nothing, if any differs.
+--
+-- Step 1 is a single statement so that it holds together even when an
+-- editor runs each statement on its own. Step 2 changes no row. Each step is
+-- safe to run again, and running the whole file again finishes a run that
+-- stopped partway.
 --
 -- Same function signature, same grants (create or replace keeps them). The
 -- function still runs as the caller, so row level security decides what it
 -- reads and writes. No existing row is changed or deleted: the new columns
--- start empty on every row, and family_daily_totals is not touched. Running
--- this file twice is safe.
+-- start empty on every row, and family_daily_totals is not touched.
 --
 -- Needs supabase/migrations/20261220000000_carry_values_forward.sql first.
 -- Apply with the Supabase SQL editor or `psql -v ON_ERROR_STOP=1 -f <this
@@ -45,32 +47,60 @@ begin
 end
 $$;
 
--- 1. Every member's total per day before the change.
-create temporary table us_stocks_totals_before on commit drop as
-select t.member_id, t.value_date, sum(t.value_paise) as total_paise, count(*) as row_count
-from (
-  select v.member_id, v.value_date, v.value_paise from public.holding_values v
-  union all
-  select c.member_id, c.value_date, c.value_paise from public.category_values c
-) t
-group by t.member_id, t.value_date;
+-- 1. The dollar columns and their check, with every member's total per day
+-- compared before and after.
+do $$
+declare
+  v_before text[];
+  v_after text[];
+begin
+  select array_agg(t.member_id::text || ' ' || t.value_date::text || ' ' || t.total_paise::text || ' ' || t.row_count::text
+                   order by t.member_id, t.value_date)
+  into v_before
+  from (
+    select x.member_id, x.value_date, sum(x.value_paise) as total_paise, count(*) as row_count
+    from (
+      select v.member_id, v.value_date, v.value_paise from public.holding_values v
+      union all
+      select c.member_id, c.value_date, c.value_paise from public.category_values c
+    ) x
+    group by x.member_id, x.value_date
+  ) t;
 
--- 2. and 3. The dollar columns and their check.
-alter table public.holding_values
-  add column if not exists usd_cents bigint,
-  add column if not exists fx_rate_micros bigint,
-  add column if not exists fx_rate_date date;
+  alter table public.holding_values
+    add column if not exists usd_cents bigint,
+    add column if not exists fx_rate_micros bigint,
+    add column if not exists fx_rate_date date;
 
-alter table public.holding_values
-  drop constraint if exists holding_values_usd_check,
-  add constraint holding_values_usd_check check (
-    (usd_cents is null and fx_rate_micros is null and fx_rate_date is null)
-    or (usd_cents is not null and fx_rate_micros is not null and fx_rate_date is not null
-        and usd_cents >= 0 and fx_rate_micros > 0 and fx_rate_date <= value_date
-        and value_paise = round(usd_cents::numeric * fx_rate_micros / 1000000))
-  );
+  alter table public.holding_values
+    drop constraint if exists holding_values_usd_check,
+    add constraint holding_values_usd_check check (
+      (usd_cents is null and fx_rate_micros is null and fx_rate_date is null)
+      or (usd_cents is not null and fx_rate_micros is not null and fx_rate_date is not null
+          and usd_cents >= 0 and fx_rate_micros > 0 and fx_rate_date <= value_date
+          and value_paise = round(usd_cents::numeric * fx_rate_micros / 1000000))
+    );
 
--- 4. Save the caller's own holding values for one day. p_values is an array
+  select array_agg(t.member_id::text || ' ' || t.value_date::text || ' ' || t.total_paise::text || ' ' || t.row_count::text
+                   order by t.member_id, t.value_date)
+  into v_after
+  from (
+    select x.member_id, x.value_date, sum(x.value_paise) as total_paise, count(*) as row_count
+    from (
+      select v.member_id, v.value_date, v.value_paise from public.holding_values v
+      union all
+      select c.member_id, c.value_date, c.value_paise from public.category_values c
+    ) x
+    group by x.member_id, x.value_date
+  ) t;
+
+  if v_before is distinct from v_after then
+    raise exception 'A member''s total on some day changed. Nothing was changed.';
+  end if;
+end
+$$;
+
+-- 2. Save the caller's own holding values for one day. p_values is an array
 -- of {"holding_id": uuid, "value_paise": integer, "units": number|null,
 --  "price_micros": integer|null, "usd_cents": integer|null,
 --  "fx_rate_micros": integer|null, "fx_rate_date": "YYYY-MM-DD"|null}, at
@@ -189,35 +219,6 @@ begin
     v_count := v_count + 1;
   end loop;
   return v_count;
-end
-$$;
-
--- 5. Every member's total per day is unchanged.
-do $$
-begin
-  if exists (
-    (select member_id, value_date, total_paise, row_count from us_stocks_totals_before
-     except
-     select t.member_id, t.value_date, sum(t.value_paise), count(*)
-     from (
-       select v.member_id, v.value_date, v.value_paise from public.holding_values v
-       union all
-       select c.member_id, c.value_date, c.value_paise from public.category_values c
-     ) t
-     group by t.member_id, t.value_date)
-    union all
-    (select t.member_id, t.value_date, sum(t.value_paise), count(*)
-     from (
-       select v.member_id, v.value_date, v.value_paise from public.holding_values v
-       union all
-       select c.member_id, c.value_date, c.value_paise from public.category_values c
-     ) t
-     group by t.member_id, t.value_date
-     except
-     select member_id, value_date, total_paise, row_count from us_stocks_totals_before)
-  ) then
-    raise exception 'A member''s total on some day changed. Nothing was changed.';
-  end if;
 end
 $$;
 

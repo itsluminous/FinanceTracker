@@ -26,6 +26,9 @@ const stmts = statementsOf(USD_MIGRATION);
 const code = withoutStrings(stmts.join(';\n'));
 const fn = functionStmt(stmts, 'save_holding_values');
 const fnBody = bodyOf(fn);
+const alters = splitStatements(bodyOf(stmts[2]))
+  .map(normalize)
+  .filter((s) => s.startsWith('alter table public.holding_values'));
 
 describe('US stocks dollars migration', () => {
   it('runs in one transaction with a check that the schema is there first', () => {
@@ -35,23 +38,41 @@ describe('US stocks dollars migration', () => {
     expect(stmts[stmts.length - 1]).toBe('commit');
   });
 
-  it('copies the totals, adds the columns and check, replaces one function, then compares', () => {
+  it('adds the columns and check in one statement that compares totals, then replaces one function', () => {
     const body = stmts.slice(2, -1);
-    expect(body).toHaveLength(5);
-    expect(body[0].startsWith('create temporary table us_stocks_totals_before on commit drop as select ')).toBe(true);
-    expect(body[1]).toBe(
+    expect(body).toHaveLength(2);
+    expect(body[0].startsWith('do $$')).toBe(true);
+    expect(body[1].startsWith('create or replace function public.save_holding_values(')).toBe(true);
+    // No temporary table: an editor that runs each statement on its own
+    // would lose it between statements.
+    expect(code).not.toMatch(/\b(temporary|temp)\b/);
+    expect(alters).toEqual([
       'alter table public.holding_values add column if not exists usd_cents bigint,add column if not exists fx_rate_micros bigint,add column if not exists fx_rate_date date',
-    );
-    expect(body[2].startsWith('alter table public.holding_values drop constraint if exists holding_values_usd_check,add constraint holding_values_usd_check check(')).toBe(true);
-    expect(body[3].startsWith('create or replace function public.save_holding_values(')).toBe(true);
-    expect(body[4].startsWith('do $$')).toBe(true);
-    expect(body[4]).toContain('from us_stocks_totals_before');
-    expect(body[4]).toContain('except');
+      expect.stringMatching(/^alter table public\.holding_values drop constraint if exists holding_values_usd_check,add constraint holding_values_usd_check check\(/),
+    ]);
+  });
+
+  it('lists the totals per member and day before and after the alters, and stops on a difference', () => {
+    const steps = splitStatements(bodyOf(stmts[2])).map(normalize);
+    const before = steps.findIndex((s) => s.includes('into v_before'));
+    const after = steps.findIndex((s) => s.includes('into v_after'));
+    const firstAlter = steps.findIndex((s) => s.startsWith('alter table'));
+    expect(before).toBeGreaterThan(-1);
+    expect(before).toBeLessThan(firstAlter);
+    expect(after).toBeGreaterThan(firstAlter + 1);
+    for (const i of [before, after]) {
+      expect(steps[i]).toContain('group by x.member_id,x.value_date');
+      expect(steps[i]).toContain('from public.holding_values v union all select c.member_id,c.value_date,c.value_paise from public.category_values c');
+    }
+    expect(steps.join(';')).toContain('if v_before is distinct from v_after then raise exception');
   });
 
   it('changes and deletes no row and drops nothing but its own check', () => {
-    expect(code).not.toMatch(/\b(truncate|grant|revoke|update public\.|delete|insert into public\.category_values)\b/);
-    const drops = [...code.replace(/\bon commit drop\b/g, '').matchAll(/\bdrop\b[^,;]*/g)].map((m) => m[0]);
+    // The save function itself writes holding_values when the app calls it, so
+    // it is left out. Everything else the file runs writes no row.
+    const outsideFn = withoutStrings(stmts.filter((s) => s !== fn).join(';\n'));
+    expect(outsideFn).not.toMatch(/\b(truncate|grant|revoke|update|delete|insert|copy|merge)\b/);
+    const drops = [...code.matchAll(/\bdrop\b[^,;]*/g)].map((m) => m[0]);
     expect(drops).toEqual(['drop constraint if exists holding_values_usd_check']);
   });
 
@@ -61,7 +82,7 @@ describe('US stocks dollars migration', () => {
   });
 
   it('the check ties value_paise to cents times the rate, rounded to the paisa', () => {
-    const check = stmts[4];
+    const check = alters[1];
     expect(check).toContain('usd_cents is null and fx_rate_micros is null and fx_rate_date is null');
     expect(check).toContain('fx_rate_date <= value_date');
     expect(check).toContain('value_paise = round(usd_cents::numeric * fx_rate_micros / 1000000)');

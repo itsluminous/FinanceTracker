@@ -6,7 +6,7 @@
  * them, owner-only tables, grants, setup parity, purge rules and the category
  * list. Running the SQL against a real server is not covered here.
  */
-import { CARRY_MIGRATION, HISTORY_MIGRATION, USD_MIGRATION } from './sql-test-helpers';
+import { CARRY_MIGRATION, HISTORY_MIGRATION, USD_MIGRATION, normalize, splitStatements } from './sql-test-helpers';
 import {
   SCHEMA_MIGRATION,
   SETUP_FILE,
@@ -504,9 +504,12 @@ describe('families schema: setup parity', () => {
     const usd = replacements(USD_MIGRATION);
     expect(usd.map(([n]) => n)).toEqual(['save_holding_values']);
     for (const [n, s] of usd) carried.set(n, s);
-    // The US stocks migration's two alter table statements sit right after
-    // holding_values is created.
-    const usdAlters = statementsOf(USD_MIGRATION).filter((s) => s.startsWith('alter table public.holding_values'));
+    // The US stocks migration runs its two alter table statements inside one
+    // DO block. DB_Setup.sql holds them right after holding_values is created.
+    const usdAlters = statementsOf(USD_MIGRATION)
+      .filter((s) => s.startsWith('do $$'))
+      .flatMap((s) => splitStatements(bodyOf(s)).map(normalize))
+      .filter((s) => s.startsWith('alter table public.holding_values'));
     expect(usdAlters).toHaveLength(2);
     const body = stmts
       .filter((s) => !/^(begin|commit)$/.test(s) && !s.startsWith('do $$') && !s.startsWith('set local '))
