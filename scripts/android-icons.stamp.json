@@ -1,0 +1,23 @@
+{
+  "note": "Written by scripts/make-android-icons.mjs. Regenerate with: node scripts/make-android-icons.mjs",
+  "glyph": "💰",
+  "background": "#FFFFFF",
+  "files": {
+    "mipmap-mdpi/ic_launcher.png": "e8ac6c63079885c2b4f678bb4b40fa09b8b248be9a59a09d11ed953eb57cd59b",
+    "mipmap-mdpi/ic_launcher_round.png": "8c65c0ac6a5332374ba4aceb8275eb958845e9967e193c01337b5ebb33e7e5ae",
+    "mipmap-mdpi/ic_launcher_foreground.png": "da7f5e8eb6835b428b530e27fe1c5941416fe6bb5c8ad89ee7e684eb16ce219c",
+    "mipmap-hdpi/ic_launcher.png": "58cda0d04b15926d27f2c54dd32ff86814ed57b1535cf5bc4f31bf823b958eb8",
+    "mipmap-hdpi/ic_launcher_round.png": "958a647ce81473611e2be4e7fa973077d2e54f34b4206611e128b912cc9c723d",
+    "mipmap-hdpi/ic_launcher_foreground.png": "8305a7aeb4e3b765ddccced649b0c33335b535b3bae787779a16aef3904828e7",
+    "mipmap-xhdpi/ic_launcher.png": "95025964fc84fa909e2e61d3624097dd1591ee158ed3396b7a003bf436d9b216",
+    "mipmap-xhdpi/ic_launcher_round.png": "a9d3446bda87bc508b35abbe80c068dc6aa0e13a89535bac9977887fe6095081",
+    "mipmap-xhdpi/ic_launcher_foreground.png": "84f3415b487995642b1261a02ccc2782955c001481522960382b97fd944eda3a",
+    "mipmap-xxhdpi/ic_launcher.png": "e8f0eb7f8a63ee13e5916dbb18ec51a4c88eb364c7a7732d302ac1a654fa3b01",
+    "mipmap-xxhdpi/ic_launcher_round.png": "5d5613e3ba6092c5944201baa3f94ed634a2b636f4f314dfcc36ab04df64a081",
+    "mipmap-xxhdpi/ic_launcher_foreground.png": "917dd5961f7a660a1e457d95240ab17d022abfa63f6cbbec4d988cf55a88c437",
+    "mipmap-xxxhdpi/ic_launcher.png": "0f442722580401ff048d3ccb690019e53d229e94f142412aef14291bde0d683f",
+    "mipmap-xxxhdpi/ic_launcher_round.png": "8a932e90f09fa2337c03b30b358b5b60f7e352dcdf3814be0e0b4881d48b1b3a",
+    "mipmap-xxxhdpi/ic_launcher_foreground.png": "ab7c6c27870f8cba67ed63284a8c8c51f5ae4179e1ce2974e88310763ac2f077",
+    "values/ic_launcher_background.xml": "12c9efea15acfc16d0a039bd80f787e0c987ce30eb668e179d4ecb215cfe52cf"
+  }
+}

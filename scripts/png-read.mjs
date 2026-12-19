@@ -1,0 +1,84 @@
+// Reads an 8-bit RGB or RGBA, non-interlaced PNG (what next/og writes) into raw RGBA pixels,
+// with node:zlib only. Used by scripts/make-android-icons.mjs and its test.
+import { inflateSync } from 'node:zlib';
+
+const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+export function readPngSize(buf) {
+  if (!buf.subarray(0, 8).equals(SIGNATURE) || buf.toString('latin1', 12, 16) !== 'IHDR') {
+    throw new Error('not a PNG');
+  }
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+export function readPng(buf) {
+  const { width, height } = readPngSize(buf);
+  const bitDepth = buf[24];
+  const colorType = buf[25];
+  const interlace = buf[28];
+  const channels = { 2: 3, 6: 4 }[colorType];
+  if (bitDepth !== 8 || !channels || interlace !== 0) {
+    throw new Error(`unsupported PNG: depth ${bitDepth}, colour type ${colorType}, interlace ${interlace}`);
+  }
+  const idat = [];
+  for (let at = 8; at < buf.length; ) {
+    const length = buf.readUInt32BE(at);
+    const type = buf.toString('latin1', at + 4, at + 8);
+    if (type === 'IDAT') idat.push(buf.subarray(at + 8, at + 8 + length));
+    if (type === 'IEND') break;
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const prev = Buffer.alloc(stride);
+  const line = Buffer.alloc(stride);
+  const rgba = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const start = y * (stride + 1);
+    const filter = raw[start];
+    for (let x = 0; x < stride; x++) {
+      const v = raw[start + 1 + x];
+      const a = x >= channels ? line[x - channels] : 0;
+      const b = prev[x];
+      const c = x >= channels ? prev[x - channels] : 0;
+      let p;
+      switch (filter) {
+        case 0: p = 0; break;
+        case 1: p = a; break;
+        case 2: p = b; break;
+        case 3: p = (a + b) >> 1; break;
+        case 4: {
+          const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+          p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+          break;
+        }
+        default: throw new Error(`bad PNG filter ${filter}`);
+      }
+      line[x] = (v + p) & 0xff;
+    }
+    for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      line.copy(rgba, o, x * channels, x * channels + 3);
+      rgba[o + 3] = channels === 4 ? line[x * channels + 3] : 255;
+    }
+    line.copy(prev);
+  }
+  return { width, height, rgba };
+}
+
+// The farthest any pixel with alpha above `threshold` sits from the image centre, in pixels.
+export function maxInkRadius({ width, height, rgba }, threshold = 0) {
+  const cx = width / 2, cy = height / 2;
+  let max = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] > threshold) {
+        // the pixel's farthest corner
+        const dx = Math.max(Math.abs(x - cx), Math.abs(x + 1 - cx));
+        const dy = Math.max(Math.abs(y - cy), Math.abs(y + 1 - cy));
+        max = Math.max(max, Math.hypot(dx, dy));
+      }
+    }
+  }
+  return max;
+}

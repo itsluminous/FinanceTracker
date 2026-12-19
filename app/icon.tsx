@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { APP_ICON_GLYPH } from '@/lib/app-icon';
 
 // Rendered once at build time into the static export.
 export const dynamic = 'force-static';
@@ -25,7 +26,7 @@ export default function Icon() {
           justifyContent: 'center',
         }}
       >
-        💰
+        {APP_ICON_GLYPH}
       </div>
     ),
     {

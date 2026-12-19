@@ -211,3 +211,25 @@ export ANDROID_SIGNING_KEY_PASSWORD="$ANDROID_SIGNING_STORE_PASSWORD"
 ```
 
 `ANDROID_VERSION_NAME` and `ANDROID_VERSION_CODE` default to `1.0` and `1`.
+
+## App icon
+
+The launcher icon is the website's icon: the emoji and tile colour in `lib/app-icon.ts`, which
+`app/icon.tsx` (favicon) and `app/apple-icon.tsx` (home screen icon) also draw. `app/icon.svg` holds
+the same emoji as text, so change it too. After changing the icon, regenerate the Android files and
+commit them with the change:
+
+```bash
+npm ci
+node scripts/make-android-icons.mjs          # needs Node 22.18 or newer and network access
+node scripts/make-android-icons.mjs --check  # renders again and fails if a committed file differs
+```
+
+The script renders with next/og, as the website build does, so the emoji is the same Twemoji image.
+It writes `ic_launcher.png` and `ic_launcher_round.png` (48 dp, the home screen icon as a square and
+a circle, for Android 7), the adaptive `ic_launcher_foreground.png` (108 dp, the emoji inside the 66 dp
+safe zone so circle and squircle masks keep it whole), the background colour
+`values/ic_launcher_background.xml`, and `scripts/android-icons.stamp.json`.
+`__tests__/android-icons.test.ts` fails until the files match `lib/app-icon.ts`.
+There is no Android 13 themed (monochrome) icon: the website icon is a full-colour emoji with no
+one-colour form, so a phone with themed icons on shows the colour icon.

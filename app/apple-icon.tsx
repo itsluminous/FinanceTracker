@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { APP_ICON_BACKGROUND, APP_ICON_GLYPH } from '@/lib/app-icon';
 
 // Rendered once at build time into the static export.
 export const dynamic = 'force-static';
@@ -17,7 +18,7 @@ export default function AppleIcon() {
       <div
         style={{
           fontSize: 140,
-          background: 'white',
+          background: APP_ICON_BACKGROUND,
           width: '100%',
           height: '100%',
           display: 'flex',
@@ -25,7 +26,7 @@ export default function AppleIcon() {
           justifyContent: 'center',
         }}
       >
-        💰
+        {APP_ICON_GLYPH}
       </div>
     ),
     {
