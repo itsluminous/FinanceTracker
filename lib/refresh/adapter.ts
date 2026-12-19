@@ -239,7 +239,9 @@ export interface ProviderAdapter {
    * it with `extractHoldings`, and refuses the whole read unless the group's holdings add up to the
    * value the list showed for it, within a paisa per holding. An empty list of groups refuses the
    * read too. With `sections`, each part's list is read this way. Not combined with a pager or a
-   * detail reader for the same target. At most 50 groups and 50 holdings per list.
+   * detail reader for the same target. At most 50 groups and 50 holdings per list. In the search for
+   * one group's page, each control is tapped at most twice: a third tap refuses the read, so the way
+   * to a group must not tap one control again and again (a "next page" link).
    */
   groupReaders?: Partial<Record<TargetKind, GroupReader>>;
   /**

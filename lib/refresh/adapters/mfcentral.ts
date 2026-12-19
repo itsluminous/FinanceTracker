@@ -636,8 +636,9 @@ export const mfcentralAdapter: ProviderAdapter = {
         if (isSignedIn(doc) && goal.kind !== 'login') return BLOCKED;
         return { type: 'needs_user', kind: 'login' };
     }
-    // A menu the person opened while signing in is theirs to close: the login waits. During a read it stops the step.
-    if (menuShown(doc)) return goal.kind === 'login' ? { type: 'needs_user', kind: 'login' } : BLOCKED;
+    // A notice or menu shown stops the step. (A menu closing in place changes no view, so a login
+    // could not wait it out.)
+    if (menuShown(doc)) return BLOCKED;
     if (goal.kind === 'login') {
       // The dashboard draws its welcome banner once its data is there.
       if (placeOf(page.url, doc) === 'home' && doc.querySelectorAll(SEL.welcome).length !== 1) {

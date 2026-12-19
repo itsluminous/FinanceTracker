@@ -169,6 +169,9 @@ describeLocalCapture('MFCENTRAL_CAPTURE_DIR', 'MF Central real pages', (dir) => 
     const g = groupPage(p.doc);
     expect(g).not.toBeNull();
     expect(g!.schemes.length).toBe(p.doc.querySelectorAll(S.schemes).length);
+    // An independent mark: every scheme MF Central draws has one Balance Units box.
+    const units = Array.from(p.doc.querySelectorAll('div.portfolio-schemes-page h5, div.portfolio-schemes-page h6')).filter((e) => e.textContent?.trim() === 'Balance Units').length;
+    expect(g!.schemes.length).toBe(units);
     expect(g!.schemes.length).toBeGreaterThan(0);
     expect(g!.investMore).toBe(w.demat_page ? 0 : g!.schemes.length);
     expect(g!.folio).toMatch(/^0{4,20}$/);

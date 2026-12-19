@@ -114,7 +114,8 @@ describe('MF Central end to end (user_types, phone width)', () => {
     const summary = await r.run();
     expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=failed(layout_changed)']);
     expect(r.sink.saves).toEqual([]);
-    expect(r.host.clicks().filter((c) => c === card(1)).length).toBeLessThanOrEqual(2);
+    expect(r.host.clicks().filter((c) => c === card(1))).toHaveLength(2);
+    expect(r.host.clicks().filter((c) => c === SEL.back)).toHaveLength(2);
     tapsOnly(r.host.clicks());
   });
 
