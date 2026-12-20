@@ -25,6 +25,7 @@ import { t, type MessageKey } from '@/lib/i18n';
 import {
   PROVIDER_CATEGORIES,
   categoryById,
+  defaultLoginMode,
   loginCategory,
   pickableCategories,
   providerById,
@@ -203,7 +204,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
         setError(t('accounts.error.encrypt'));
         return;
       }
-      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), secrets });
+      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: defaultLoginMode(provider), secrets });
       if (!saved.ok) {
         setError(dbErrorText(saved.error));
         return;

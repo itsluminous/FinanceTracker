@@ -45,10 +45,14 @@ export function vaultCredentialResolver(client: SupabaseClient, vault: UnlockedV
       checkAbort(signal);
       if (vault.isLocked()) throw new SecretUnavailableError('vault_locked');
       const loginId = ref.loginId.toLowerCase();
-      const mode = await client.from('provider_logins').select('login_mode').eq('id', loginId).maybeSingle();
+      // Saved as typing, or capped at typing after a security prompt: nothing is decrypted. A cap
+      // only this device's cache holds (not yet in the database) is not seen here; the engine,
+      // which reads the same store as the cap's writer, is the first check.
+      const mode = await client.from('provider_logins').select('login_mode, login_mode_cap').eq('id', loginId).maybeSingle();
       if (mode.error) throw new Error('The login could not be read');
       if (!mode.data) throw new SecretUnavailableError('credentials_unreadable');
-      if ((mode.data as { login_mode: string }).login_mode === 'user_types') throw new Error('This login is typed by the person; the app fills nothing');
+      const m = mode.data as { login_mode: string; login_mode_cap: string | null };
+      if (m.login_mode === 'user_types' || m.login_mode_cap === 'user_types') throw new Error('This login is typed by the person; the app fills nothing');
       const row = await getLoginSecretField(client, loginId, ref.field);
       checkAbort(signal);
       if (!row) throw new SecretUnavailableError('credentials_unreadable');

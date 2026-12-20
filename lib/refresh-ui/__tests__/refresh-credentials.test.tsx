@@ -418,6 +418,55 @@ describe('refresh credentials from the vault (production deps)', () => {
     expect(fillsOf(r.hosts).filter((f) => f.selector === HDFC_SEL.username || f.selector === HDFC_SEL.password).map((f) => f.selector)).toEqual([HDFC_SEL.username, HDFC_SEL.password]);
   });
 
+  it('one login fills, the other is capped on its row after a security prompt: one unlock, and only the first is decrypted (R2-S3)', async () => {
+    const r = rig({ bank: 'PNB', unlock: freshVault });
+    await seedLogin(r.sb, PNB_A, 'PNB', { username: SENTINEL.username, password: SENTINEL.password }, 'auto', 0);
+    await seedLogin(r.sb, PNB_B, 'PNB', OTHER, 'auto', 1);
+    const now = r.clock.now();
+    Object.assign(r.sb.tables.provider_logins.find((l) => l.id === PNB_B)!, {
+      login_mode_cap: 'user_types',
+      login_cap_reason: 'security_prompt',
+      login_cap_set_at: new Date(now - 60_000).toISOString(),
+      login_cap_blocked_until: new Date(now + 7 * 24 * 3600_000).toISOString(),
+    });
+    const { result } = renderHook(() => useRefreshController(r.deps));
+    await startRun(r, result);
+    expect(phase(result)).toBe('finished');
+    expect(r.unlockCalls).toBe(1);
+    expect(r.resolved.length).toBeGreaterThan(0);
+    for (const x of r.resolved) expect(x.loginId).toBe(PNB_A);
+  });
+
+  it('every login capped on its row: no unlock and nothing decrypted', async () => {
+    const r = rig({ bank: 'PNB', unlock: freshVault });
+    await seedLogin(r.sb, PNB_A, 'PNB', { username: SENTINEL.username, password: SENTINEL.password }, 'auto', 0);
+    const now = r.clock.now();
+    Object.assign(r.sb.tables.provider_logins[0], {
+      login_mode_cap: 'user_types',
+      login_cap_reason: 'security_prompt',
+      login_cap_set_at: new Date(now - 60_000).toISOString(),
+      login_cap_blocked_until: new Date(now + 7 * 24 * 3600_000).toISOString(),
+    });
+    const { result } = renderHook(() => useRefreshController(r.deps));
+    await startRun(r, result);
+    expect(r.unlockCalls).toBe(0);
+    expect(r.resolved).toEqual([]);
+  });
+
+  it('a cap read that fails at Start still asks for the vault, so the engine can fill once its own read works (R2-C3)', async () => {
+    const r = rig({ bank: 'PNB', unlock: freshVault });
+    await seedLogin(r.sb, PNB_A, 'PNB', { username: SENTINEL.username, password: SENTINEL.password }, 'auto', 0);
+    const { result } = renderHook(() => useRefreshController(r.deps));
+    await act(() => result.current.open());
+    r.sb.failNext('provider_logins', 1);
+    act(() => {
+      void result.current.start('full');
+    });
+    await drive(r.clock, () => phase(result) === 'finished' || (result.current.state.phase === 'ready' && result.current.state.locked), answerPrompts(result));
+    expect(r.unlockCalls).toBe(1);
+    expect(loginStep(result, PNB_A)).toMatchObject({ status: 'done' });
+  });
+
   it('closing the unlock prompt starts no run and decrypts nothing', async () => {
     const r = rig({ bank: 'PNB', unlock: async () => Promise.reject(new Error('cancelled')) });
     await seedLogin(r.sb, PNB_A, 'PNB', { username: SENTINEL.username, password: SENTINEL.password }, 'auto', 0);

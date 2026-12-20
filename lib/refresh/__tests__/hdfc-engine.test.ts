@@ -152,6 +152,25 @@ describe('HDFC end to end: autofill', () => {
   });
 });
 
+describe('HDFC end to end: the login hint follows the mode (R2-C7)', () => {
+  const loginHelps = (events: RefreshEvent[]) =>
+    events.filter((e): e is Extract<RefreshEvent, { type: 'needs_user' }> => e.type === 'needs_user' && e.kind === 'login').map((e) => e.loginHelp ?? null);
+
+  it('auto: a wait on the bank\'s own next step tells the person to finish it, never to type the login', async () => {
+    const r = hdfcRig('auto', { answers: [{ value: SENTINEL.otp }], scenario: { otp: false } });
+    await r.run();
+    const helps = loginHelps(r.events);
+    expect(helps.length).toBeGreaterThan(0);
+    expect(helps.every((h) => h === 'finish')).toBe(true);
+  });
+
+  it('user_types: no help, so the bar says to log in on the page', async () => {
+    const r = hdfcRig('user_types');
+    await r.run();
+    expect(loginHelps(r.events)).toEqual([null]);
+  });
+});
+
 describe('HDFC end to end: the security prompt', () => {
   it.each<LoginMode>(['user_types', 'autofill'])('%s: the reset-password modal stops everything, nothing on it is clicked, the login is capped to user_types', async (mode) => {
     const r = hdfcRig(mode, { answers: [{ value: SENTINEL.otp }], scenario: { landing: 'reset-modal' } });

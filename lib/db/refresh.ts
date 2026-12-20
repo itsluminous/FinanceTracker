@@ -3,6 +3,7 @@ import { CLOSED_WHEN_ABSENT, HOLDING_KINDS, TARGET_HOLDING_KINDS } from '@/lib/r
 import { isSecretField, providerById, PROVIDER_CATEGORIES, type SecretField } from '@/lib/providers/registry';
 import type { Database } from '@/lib/database.types';
 import type { Db } from '@/lib/db/types';
+import { loginModeOf } from '@/lib/db/provider-logins';
 import { typedAccountsToTakeOver } from '@/lib/db/typed-accounts';
 
 /**
@@ -302,7 +303,7 @@ export async function listRefreshLogins(db: Db, userId: string): Promise<Refresh
     label: r.label as string,
     memberId: r.member_id as string,
     // The column is not null and checked (supabase/DB_Setup.sql); an unknown value reads as typing.
-    loginMode: MODES.includes(r.login_mode as LoginMode) && r.login_mode !== null ? (r.login_mode as LoginMode) : 'user_types',
+    loginMode: loginModeOf(r.login_mode),
   }));
 }
 

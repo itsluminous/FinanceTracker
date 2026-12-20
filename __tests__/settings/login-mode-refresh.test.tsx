@@ -2,9 +2,10 @@
  * kupraki's v0.0.1 report: Refresh opened the HDFC page and then only waited. It never asked for
  * the vault passphrase and never filled the saved login.
  *
- * Cause: every login is saved with the database default login_mode 'user_types' ("I type the
+ * Cause: every login was saved with the database default login_mode 'user_types' ("I type the
  * login"), and the app had no way to change it, so a run never needed the vault and the engine
- * typed nothing (by design for that mode). These tests drive the app's own paths end to end:
+ * typed nothing (by design for that mode). Settings now offers the choice, and (kupraki's answer)
+ * a new login starts at "Fill my login, I tap Login" where its provider offers it. These tests drive the app's own paths end to end:
  * Settings > Accounts saves an HDFC login on the dev preview's fake Supabase (which applies the
  * same column default), the refresh controller loads it through productionRefreshDeps, and the
  * real HDFC adapter runs on the engine's fake host over the SYNTHETIC HDFC pages. Every value is
@@ -203,36 +204,12 @@ async function runToEnd(r: Rig, hook: H, onTick: () => void): Promise<void> {
 const fillsOf = (hosts: FakeHost[]) => hosts.flatMap((h) => h.log.filter((a): a is { op: 'fill'; url: string; selector: string; value: string } => a.op === 'fill'));
 
 describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDFC', () => {
-  it('a login as Settings saves it starts at "I type the login": the run asks for nothing, fills nothing and waits on the page', async () => {
+  it('kupraki\'s answer: a new HDFC login saved in Settings starts at "Fill my login, I tap Login", so Refresh asks for the vault and fills it', async () => {
     const id = await addHdfcLoginInSettings();
-    // The database default (supabase/DB_Setup.sql provider_logins.login_mode), kept by the fake too.
-    expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types');
-    const r = refreshRig();
-    const { result } = renderHook(() => useRefreshController(r.deps));
-    let sawLoginHint = false;
-    let sawFilledHint = false;
-    await runToEnd(r, result, () => {
-      const p = viewOf(result)?.prompt;
-      if (p?.kind === 'login') sawLoginHint = true;
-      if (p?.kind === 'login' && p.loginHelp) sawFilledHint = true;
-    });
-    expect(r.unlockCalls).toBe(0);
-    expect(r.resolved).toEqual([]);
-    expect(fillsOf(r.hosts)).toEqual([]);
-    expect(sawLoginHint).toBe(true);
-    // Nothing was filled, so the bar keeps the type-it-yourself hint.
-    expect(sawFilledHint).toBe(false);
-    const step = viewOf(result)?.summary?.steps.find((s) => s.loginId === id && s.kind === 'login');
-    expect(step).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });
-  }, 120_000);
-
-  it('Settings offers "Fill my login, I tap Login" for HDFC; once chosen, Refresh asks for the vault and fills the login, and the run goes on', async () => {
-    const id = await addHdfcLoginInSettings();
+    // The app writes the mode on insert; the database default (user_types) is left as it is.
+    expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill');
     const group = await screen.findByRole('radiogroup', { name: /^How the app logs in to / });
     expect(within(group).getAllByRole('radio').map((x) => (x as HTMLInputElement).value)).toEqual(['user_types', 'autofill', 'auto']);
-    expect(within(group).getByRole('radio', { name: 'I type the login' })).toBeChecked();
-    fireEvent.click(within(group).getByRole('radio', { name: 'Fill my login, I tap Login' }));
-    await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill'));
     expect(within(group).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
 
     const r = refreshRig();
@@ -259,15 +236,38 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(steps.some((s) => s.kind === 'read' && s.status === 'done')).toBe(true);
   }, 120_000);
 
+  it('switched to "I type the login" in Settings: the run asks for nothing, fills nothing and waits on the page (v0.0.1\'s behaviour, now chosen)', async () => {
+    const id = await addHdfcLoginInSettings();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: /^How the app logs in to / })).getByRole('radio', { name: 'I type the login' }));
+    await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types'));
+    const r = refreshRig();
+    const { result } = renderHook(() => useRefreshController(r.deps));
+    let sawLoginHint = false;
+    let sawFilledHint = false;
+    await runToEnd(r, result, () => {
+      const p = viewOf(result)?.prompt;
+      if (p?.kind === 'login') sawLoginHint = true;
+      if (p?.kind === 'login' && p.loginHelp) sawFilledHint = true;
+    });
+    expect(r.unlockCalls).toBe(0);
+    expect(r.resolved).toEqual([]);
+    expect(fillsOf(r.hosts)).toEqual([]);
+    expect(sawLoginHint).toBe(true);
+    // Nothing was filled, so the bar keeps the type-it-yourself hint.
+    expect(sawFilledHint).toBe(false);
+    const step = viewOf(result)?.summary?.steps.find((s) => s.loginId === id && s.kind === 'login');
+    expect(step).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });
+  }, 120_000);
+
   it('a login saved as "Fill my login" but capped after a security prompt runs as typing: no vault prompt, nothing filled', async () => {
     const id = await addHdfcLoginInSettings();
-    fireEvent.click(within(await screen.findByRole('radiogroup', { name: /^How the app logs in to / })).getByRole('radio', { name: 'Fill my login, I tap Login' }));
-    await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill'));
+    expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill');
     const r = refreshRig();
     await r.deps.store.setLoginPolicy(capAfterSecurityPrompt(id, r.clock.now()));
     const { result } = renderHook(() => useRefreshController(r.deps));
     await runToEnd(r, result, () => undefined);
     expect(r.unlockCalls).toBe(0);
+    expect(r.resolved).toEqual([]);
     expect(fillsOf(r.hosts)).toEqual([]);
     const step = viewOf(result)?.summary?.steps.find((s) => s.loginId === id && s.kind === 'login');
     expect(step).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });

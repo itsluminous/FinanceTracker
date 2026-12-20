@@ -227,17 +227,27 @@ export function useRefreshController(deps: RefreshDeps): RefreshController {
       try {
         // Only a login the app fills needs the vault. That is the mode the engine will use: the
         // saved mode, lowered by the provider's reader and by a cap set after a security prompt,
-        // so a run whose logins all come out at user_types needs none. A cap that cannot be read
-        // counts as none here (the vault is asked for); the engine still applies the real one.
+        // so a run whose logins all come out at user_types needs none. A cap the store could not
+        // read (a read that fails, or the closed view with no security prompt on record that the
+        // policy store returns for one) counts as none here, so the vault is asked for: the
+        // engine reads the cap again and still applies the real one, and the vault resolver
+        // refuses a login capped at typing in the database. Unlocking decrypts nothing by itself.
         const inRun = parentRunId && offerForLocked ? new Set(offerForLocked.unfinished.map((st) => st.loginId)) : null;
         const fills = async (l: LoginTarget): Promise<boolean> => {
           if (l.loginMode === 'user_types' || (inRun && !inRun.has(l.id))) return false;
           const adapter = platform.adapters.find((a) => a.provider === l.provider);
           if (!adapter) return false;
-          const policy = await d.store.getLoginPolicy(l.id).catch(() => null);
-          return effectiveLoginMode(l.loginMode, adapter.maxLoginMode, policy) !== 'user_types';
+          const read = await d.store.getLoginPolicy(l.id).catch(() => null);
+          const vouched = read && read.modeCap !== null && read.lastSecurityPromptAt == null ? null : read;
+          return effectiveLoginMode(l.loginMode, adapter.maxLoginMode, vouched) !== 'user_types';
         };
         const needsVault = (await Promise.all(loginsRef.current.map(fills))).some(Boolean);
+        // Stop, or the screen going away, while the caps were read: no vault prompt.
+        if (!mountedRef.current) return;
+        if (cancelStartRef.current) {
+          safeSet({ phase: 'ready', offer: offerForLocked, locked: false });
+          return;
+        }
         let vault: RunSecrets | null;
         try {
           vault = needsVault ? await d.getUnlockedVault() : noCredentials;

@@ -463,6 +463,16 @@ export function offeredLoginModes(p: ProviderEntry): readonly LoginMode[] {
   return LOGIN_MODE_ORDER.slice(0, LOGIN_MODE_ORDER.indexOf(p.maxLoginMode) + 1);
 }
 
+/**
+ * The mode a new login starts at: "Fill my login, I tap Login" wherever the provider offers it
+ * (kupraki's answer: the vault is there so the app fills the login), typing otherwise. The person
+ * taps the site's own Login button, so nothing is submitted without them. Settings writes it on
+ * insert; the column default (user_types) stays for rows made any other way.
+ */
+export function defaultLoginMode(p: ProviderEntry): LoginMode {
+  return offeredLoginModes(p).includes('autofill') ? 'autofill' : 'user_types';
+}
+
 export function isSecretField(value: unknown): value is SecretField {
   return typeof value === 'string' && (SECRET_FIELDS as readonly string[]).includes(value);
 }

@@ -83,6 +83,29 @@ describe('saving', () => {
     expect(document.activeElement).toBe(radio);
   });
 
+  it('a second choice made while the first saves wins (R2-A3, R2-C5)', async () => {
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    fake.configure({ latencyMs: 60 });
+    fireEvent.click(screen.getByRole('radio', { name: 'Fill my login, I tap Login' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Fill my login and log in' }));
+    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved: Fill my login and log in.'));
+    expect(row().login_mode).toBe('auto');
+    // Back to typing before the save returns: typing is what is saved, not the step in between.
+    fireEvent.click(screen.getByRole('radio', { name: 'Fill my login, I tap Login' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'I type the login' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved: I type the login.'));
+    expect(row().login_mode).toBe('user_types');
+    expect(screen.getByRole('radio', { name: 'I type the login' })).toBeChecked();
+  });
+
+  it('the group is named once, by the visible title (R2-A7)', () => {
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    const group = screen.getByRole('radiogroup', { name: 'How the app logs in to HDFC Bank, Savings' });
+    expect(group).toHaveAttribute('aria-labelledby');
+    expect(group).not.toHaveAttribute('aria-label');
+  });
+
   it('the whole option card is the tap target', () => {
     render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
     const radio = screen.getByRole('radio', { name: 'Fill my login, I tap Login' });
@@ -108,25 +131,48 @@ describe('after a security prompt capped the login', () => {
     expect(notice).toHaveTextContent('The bank showed a security prompt on 19 Dec 2026');
     expect(notice).toHaveTextContent('You can allow filling your login again from 26 Dec 2026.');
     expect(screen.queryByRole('button', { name: /Allow filling my login again/ })).toBeNull();
-    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeDisabled();
+    // Paused, but not disabled: a disabled checked radio takes its whole group out of the Tab order (R2-A2).
+    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).not.toBeDisabled();
     // Each paused option says so where it is, and the group points to the notice.
     expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toHaveAccessibleDescription(/^Paused\./);
     expect(screen.getByRole('radiogroup')).toHaveAccessibleDescription(/security prompt on 19 Dec 2026/);
-    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: 'I type the login' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('radio', { name: 'I type the login' })).not.toHaveAttribute('aria-disabled');
+    // A paused option saves nothing when chosen; typing still saves.
+    fireEvent.click(screen.getByRole('radio', { name: 'Fill my login and log in' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(row().login_mode).toBe('autofill');
+    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'I type the login' }));
+    await waitFor(() => expect(row().login_mode).toBe('user_types'));
   });
 
   it('once the cool-off is over, the raise button lifts the cap, says so, and puts focus on the choice', async () => {
     cap(NOW - 8 * DAY, NOW - DAY);
     render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Allow filling my login again for HDFC Bank, Savings' }));
+    const raise = await screen.findByRole('button', { name: 'Allow filling my login again for HDFC Bank, Savings' });
+    raise.focus();
+    fireEvent.click(raise);
+    // Under jsdom the update after the awaited read renders before the next line runs, so this
+    // assertion does not tell focus-after-commit from focus-after-await (falsifier run, R2-C2).
     await waitFor(() => expect(screen.queryByTestId(`login-mode-cap-${loginId}`)).toBeNull());
     expect(row().login_mode_cap).toBeNull();
     const chosen = screen.getByRole('radio', { name: 'Fill my login, I tap Login' });
     expect(chosen).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toBeEnabled();
-    expect(screen.getByRole('status')).toHaveTextContent('Filling your login is allowed again.');
-    expect(document.activeElement).toBe(chosen);
+    expect(screen.getByRole('status')).toHaveTextContent('Filling your login is allowed again. The app will use: Fill my login, I tap Login.');
+    await waitFor(() => expect(document.activeElement).toBe(chosen));
+  });
+
+  it('a raise refused while the database cannot be reached shows no made-up date and says the check failed (R2-C1)', async () => {
+    cap(NOW - 8 * DAY, NOW - DAY);
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    const raise = await screen.findByRole('button', { name: 'Allow filling my login again for HDFC Bank, Savings' });
+    edit((st) => (st.offline = true));
+    fireEvent.click(raise);
+    expect((await screen.findByRole('alert')).textContent).toBe(t('accounts.loginMode.checkFailed'));
+    expect(screen.getByTestId(`login-mode-cap-${loginId}`)).not.toHaveTextContent(/from \d/);
   });
 
   it('a cap the app could not read shows no made-up cool-off date, only Check again', async () => {
@@ -136,10 +182,18 @@ describe('after a security prompt capped the login', () => {
     expect(notice).toHaveTextContent("the app could not check this login's setting");
     expect(notice).not.toHaveTextContent(/from \d/);
     expect(screen.getByRole('button', { name: 'Check again for HDFC Bank, Savings' })).toBeInTheDocument();
+    const again = screen.getByRole('button', { name: 'Check again for HDFC Bank, Savings' });
+    // Still offline: the check failed, and it says so (not "Checked.").
+    fireEvent.click(again);
+    expect((await screen.findByRole('alert')).textContent).toBe(t('accounts.loginMode.checkFailed'));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     edit((st) => (st.offline = false));
-    fireEvent.click(screen.getByRole('button', { name: 'Check again for HDFC Bank, Savings' }));
+    again.focus();
+    fireEvent.click(again);
     await waitFor(() => expect(screen.queryByTestId(`login-mode-cap-${loginId}`)).toBeNull());
-    expect(screen.getByRole('status')).toHaveTextContent('Checked.');
+    expect(screen.getByRole('status')).toHaveTextContent('Checked. Filling your login is not paused.');
+    // The button went away with the notice: focus moves to the checked choice, not to the page.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })));
   });
 });
 

@@ -215,7 +215,8 @@ export function RunScreen(props: RunScreenProps) {
   } else if (prompt && prompt.kind === 'login') {
     hint = (
       <div className="space-y-1 rounded-sm bg-primary/20 px-2 py-1" data-testid="login-prompt">
-        <p className="text-xs font-medium">{t(prompt.loginHelp === 'tap_login' ? 'refresh.bankPage.loginHintFilled' : prompt.loginHelp === 'finish' ? 'refresh.bankPage.loginHintFinish' : 'refresh.bankPage.loginHint')}</p>
+        {/* Announced: it changes mid-login (tap Login, then finish), and the step line reads the same for every mode. */}
+        <p role="status" className="text-xs font-medium">{t(prompt.loginHelp === 'tap_login' ? 'refresh.bankPage.loginHintFilled' : prompt.loginHelp === 'finish' ? 'refresh.bankPage.loginHintFinish' : 'refresh.bankPage.loginHint')}</p>
         <Countdown deadline={prompt.deadline} clock={clock} compact />
       </div>
     );

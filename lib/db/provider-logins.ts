@@ -40,7 +40,7 @@ interface LoginRow {
 const LOGIN_MODES: readonly LoginMode[] = ['user_types', 'autofill', 'auto'];
 
 /** A value the database never holds (its check allows only the three) reads as the safest mode. */
-function loginModeOf(raw: unknown): LoginMode {
+export function loginModeOf(raw: unknown): LoginMode {
   return LOGIN_MODES.includes(raw as LoginMode) ? (raw as LoginMode) : 'user_types';
 }
 
@@ -95,6 +95,8 @@ export interface NewLogin {
   memberId: string;
   provider: string;
   label: string;
+  /** How the refresh logs in; left out, the column default (user_types) applies. */
+  loginMode?: LoginMode;
   secrets: SecretRowColumns[];
 }
 
@@ -106,7 +108,7 @@ export async function createProviderLogin(db: Db, login: NewLogin): Promise<DbRe
   try {
     const inserted = await db
       .from('provider_logins')
-      .insert({ id: login.id, member_id: login.memberId, provider: login.provider, label: login.label });
+      .insert({ id: login.id, member_id: login.memberId, provider: login.provider, label: login.label, ...(login.loginMode ? { login_mode: login.loginMode } : {}) });
     if (inserted.error) return fail(toErrorCode(inserted.error));
     const secrets = await db.from('provider_login_secrets').insert(login.secrets.map((s) => ({ ...s })));
     if (secrets.error) {

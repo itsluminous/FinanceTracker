@@ -26,6 +26,8 @@ import { exampleAdapter } from '@/lib/refresh/adapters/example';
 import type { FakeHost, FakePage } from '@/lib/refresh/testing/fake-host';
 import type { BankPageProps, RefreshDeps, RefreshPlatform } from '@/lib/refresh-ui/deps';
 import { vaultUnlocker } from '@/lib/refresh-ui/vault-resolver';
+import { defaultLoginMode, providerById } from '@/lib/providers/registry';
+import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
 import { previewHost } from '../refresh-preview/scenes';
 
 /** Made up. The stand-in bank page accepts exactly these (the engine's SENTINEL test values). */
@@ -86,6 +88,13 @@ function StandInBankPage({ origin }: BankPageProps) {
  * reads the dev preview's signed-in user and mounts the app's VaultProvider for them, as
  * SecureProviders does on every other page.
  */
+function withAppPolicies(store: MemoryRefreshStore, db: Db): MemoryRefreshStore {
+  const policies = appPolicyStore(db);
+  store.getLoginPolicy = (id) => policies.getLoginPolicy(id);
+  store.setLoginPolicy = (p) => policies.setLoginPolicy(p);
+  return store;
+}
+
 export function RefreshFromSettings({ pages }: { pages: Record<string, FakePage> }) {
   // Under plain npm run dev the session is the real Supabase project: this page lists and
   // decrypts made-up logins only, so it refuses to run there.
@@ -134,7 +143,9 @@ function WithVault({ db, user, pages }: { db: Db; user: { id: string }; pages: R
     };
     return {
       platform,
-      store: new MemoryRefreshStore(),
+      // Runs and steps in memory; the caps from the fake's provider_logins rows, as Settings reads them,
+      // so a login paused in Settings is paused here too and a cap set here shows there.
+      store: withAppPolicies(new MemoryRefreshStore(), db),
       sink: new MemoryResultSink(),
       loadLogins: async (): Promise<LoginTarget[]> => {
         const own = await ownMemberId(db, user.id);
@@ -165,7 +176,8 @@ function WithVault({ db, user, pages }: { db: Db; user: { id: string }; pages: R
       toSecretRow(id, 'username', await open.encryptField(id, 'username', MADE_UP.username)),
       toSecretRow(id, 'password', await open.encryptField(id, 'password', MADE_UP.password)),
     ];
-    await createProviderLogin(db, { id, memberId: member, provider: 'hdfc', label: 'Savings (made up)', secrets });
+    // The mode Settings gives a new HDFC login.
+    await createProviderLogin(db, { id, memberId: member, provider: 'hdfc', label: 'Savings (made up)', loginMode: defaultLoginMode(providerById('hdfc')!), secrets });
     vault.lock();
   };
   return (

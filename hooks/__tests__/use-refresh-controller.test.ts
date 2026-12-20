@@ -245,6 +245,26 @@ describe('useRefreshController keeps the screen on only while a run is in progre
     expect(deps.screenCalls).toEqual([true, false]);
   });
 
+  it('Stop pressed while the logins\' caps are read opens no vault prompt (R2-C4)', async () => {
+    const deps = testDeps();
+    const read = deferred<null>();
+    deps.store.getLoginPolicy = () => read.promise;
+    let unlocks = 0;
+    const real = deps.getUnlockedVault;
+    deps.getUnlockedVault = () => (unlocks++, real());
+    const { result } = renderHook(() => useRefreshController(deps));
+    await act(() => result.current.open());
+    kick(() => result.current.start('full'));
+    await settle();
+    expect(phase(result)).toBe('running');
+    act(() => result.current.stop());
+    read.resolve(null);
+    await settle();
+    expect(unlocks).toBe(0);
+    expect(phase(result)).toBe('ready');
+    expect(deps.screenCalls).toEqual([true, false]);
+  });
+
   it('turns it off when the run cannot start (start_failed)', async () => {
     const store = new MemoryRefreshStore();
     store.createRun = async () => {

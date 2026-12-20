@@ -264,6 +264,8 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
       clock,
     );
     const hint = screen.getByTestId('login-prompt');
+    // Announced: the hint changes mid-login and the step line says the same for every mode (R2-A6).
+    expect(within(hint).getByRole('status')).toHaveTextContent('The app filled your saved login');
     expect(hint).toHaveTextContent("The app filled your saved login on the page. Type anything else the page asks for, such as the characters in a picture, then tap the site's own Login button.");
     expect(hint).not.toHaveTextContent('Type your login');
   });

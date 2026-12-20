@@ -25,11 +25,11 @@ beforeAll(async () => {
   unlock = () => unlockVault(USER, created.record, 'synthetic unit vault passphrase');
 });
 
-async function seeded(mode: 'auto' | 'autofill' | 'user_types' = 'auto'): Promise<FakeSupabase> {
+async function seeded(mode: 'auto' | 'autofill' | 'user_types' = 'auto', cap: 'user_types' | null = null): Promise<FakeSupabase> {
   const sb = fakeSupabase();
   const u = await vault.encryptField(ID, 'username', CREDS.username);
   const p = await vault.encryptField(ID, 'password', CREDS.password);
-  sb.tables.provider_logins.push({ id: ID, user_id: USER, provider: 'pnb', label: 'H', login_mode: mode, sort_order: 0 });
+  sb.tables.provider_logins.push({ id: ID, user_id: USER, provider: 'pnb', label: 'H', login_mode: mode, login_mode_cap: cap, sort_order: 0 });
   sb.tables.provider_login_secrets = [{ ...toSecretRow(ID, "username", u) }, { ...toSecretRow(ID, "password", p) }];
   return sb;
 }
@@ -44,6 +44,19 @@ const code = async (p: Promise<unknown>) => {
 };
 
 describe('vaultCredentialResolver', () => {
+  it('a login saved to fill but capped at typing after a security prompt: refused, and its ciphertext is not read (R2-S1)', async () => {
+    const sb = await seeded('autofill', 'user_types');
+    let secretReads = 0;
+    const from = (sb.client as unknown as { from: (t: string) => unknown }).from.bind(sb.client);
+    (sb.client as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+      if (t === 'provider_login_secrets') secretReads++;
+      return from(t);
+    };
+    const got = await code(vaultCredentialResolver(sb.client, await unlock()).resolve(secretRef(ID, 'password')));
+    expect(got).toMatch(/^Error:This login is typed by the person/);
+    expect(secretReads).toBe(0);
+  });
+
   it('returns each field of the asked login only', async () => {
     const r = vaultCredentialResolver((await seeded()).client, await unlock());
     expect(await r.resolve(secretRef(ID, 'username'))).toBe(CREDS.username);
@@ -65,7 +78,7 @@ describe('vaultCredentialResolver', () => {
     };
     await vaultCredentialResolver(sb.client, await unlock()).resolve(secretRef(ID, 'password'));
     expect(calls).toEqual([
-      'provider_logins select login_mode',
+      'provider_logins select login_mode, login_mode_cap',
       `provider_logins id=${ID}`,
       'provider_login_secrets select ct, iv',
       `provider_login_secrets login_id=${ID}`,

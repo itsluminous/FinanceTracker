@@ -156,3 +156,14 @@ describe('owner-only login rows (static SQL)', () => {
     }
   });
 });
+
+describe('the mode a new login starts at (kupraki: new logins start at filling)', () => {
+  it('"Fill my login, I tap Login" wherever it is offered, typing otherwise', async () => {
+    const { defaultLoginMode, offeredLoginModes, PROVIDERS, providerById } = await import('@/lib/providers/registry');
+    expect(defaultLoginMode(providerById('hdfc')!)).toBe('autofill');
+    expect(defaultLoginMode(providerById('pnb')!)).toBe('autofill');
+    for (const p of PROVIDERS) {
+      expect(defaultLoginMode(p)).toBe(offeredLoginModes(p).includes('autofill') ? 'autofill' : 'user_types');
+    }
+  });
+});
