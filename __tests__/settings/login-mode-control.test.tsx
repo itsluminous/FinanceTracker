@@ -351,6 +351,20 @@ describe('after a security prompt capped the login', () => {
     expect(notice).not.toHaveTextContent('is back to');
   });
 
+  it('a login at typing with a cap the app could not vouch for: the sheet says paused, not "back to" (D3-B2)', async () => {
+    edit((st) => {
+      const l = (st.provider_logins ?? []).find((x) => x.id === loginId)!;
+      l.login_mode = 'user_types';
+      st.offline = true;
+    });
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} now={() => NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Change how the app logs in to / }));
+    const notice = await screen.findByTestId(`login-mode-cap-${loginId}`);
+    expect(notice).toHaveTextContent('Filling is paused for this login for now.');
+    expect(notice).not.toHaveTextContent('is back to');
+    edit((st) => (st.offline = false));
+  });
+
   it('a cap the engine writes while the card is shown changes the line at once (D1-C2)', async () => {
     edit((st) => ((st.provider_logins ?? []).find((l) => l.id === loginId)!.login_mode = 'auto'));
     render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="auto" provider={hdfc} now={() => Date.now()} />);

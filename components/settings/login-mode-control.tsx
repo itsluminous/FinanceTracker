@@ -281,7 +281,6 @@ export function LoginModeControl({
   const titleId = `${base}-title`;
   const noticeId = `${base}-notice`;
   const errorId = `${base}-error`;
-  const described = [capped ? noticeId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
 
   // What the next run uses: the choice the database holds (not one still saving, D1-C1), lowered
   // by a cap after a security prompt.
@@ -291,7 +290,9 @@ export function LoginModeControl({
   const hdfcNoteId = `${base}-hdfc`;
   const savedChoiceId = `${base}-savedChoice`;
   const showSavedChoice = capped && lowered && !unvouched;
-  const groupDescribed = [described, showSavedChoice ? savedChoiceId : null, provider.id === 'hdfc' ? hdfcNoteId : null].filter(Boolean).join(' ') || undefined;
+  // In reading order: the notice, the saved choice it explains, the HDFC note, then any error (D3-A3).
+  const groupDescribed =
+    [capped ? noticeId : null, showSavedChoice ? savedChoiceId : null, provider.id === 'hdfc' ? hdfcNoteId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
   const cardErrorId = `${base}-card-error`;
   /** The line under the card's mode while a cap applies (BankrollTracker words the switched and the kept case apart). */
   const cardCapText = (): string => {
@@ -404,11 +405,11 @@ export function LoginModeControl({
       </div>
       {provider.id === 'hdfc' ? <p id={hdfcNoteId} className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
       {capped ? (
-        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} aria-describedby={[coolOffEnd !== null ? `${base}-coolOff` : null, showSavedChoice ? savedChoiceId : null].filter(Boolean).join(' ') || undefined} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
+        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} aria-describedby={[showSavedChoice ? savedChoiceId : null, coolOffEnd !== null ? `${base}-coolOff` : null].filter(Boolean).join(' ') || undefined} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
           <p id={noticeId}>
             {known && policy?.lastSecurityPromptAt != null
               ? t(lowered ? 'accounts.loginMode.paused' : 'accounts.loginMode.pausedKept', { date: day(policy.lastSecurityPromptAt) })
-              : t('accounts.loginMode.pausedNoDate')}
+              : t(lowered ? 'accounts.loginMode.pausedNoDate' : 'accounts.loginMode.pausedKeptNoDate')}
           </p>
           {showSavedChoice ? <p id={savedChoiceId}>{t('accounts.loginMode.savedChoice', { mode: t(NAME[savedShown]) })}</p> : null}
           {unvouched ? (

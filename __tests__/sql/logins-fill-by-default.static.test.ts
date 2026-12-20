@@ -36,9 +36,11 @@ describe('logins fill by default: migration', () => {
     expect(sql).toContain(`where l.provider in(${fillers.join(',')})`);
   });
 
-  it('stops, before it makes or changes anything, when the app is already in use (D2-S1)', () => {
-    const guard = "if exists(select 1 from public.provider_logins where provider in('hdfc','pnb') and login_mode <> 'user_types') then";
+  it('stops with an error, before it makes or changes anything, when the app is already in use (D2-S1, D3-C1)', () => {
+    const fillers = PROVIDERS.filter((p) => offeredLoginModes(p).includes('autofill')).map((p) => `'${p.id}'`).sort().join(',');
+    const guard = `if exists(select 1 from public.provider_logins where provider in(${fillers}) and login_mode <> 'user_types') then`;
     expect(sql).toContain(guard);
+    expect(sql.slice(sql.indexOf(guard))).toMatch(/^[^;]*then\s+raise exception '[^']*'/);
     expect(sql.indexOf(guard)).toBeLessThan(sql.indexOf('create table public.migration_20261224_login_mode_before'));
     expect(sql.indexOf("if to_regclass('public.migration_20261224_login_mode_before')")).toBeLessThan(sql.indexOf('create table public.migration_20261224_login_mode_before'));
   });

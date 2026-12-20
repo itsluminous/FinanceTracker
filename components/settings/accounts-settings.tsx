@@ -179,6 +179,8 @@ function chosenMode(provider: ProviderEntry, picked: LoginMode | null): LoginMod
  * typing whatever is picked, so the choice is not offered and a line says why (D1-C3).
  */
 const heldLineId = (idBase: string) => `${idBase}-mode-held`;
+/** What the Add dialog shows for a hold: the radios, the paused line, or the unreadable-record line. */
+const holdKind = (h: CapHold | null) => (!h ? 'none' : h.promptAt === null ? 'unchecked' : 'held');
 
 function AddLoginMode({ provider, mode, onChange, busy, held, idBase }: { provider: ProviderEntry; mode: LoginMode; onChange: (m: LoginMode) => void; busy: boolean; held: CapHold | null; idBase: string }) {
   const offered = offeredLoginModes(provider);
@@ -292,8 +294,11 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
       const hold = capHoldFor(user.id, provider.id, Date.now());
       // The dialog showed the hold read when the provider was picked. If it has changed since, show
       // the new one and save nothing yet, so what is saved is what the dialog said (D2-S3, D2-C2).
-      if (!!hold !== !!held || (hold && held && hold.promptAt !== held.promptAt)) {
+      // Only a change the dialog shows counts (no hold, a paused bank, or an unreadable record), and
+      // only for a provider with a choice; the person is told why nothing was saved (D3-C3, D3-A1).
+      if (offeredLoginModes(provider).length > 1 && holdKind(hold) !== holdKind(held)) {
         setHeld(hold);
+        setError(t('accounts.loginMode.holdChanged'));
         return;
       }
       const capAtTyping = hold && hold.promptAt !== null ? { promptAt: hold.promptAt, blockedUntil: hold.until } : undefined;
@@ -368,7 +373,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" form={`${base}-form`} disabled={busy || !provider || vault.status !== 'unlocked'} aria-describedby={held && provider && offeredLoginModes(provider).length > 1 ? heldLineId(base) : undefined}>
+            <Button type="submit" form={`${base}-form`} disabled={busy || !provider || vault.status !== 'unlocked'} aria-describedby={held && provider && vault.status === 'unlocked' && offeredLoginModes(provider).length > 1 ? heldLineId(base) : undefined}>
               {busy ? t('common.saving') : t('accounts.save')}
             </Button>
           </DialogFooter>

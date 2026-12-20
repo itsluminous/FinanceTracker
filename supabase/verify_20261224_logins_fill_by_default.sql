@@ -4,7 +4,9 @@
 -- migration's list table, and changes nothing. Run it in the Supabase SQL
 -- editor right after the migration, as the database owner. Later, a person's
 -- own choice in Settings can make a check fail. It returns one row per
--- check, failures first. Every row should say ok = true. The last row,
+-- check, failures first. If the list table does not exist, the migration
+-- stopped before it changed anything, and this script fails with "relation
+-- does not exist". Every row should say ok = true. The last row,
 -- "all checks", sums it up.
 
 with

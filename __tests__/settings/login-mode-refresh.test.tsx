@@ -317,12 +317,54 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
     await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
-    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('This login starts at "I type the login", because the app could not check whether a login of this bank was paused. You can change it after you save.');
+    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('This login starts at "I type the login", because the app could not check whether a login of this bank was paused. You can change how it logs in after you save.');
     type('Customer ID', SENTINEL.username, dialog);
     type('Password', SENTINEL.password, dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
     await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(2), { timeout: 10_000 });
     expect((fake.snapshot().provider_logins ?? [])[1]).toMatchObject({ login_mode: 'user_types', login_mode_cap: null });
+  }, 120_000);
+
+  it('a hold that appears while the Add dialog is open: nothing is saved, the dialog says why, and the next Save saves at typing (D3-C2, D3-A1)', async () => {
+    await addHdfcLoginInSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
+    await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
+    type('Customer ID', SENTINEL.username, dialog);
+    type('Password', SENTINEL.password, dialog);
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'How the app logs in' })).getByRole('radio', { name: 'Fully automatic' }));
+    // Another tab deletes a capped HDFC login now.
+    localStorage.setItem(`${DELETED_CAP_KEY}:${session.user!.id}`, JSON.stringify({ hdfc: { until: Date.now() + 6 * 24 * 3600_000, promptAt: Date.now() - 24 * 3600_000 } }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('How this login starts has changed. Check "How the app logs in", then tap Save login again.');
+    expect(fake.snapshot().provider_logins ?? []).toHaveLength(1);
+    expect(within(dialog).getByTestId('add-login-mode-held')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(2), { timeout: 10_000 });
+    expect((fake.snapshot().provider_logins ?? [])[1]).toMatchObject({ login_mode: 'user_types', login_mode_cap: 'user_types' });
+  }, 120_000);
+
+  it('a hold that ends while the Add dialog is open: nothing is saved, the radios come back, and the next Save keeps the choice (D3-C2)', async () => {
+    await addHdfcLoginInSettings();
+    localStorage.setItem(`${DELETED_CAP_KEY}:${session.user!.id}`, JSON.stringify({ hdfc: { until: Date.now() + 6 * 24 * 3600_000, promptAt: Date.now() - 24 * 3600_000 } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
+    await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
+    type('Customer ID', SENTINEL.username, dialog);
+    type('Password', SENTINEL.password, dialog);
+    expect(within(dialog).getByTestId('add-login-mode-held')).toBeInTheDocument();
+    localStorage.removeItem(`${DELETED_CAP_KEY}:${session.user!.id}`);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('How this login starts has changed.');
+    expect(fake.snapshot().provider_logins ?? []).toHaveLength(1);
+    expect(within(within(dialog).getByRole('group', { name: 'How the app logs in' })).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(2), { timeout: 10_000 });
+    expect((fake.snapshot().provider_logins ?? [])[1]).toMatchObject({ login_mode: 'autofill', login_mode_cap: null });
   }, 120_000);
 
   it('switched to "I type the login" in Settings: the run asks for nothing, fills nothing and waits on the page (v0.0.1\'s behaviour, now chosen)', async () => {
@@ -413,7 +455,7 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(within(dialog).queryByRole('radio', { name: 'Fully automatic' })).toBeNull();
     expect(within(dialog).queryByRole('radio', { name: 'Fill my login, I tap Login' })).toBeNull();
     // No date: the database starts the new login's 7-day cool-off when it saves it (D2-S2).
-    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('A login of this bank was paused after a security prompt, so this one starts at "I type the login". Filling stays paused for at least 7 days after you save it. The login\'s card shows the date.');
+    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('A login of this bank was paused after a security prompt, so this one starts at "I type the login". Filling stays paused for at least 7 days after you save it. The login\'s card shows when you can allow filling again.');
     expect(within(dialog).getByRole('group', { name: 'How the app logs in' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Save login' })).toHaveAccessibleDescription(/starts at "I type the login"/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));

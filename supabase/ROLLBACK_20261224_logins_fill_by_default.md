@@ -21,7 +21,7 @@ truncate table public.migration_20261224_login_mode_before;
 commit;
 ```
 
-The empty list table stays. It marks that the migration has run, so running the migrations folder again in name order, as README.md says for an existing project, does not move these logins back to filling. To apply the migration again on purpose, drop the table by hand first.
+The empty list table stays. It marks that the migration has run, so running the migrations folder again in name order, as README.md says for an existing project, does not move these logins back to filling. To apply the migration again on purpose, drop the table by hand first. It still stops while any HDFC or PNB login fills, which after a rollback is usual, because the app keeps saving new logins at filling. Then move the logins by hand instead.
 
 ## Check
 

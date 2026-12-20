@@ -13,7 +13,7 @@ This note sits outside `supabase/migrations/` on purpose. No tool runs it as a m
 
 ## Remove the new schema
 
-This drops only what the migration created. It runs in one transaction, so a failure changes nothing.
+This drops only what the migration created, and the list table of the logins-fill-by-default migration, which points at provider_logins. It runs in one transaction, so a failure changes nothing.
 
 ```sql
 begin;
@@ -70,7 +70,8 @@ Run this. It should return no rows.
 select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relname in (
   'families', 'family_members', 'vault_keys', 'provider_logins', 'provider_login_secrets',
-  'holdings', 'holding_values', 'category_values', 'refresh_runs', 'refresh_steps');
+  'holdings', 'holding_values', 'category_values', 'refresh_runs', 'refresh_steps',
+  'migration_20261224_login_mode_before');
 ```
 
 ## Apply it again later

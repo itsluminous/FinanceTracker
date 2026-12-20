@@ -30,16 +30,23 @@
 -- login_mode_cap or login_cap_blocked_until changes, so this update does not
 -- start it. The app uses the lower of login_mode and login_mode_cap.
 --
--- Run it once, together with the app release that saves new logins at
--- filling. A second run changes nothing: it stops when the list table is
--- there, empty or not. Once that release is out, people can choose "I type the login" in
--- Settings, and a late first run would switch those logins back to filling.
+-- Run it once, just before the app release that saves new logins at filling
+-- is deployed. A second run changes nothing: it stops quietly when the list
+-- table is there, empty or not.
 --
--- It also stops, changing nothing, when any HDFC or PNB login is already above
--- 'user_types'. Only the new app writes those, so they mean the app is
--- already in use here: a project made from supabase/DB_Setup.sql (which has
--- no list table), or a first run after people could choose. Either way the
--- logins at typing may be a person's own choice, and are left alone.
+-- It stops with an error, changing nothing, when any HDFC or PNB login is
+-- already above 'user_types'. Only the new app writes those, so they mean the
+-- app is already in use here: a project made from supabase/DB_Setup.sql
+-- (which has no list table), or a run after the release. There some logins at
+-- typing may be a person's own choice. To see which logins stopped it:
+--   select id, provider, login_mode, created_at from public.provider_logins
+--   where provider in ('hdfc', 'pnb') and login_mode <> 'user_types';
+-- If every login at typing is known to be the old default, move those by
+-- hand; otherwise leave them.
+--
+-- This file cannot tell a choice from the old default when every HDFC and PNB
+-- login is at typing: it then moves them all. The full fix is a run-once mark
+-- in supabase/DB_Setup.sql, a schema change not made here.
 --
 -- Needs supabase/migrations/20261213000000_families_schema.sql first.
 -- Apply with the Supabase SQL editor or `psql -v ON_ERROR_STOP=1 -f <this
@@ -67,8 +74,7 @@ begin
     return;
   end if;
   if exists (select 1 from public.provider_logins where provider in ('hdfc', 'pnb') and login_mode <> 'user_types') then
-    raise notice 'Some HDFC or PNB logins already fill, so the app is in use and the logins at typing may be chosen. Nothing was changed.';
-    return;
+    raise exception 'Some HDFC or PNB logins already fill, so the app is in use and the logins at typing may be chosen. Nothing was changed.';
   end if;
 
   create table public.migration_20261224_login_mode_before (
