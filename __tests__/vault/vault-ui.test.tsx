@@ -282,7 +282,7 @@ describe('Settings > Vault', () => {
 
   it('keeps the change boxes hidden until Change passphrase, and moves focus in and back out', async () => {
     await createVaultInUi();
-    // kupraki's report: after unlock the page showed every change box at once.
+    // The bug: after unlock the page showed every change box at once.
     expect(screen.queryByLabelText('Current passphrase')).toBeNull();
     expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
     const open = () => {
@@ -330,6 +330,8 @@ describe('Settings > Vault', () => {
     await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
     expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' })));
+    expect(screen.getByText('Passphrase changed. Your saved logins still work.')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: 'Change passphrase' })).toHaveAccessibleDescription('Passphrase changed. Your saved logins still work.');
 
     // Locking drops the open form and the saved message. The next unlock starts closed.
     open();
@@ -342,6 +344,49 @@ describe('Settings > Vault', () => {
     expect(screen.queryByText('Passphrase changed. Your saved logins still work.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Change passphrase' })).toBeInTheDocument();
   }, 90_000);
+
+  it('shows each change failure under the box it is about, and moves focus there', async () => {
+    await createVaultInUi();
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    const form = screen.getByRole('form', { name: 'Change the passphrase' });
+    type('Current passphrase', POISON.passphrase, form);
+    type('New passphrase', POISON.next, form);
+    type('Type it again', POISON.next + 'x', form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    const alert = await within(form).findByRole('alert');
+    expect(alert).toHaveTextContent('The two passphrases are not the same.');
+    const again = within(form).getByLabelText('Type it again');
+    expect(again).toHaveAttribute('aria-invalid', 'true');
+    expect(again.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect(within(form).getByLabelText('Current passphrase')).not.toHaveAttribute('aria-invalid');
+    // Typing in the box takes its mark away.
+    type('Type it again', POISON.next, form);
+    expect(again).not.toHaveAttribute('aria-invalid');
+    expect(within(form).queryByRole('alert')).toBeNull();
+  }, 60_000);
+
+  it('a save that ends after the vault locked says nothing on the next unlock', async () => {
+    await createVaultInUi();
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    const form = screen.getByRole('form', { name: 'Change the passphrase' });
+    type('Current passphrase', POISON.passphrase, form);
+    type('New passphrase', POISON.next, form);
+    type('Type it again', POISON.next, form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    const before = JSON.stringify(fake.snapshot().vault_keys);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lock now' }));
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    // The save still lands, as it did before this change.
+    await waitFor(() => expect(JSON.stringify(fake.snapshot().vault_keys)).not.toBe(before), { timeout: 20_000 });
+    type('Passphrase', POISON.next);
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+    expect(screen.queryByText('Passphrase changed. Your saved logins still work.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change passphrase' })).not.toHaveAttribute('aria-describedby');
+  }, 60_000);
 });
 
 describe('vault auto-lock (wall clock)', () => {

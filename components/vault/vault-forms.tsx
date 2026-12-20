@@ -85,7 +85,7 @@ export function SecretInput({
         readOnly={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={described}
-        className={error ? 'border-destructive-text' : undefined}
+        className={error ? 'border-2 border-destructive-text' : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
       <FormError id={errorId} text={error ?? null} />
