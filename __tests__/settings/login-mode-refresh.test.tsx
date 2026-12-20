@@ -11,6 +11,7 @@
  * real HDFC adapter runs on the engine's fake host over the SYNTHETIC HDFC pages. Every value is
  * made up and nothing contacts Supabase or HDFC (blockNetwork).
  */
+import { format } from 'date-fns';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 const router = { push: vi.fn(), replace: vi.fn() };
@@ -126,7 +127,6 @@ interface Rig {
   resolved: Array<{ loginId: string; field: string; value: string }>;
 }
 
-/** productionRefreshDeps over the same fake, as AppRefresh wires it, with the synthetic HDFC pages. */
 /** The engine's store as in the app for login policies (the cap goes to provider_logins via appPolicyStore); runs stay in memory. */
 class AppPolicyMemoryStore extends MemoryRefreshStore {
   override getLoginPolicy(loginId: string) {
@@ -137,6 +137,7 @@ class AppPolicyMemoryStore extends MemoryRefreshStore {
   }
 }
 
+/** productionRefreshDeps over the same fake, as AppRefresh wires it, with the synthetic HDFC pages. */
 function refreshRig(o: { landing?: 'dashboard' | 'reset-modal'; store?: MemoryRefreshStore; personTypes?: boolean } = {}): Rig {
   const clock = new FakeClock(Date.UTC(2026, 11, 20, 4, 0, 0));
   const r: Rig = { clock, deps: undefined as unknown as RefreshDeps, hosts: [], unlockCalls: 0, resolved: [] };
@@ -222,7 +223,8 @@ async function runToEnd(r: Rig, hook: H, onTick: () => void): Promise<void> {
 /** Opens the login card's sheet with Change (option D) and returns its options. */
 async function openModeSheet(): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole('button', { name: /^Change how the app logs in to / }));
-  return screen.findByRole('radiogroup', { name: /^How the app logs in to / });
+  const sheet = await screen.findByRole('dialog', { name: /^How the app logs in to / });
+  return within(sheet).findByRole('radiogroup', { name: 'How the app logs in' });
 }
 const lineOf = (id: string) => screen.getByTestId(`login-mode-line-${id}`);
 
@@ -262,6 +264,24 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(steps.some((s) => s.kind === 'read' && s.status === 'done')).toBe(true);
   }, 120_000);
 
+  it('a mode picked for HDFC does not carry over to a bank that offers only typing (D1-C6)', async () => {
+    await addHdfcLoginInSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
+    await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'How the app logs in' })).getByRole('radio', { name: 'Fully automatic' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'ICICI Bank' }));
+    await within(dialog).findByLabelText('User ID', {}, { timeout: 10_000 });
+    expect(within(dialog).queryByRole('group', { name: 'How the app logs in' })).toBeNull();
+    type('User ID', SENTINEL.username, dialog);
+    type('Password', SENTINEL.password, dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(2));
+    expect((fake.snapshot().provider_logins ?? []).find((l) => l.provider === 'icici')).toMatchObject({ login_mode: 'user_types' });
+  }, 120_000);
+
   it('switched to "I type the login" in Settings: the run asks for nothing, fills nothing and waits on the page (v0.0.1\'s behaviour, now chosen)', async () => {
     const id = await addHdfcLoginInSettings();
     fireEvent.click(within(await openModeSheet()).getByRole('radio', { name: 'I type the login' }));
@@ -298,12 +318,17 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(viewOf(one.result)?.summary?.steps.find((x) => x.loginId === id && x.kind === 'login')).toMatchObject({ status: 'failed', errorCode: 'security_prompt' });
     one.unmount();
     // The cap is on the login's own row, so every device sees the switch.
-    expect((fake.snapshot().provider_logins ?? [])[0]).toMatchObject({ login_mode: 'auto', login_mode_cap: 'user_types' });
+    const capped = (fake.snapshot().provider_logins ?? [])[0];
+    expect(capped).toMatchObject({ login_mode: 'auto', login_mode_cap: 'user_types' });
+    // The card that stayed on screen during the run already says so (D1-C2).
+    await vi.waitFor(() => expect(lineOf(id)).toHaveTextContent('Logs in: I type the login Paused'));
+    // In the machine's own time zone, as the card prints it (D1-C4).
+    const promptDay = format(new Date(Date.parse(String(capped.login_cap_set_at))), 'd MMM yyyy');
 
     cleanup();
     render(<Shell page="accounts" />);
     await vi.waitFor(() => expect(lineOf(id)).toHaveTextContent('Logs in: I type the login Paused'));
-    expect(screen.getByTestId(`login-mode-${id}`)).toHaveTextContent('Switched to "I type the login" after a security prompt on 20 Dec 2026.');
+    expect(screen.getByTestId(`login-mode-${id}`)).toHaveTextContent(`Switched to "I type the login" after a security prompt on ${promptDay}.`);
 
     const second = refreshRig({ store, personTypes: true });
     const two = renderHook(() => useRefreshController(second.deps));
@@ -341,6 +366,10 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     type('Name', 'Savings', dialog);
     type('Customer ID', SENTINEL.username, dialog);
     type('Password', SENTINEL.password, dialog);
+    // Under the hold no faster mode is offered, and the dialog says why (D1-C3, D1-S2).
+    expect(within(dialog).queryByRole('group', { name: 'How the app logs in' })).toBeNull();
+    expect(within(dialog).queryByRole('radio', { name: 'Fully automatic' })).toBeNull();
+    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('A login of this bank was paused after a security prompt, so this one starts at "I type the login".');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
     await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(1));
     const again = (fake.snapshot().provider_logins ?? [])[0];
@@ -389,7 +418,7 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(await within(confirm).findByRole('alert')).toHaveTextContent('this device could not save the pause, so the login was not deleted.');
     expect((fake.snapshot().provider_logins ?? []).map((l) => l.id)).toEqual([id]);
     spy.mockRestore();
-    // Closed here: this file's afterEach empties the body before the dialog's portal unmounts.
+    // Closed here, so the test ends with no dialog open.
     fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   }, 120_000);

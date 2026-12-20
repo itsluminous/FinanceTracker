@@ -1,5 +1,6 @@
 'use client';
 
+import { format } from 'date-fns';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Pencil, PlusCircle, Trash2 } from 'lucide-react';
@@ -38,7 +39,7 @@ import {
 } from '@/lib/providers/registry';
 import { PAGES } from '@/lib/routes';
 import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
-import { capHoldFor, holdCapOnDelete, policyToKeep } from '@/lib/refresh-ui/deleted-cap-hold';
+import { capHoldFor, holdCapOnDelete, policyToKeep, type CapHold } from '@/lib/refresh-ui/deleted-cap-hold';
 import { MAX_FIELD_BYTES, toSecretRow, type SecretRowColumns, type UnlockedVault } from '@/lib/vault';
 
 const LABEL_MAX = 100;
@@ -173,25 +174,55 @@ function chosenMode(provider: ProviderEntry, picked: LoginMode | null): LoginMod
   return picked !== null && offeredLoginModes(provider).includes(picked) ? picked : defaultLoginMode(provider);
 }
 
-/** "How the app logs in" in the Add dialog, for a provider whose reader can fill (HDFC, PNB). */
-function AddLoginMode({ provider, mode, onChange, disabled, idBase }: { provider: ProviderEntry; mode: LoginMode; onChange: (m: LoginMode) => void; disabled: boolean; idBase: string }) {
+/**
+ * "How the app logs in" in the Add dialog, for a provider whose reader can fill (HDFC, PNB). Under
+ * a hold left by a capped login of this bank deleted on this device, the new login is saved at
+ * typing whatever is picked, so the choice is not offered and a line says why (D1-C3).
+ */
+function AddLoginMode({ provider, mode, onChange, busy, held, idBase }: { provider: ProviderEntry; mode: LoginMode; onChange: (m: LoginMode) => void; busy: boolean; held: CapHold | null; idBase: string }) {
   const offered = offeredLoginModes(provider);
   if (offered.length < 2) return null;
+  const noteId = `${idBase}-mode-hdfc`;
+  if (held) {
+    return (
+      <div className="space-y-1">
+        <p className="text-sm font-medium">{t('accounts.loginMode.title')}</p>
+        <p className="text-sm" data-testid="add-login-mode-held">
+          {held.promptAt !== null
+            ? t('accounts.loginMode.addHeld', { date: format(new Date(held.until), 'd MMM yyyy') })
+            : t('accounts.loginMode.addHeldUnchecked')}
+        </p>
+      </div>
+    );
+  }
   return (
-    <fieldset className="space-y-2" disabled={disabled}>
+    <fieldset className="space-y-2" aria-describedby={provider.id === 'hdfc' ? noteId : undefined}>
       <legend className="text-sm font-medium">{t('accounts.loginMode.title')}</legend>
       <div className="grid gap-2">
         {offered.map((m) => (
-          <label key={m} className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-border p-2.5 has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
-            <input type="radio" name={`${idBase}-mode`} value={m} checked={mode === m} onChange={() => onChange(m)} aria-label={t(MODE_NAME[m])} aria-describedby={`${idBase}-mode-${m}`} className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]" />
+          <label key={m} className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-border p-2.5 has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[[aria-disabled=true]]:cursor-not-allowed">
+            {/* Not disabled while saving: that drops focus from the radio Enter was pressed on (D1-A4). */}
+            <input
+              type="radio"
+              name={`${idBase}-mode`}
+              value={m}
+              checked={mode === m}
+              onChange={() => {
+                if (!busy) onChange(m);
+              }}
+              aria-disabled={busy || undefined}
+              aria-labelledby={`${idBase}-mode-${m}-name`}
+              aria-describedby={`${idBase}-mode-${m}`}
+              className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]"
+            />
             <span className="min-w-0">
-              <span className="block text-sm font-medium">{t(MODE_NAME[m])}</span>
+              <span id={`${idBase}-mode-${m}-name`} className="block text-sm font-medium">{t(MODE_NAME[m])}</span>
               <span id={`${idBase}-mode-${m}`} className="mt-0.5 block text-xs text-foreground">{t(MODE_BODY[m])}</span>
             </span>
           </label>
         ))}
       </div>
-      {provider.id === 'hdfc' ? <p className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
+      {provider.id === 'hdfc' ? <p id={noteId} className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
     </fieldset>
   );
 }
@@ -206,6 +237,8 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
   const [values, setValues] = useState<Partial<Record<SecretField, string>>>({});
   /** How the app will log in, chosen here as in BankrollTracker's login card; starts at filling where offered. */
   const [mode, setMode] = useState<LoginMode | null>(null);
+  /** The hold this bank's new login would start under, read when the provider is picked; submit reads it again. */
+  const [held, setHeld] = useState<CapHold | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const categories = pickableCategories();
@@ -216,6 +249,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
     setProviderId(null);
     setValues({});
     setMode(null);
+    setHeld(null);
   };
   const pickProvider = (id: string) => {
     setProviderId(id);
@@ -223,6 +257,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
     const picked = providerById(id);
     setLabel(picked?.displayName ?? '');
     setMode(picked ? defaultLoginMode(picked) : null);
+    setHeld(picked && user ? capHoldFor(user.id, picked.id, Date.now()) : null);
   };
 
   const submit = async (e: FormEvent) => {
@@ -319,7 +354,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
                   </p>
                 </div>
                 <SecretFields provider={provider} values={values} onChange={(f, v) => setValues((old) => ({ ...old, [f]: v }))} keepHint={false} disabled={busy} idBase={base} />
-                <AddLoginMode provider={provider} mode={chosenMode(provider, mode)} onChange={setMode} disabled={busy} idBase={base} />
+                <AddLoginMode provider={provider} mode={chosenMode(provider, mode)} onChange={setMode} busy={busy} held={held} idBase={base} />
                 <p className="text-xs text-muted-foreground">{t('accounts.encryptedNote')}</p>
             </form>
           ) : null}

@@ -3,6 +3,7 @@
  * Postgres server runs here, so the SQL is read as text). Whether it runs on a real database is
  * not covered here: it has not been run against any database.
  */
+import { offeredLoginModes, PROVIDERS } from '@/lib/providers/registry';
 import { markdownProse, readRepoFile, statementsOf, withoutStrings } from './sql-test-helpers';
 
 const MIGRATION = 'supabase/migrations/20261224000000_logins_fill_by_default.sql';
@@ -24,12 +25,21 @@ describe('logins fill by default: migration', () => {
     expect(sql).toContain("set login_mode = 'autofill'");
     expect(code).not.toMatch(/login_mode_cap|login_cap_/);
     expect(code).not.toMatch(/alter table public\.provider_logins|drop |delete from/);
+    // One update, of one column, after the list is filled.
+    expect(code.match(/update public\.provider_logins/g)).toHaveLength(1);
+    expect(sql).toMatch(/update public\.provider_logins l\s+set login_mode = 'autofill'\s+from /);
+    expect(sql.indexOf('insert into public.migration_20261224_login_mode_before')).toBeLessThan(sql.indexOf('update public.provider_logins'));
+  });
+
+  it('touches exactly the providers whose reader can fill', () => {
+    const fillers = PROVIDERS.filter((p) => offeredLoginModes(p).includes('autofill')).map((p) => `'${p.id}'`).sort();
+    expect(sql).toContain(`where l.provider in(${fillers.join(',')})`);
   });
 
   it('stops on a second run, and keeps its list away from the app', () => {
-    expect(sql).toContain("if to_regclass('public.migration_20261224_login_mode_before') is not null then");
+    expect(sql).toMatch(/if to_regclass\('public\.migration_20261224_login_mode_before'\) is not null then\s+raise notice '[^']*';\s+return;/);
     expect(sql).toContain('enable row level security');
-    expect(sql).toContain('revoke all on public.migration_20261224_login_mode_before from public,anon,authenticated');
+    expect(sql).toContain('revoke all on public.migration_20261224_login_mode_before from public,anon,authenticated,service_role');
   });
 });
 
@@ -46,5 +56,12 @@ describe('logins fill by default: verify and rollback', () => {
     expect(md).toContain('No tool runs it as a migration.');
     expect(markdownProse(md)).not.toMatch(/[\u2013\u2014;]|--/);
     expect(md).toContain("where b.login_id = l.id and l.login_mode = 'autofill';");
+  });
+
+  it('never tells the owner to drop the list table that guards a second run (D1-S1)', () => {
+    const blocks = [...readRepoFile(ROLLBACK).matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const b of blocks) expect(b).not.toMatch(/drop table/i);
+    expect(readRepoFile(MIGRATION)).not.toMatch(/Drop it once/);
   });
 });

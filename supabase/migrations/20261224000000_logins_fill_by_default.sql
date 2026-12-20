@@ -10,8 +10,11 @@
 -- What this does, once:
 --   1. Makes public.migration_20261224_login_mode_before, a list of the logins
 --      it changes and the mode each had. Row level security is on with no
---      policy, and the app's roles get no rights on it, so only the database
---      owner reads it. The rollback uses it. Drop it once the release is kept.
+--      policy, and the app's roles and service_role get no rights on it, so
+--      only the database owner reads it. The rollback uses it, and it is also
+--      the mark that this file has run: empty it once the release is kept, but
+--      never drop it, or a second run would move logins a person set to
+--      "I type the login" back to filling.
 --   2. Lists every HDFC and PNB login still at 'user_types' there, then sets
 --      those logins, and only those, to 'autofill'.
 --
@@ -29,7 +32,7 @@
 --
 -- Run it once, together with the app release that saves new logins at
 -- filling. A second run changes nothing: it stops when the list table is
--- there. Once that release is out, people can choose "I type the login" in
+-- there, empty or not. Once that release is out, people can choose "I type the login" in
 -- Settings, and a late first run would switch those logins back to filling.
 --
 -- Needs supabase/migrations/20261213000000_families_schema.sql first.
@@ -64,7 +67,7 @@ begin
     changed_at timestamptz not null default now()
   );
   alter table public.migration_20261224_login_mode_before enable row level security;
-  revoke all on public.migration_20261224_login_mode_before from public, anon, authenticated;
+  revoke all on public.migration_20261224_login_mode_before from public, anon, authenticated, service_role;
 
   insert into public.migration_20261224_login_mode_before (login_id, login_mode)
   select l.id, l.login_mode

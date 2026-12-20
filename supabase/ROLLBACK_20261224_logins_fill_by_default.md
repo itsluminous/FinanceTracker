@@ -16,14 +16,16 @@ set login_mode = b.login_mode
 from public.migration_20261224_login_mode_before b
 where b.login_id = l.id and l.login_mode = 'autofill';
 
-drop table public.migration_20261224_login_mode_before;
+truncate table public.migration_20261224_login_mode_before;
 
 commit;
 ```
 
+The empty list table stays. It marks that the migration has run, so running the migrations folder again in name order, as README.md says for an existing project, does not move these logins back to filling. To apply the migration again on purpose, drop the table by hand first.
+
 ## Check
 
-`supabase/verify_20261224_logins_fill_by_default.sql` reads the list table, so it does not run after the rollback, which drops that table. Check by hand instead. This lists the HDFC and PNB logins still at filling. After the rollback, each one should be a login its person moved to filling in Settings, or one the app saved after the release.
+`supabase/verify_20261224_logins_fill_by_default.sql` checks the migration, not the rollback, and the rollback empties its list. Check by hand instead. This lists the HDFC and PNB logins still at filling. After the rollback, each one should be a login its person moved to filling in Settings, or one the app saved after the release.
 
 ```sql
 select id, provider, created_at from public.provider_logins
@@ -33,8 +35,8 @@ order by created_at;
 
 ## Keep the release
 
-Once the release is kept, drop the list table. Nothing else reads it.
+Once the release is kept, empty the list table. Do not drop it: it marks that the migration has run, and without it a second run would move logins a person set to "I type the login" back to filling.
 
 ```sql
-drop table public.migration_20261224_login_mode_before;
+truncate table public.migration_20261224_login_mode_before;
 ```

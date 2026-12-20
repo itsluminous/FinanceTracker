@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
-import { Badge } from '@/components/ui/badge';
+import { badgeVariants } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -12,7 +13,7 @@ import type { Db, DbErrorCode } from '@/lib/db/types';
 import { t, type MessageKey } from '@/lib/i18n';
 import { LOGIN_MODE_ORDER, offeredLoginModes, type LoginMode, type ProviderEntry } from '@/lib/providers/registry';
 import { raiseLoginModeCap, type LoginPolicy } from '@/lib/refresh';
-import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
+import { appPolicyStore, onLoginPolicyWritten } from '@/lib/refresh-ui/app-policy-store';
 
 const NAME: Record<LoginMode, MessageKey> = {
   user_types: 'accounts.loginMode.user_types',
@@ -39,8 +40,8 @@ function errorText(code: DbErrorCode): string {
  * Login, or the app also taps Login (kupraki's pick, option D: the card says "Logs in: <mode>" and
  * Change opens a sheet with the three options, as BankrollTracker's card offers them). The card
  * shows the mode the next run will use, so after a bank's security prompt it reads "I type the
- * login" with a Paused chip, the switch BankrollTracker makes after a failed automatic login. A new login starts at filling where the provider offers it
- * (kupraki's answer; Settings writes it on insert, see defaultLoginMode). Only a
+ * login" with a Paused chip, the switch BankrollTracker makes after a failed automatic login.
+ * A new login starts at filling where the provider offers it (kupraki's answer; Settings writes it on insert, see defaultLoginMode). Only a
  * provider whose reader runs in the Android app offers a choice, up to the most its reader allows.
  * The choice is the most the engine may do: a cap set after the bank's security prompt still
  * lowers it, and the options above that cap are shown as paused. The mode is not a secret, so no
@@ -90,6 +91,7 @@ export function LoginModeControl({
   const checking = useRef(false);
   const noticeRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const changeRef = useRef<HTMLButtonElement>(null);
   /** The mode the person had chosen before this card was shown: still choosable while paused (the cap still applies). */
   const chosenBefore = useRef<LoginMode>(offered.includes(mode) ? mode : offered[offered.length - 1]);
 
@@ -111,6 +113,14 @@ export function LoginModeControl({
     // The cap lives in Supabase: the external system this effect reads.
     void readPolicy();
   }, [readPolicy]);
+  useEffect(
+    // A run started from this page (the header menu's Refresh) can cap the login while the card is
+    // shown: read the cap again whenever the shared store writes this login's policy (D1-C2).
+    () => onLoginPolicyWritten((id) => {
+      if (id === loginId) void readPolicy();
+    }),
+    [loginId, readPolicy],
+  );
 
   const cap = policy?.modeCap ?? null;
   const capped = offered.length > 1 && cap !== null && rank(cap) < rank(offered[offered.length - 1]);
@@ -268,9 +278,37 @@ export function LoginModeControl({
   const errorId = `${base}-error`;
   const described = [capped ? noticeId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
 
-  // What the next run uses: the saved choice, lowered by a cap after a security prompt.
-  const runs: LoginMode = capped && cap !== null && rank(cap) < rank(shown) ? cap : shown;
-  const lowered = runs !== shown;
+  // What the next run uses: the choice the database holds (not one still saving, D1-C1), lowered
+  // by a cap after a security prompt.
+  const savedShown: LoginMode = offered.includes(saved) ? saved : offered[offered.length - 1];
+  const runs: LoginMode = capped && cap !== null && rank(cap) < rank(savedShown) ? cap : savedShown;
+  const lowered = runs !== savedShown;
+  const hdfcNoteId = `${base}-hdfc`;
+  const groupDescribed = [described, provider.id === 'hdfc' ? hdfcNoteId : null].filter(Boolean).join(' ') || undefined;
+  const cardErrorId = `${base}-card-error`;
+  /** The line under the card's mode while a cap applies (BankrollTracker words the switched and the kept case apart). */
+  const cardCapText = (): string => {
+    const date = known && policy?.lastSecurityPromptAt != null ? day(policy.lastSecurityPromptAt) : null;
+    const head = lowered
+      ? date !== null
+        ? t('accounts.loginMode.cardPaused', { mode: t(NAME[runs]), date })
+        : t('accounts.loginMode.cardPausedNoDate', { mode: t(NAME[runs]) })
+      : date !== null
+        ? t('accounts.loginMode.cardPausedKept', { date })
+        : t('accounts.loginMode.cardPausedKeptNoDate');
+    const tail = coolOffEnd !== null ? t('accounts.loginMode.cardCoolOff', { date: day(coolOffEnd) }) : known && !unvouched ? t('accounts.loginMode.cardCanRaise') : null;
+    return tail ? `${head} ${tail}` : head;
+  };
+  const openSheet = (o: boolean) => {
+    setOpen(o);
+    if (o) {
+      // A stale "Saved" from an earlier visit is not shown again, and the cap is read fresh (D1-A8, D1-C2).
+      setStatus(null);
+      void readPolicy();
+    } else if (!saving.current && !checking.current && !raising) {
+      setStatus(null);
+    }
+  };
 
   return (
     <div className="space-y-2 border-t border-border pt-3" data-testid={`login-mode-${loginId}`}>
@@ -280,24 +318,29 @@ export function LoginModeControl({
           {capped ? (
             <>
               {' '}
-              <Badge variant="secondary" className="align-middle font-normal">{t('accounts.loginMode.pausedChip')}</Badge>
+              <span className={cn(badgeVariants({ variant: 'secondary' }), 'align-middle font-normal')}>{t('accounts.loginMode.pausedChip')}</span>
             </>
           ) : null}
         </p>
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={t('accounts.loginMode.changeAria', { login: loginName })}>
+        <Button ref={changeRef} variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => openSheet(true)} aria-haspopup="dialog" aria-label={t('accounts.loginMode.changeAria', { login: loginName })}>
           {t('accounts.loginMode.change')}
         </Button>
       </div>
-      {capped ? (
-        <p className="text-xs text-muted-foreground">
-          {known && policy?.lastSecurityPromptAt != null ? t('accounts.loginMode.cardPaused', { date: day(policy.lastSecurityPromptAt) }) : t('accounts.loginMode.cardPausedNoDate')}
-          {lowered && coolOffEnd !== null ? ` ${t('accounts.loginMode.cardCoolOff', { date: day(coolOffEnd) })}` : ''}
-        </p>
-      ) : null}
-      <Dialog open={open} onOpenChange={setOpen}>
+      {capped ? <p className="text-xs text-muted-foreground">{cardCapText()}</p> : null}
+      {/* While the sheet is closed, a save or check that settles later is still said, and shown, here (D1-A2). */}
+      <p role="status" className="text-xs text-muted-foreground empty:sr-only">
+        {!open && status ? <span key={statusKey}>{status}</span> : null}
+      </p>
+      {!open ? <FormError id={cardErrorId} text={error} /> : null}
+      <Dialog open={open} onOpenChange={openSheet}>
         <DialogContent
           ref={sheetRef}
           className="max-h-[90vh] overflow-y-auto"
+          // Back to Change on close: it is not a DialogTrigger, so Radix has nothing to return to (D1-A1).
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            changeRef.current?.focus();
+          }}
           // Open on the checked radio, as Tab into the group would. Radix's default is the first one.
           onOpenAutoFocus={(e) => {
             const checked = groupRef.current?.querySelector<HTMLInputElement>('input:checked');
@@ -311,17 +354,16 @@ export function LoginModeControl({
             <DialogDescription>{t('accounts.loginMode.sheetBody')}</DialogDescription>
           </DialogHeader>
     <div className="space-y-2">
-      {/* The group's label: the visible title, with the login's name for a screen reader only. */}
+      {/* The group's label. The sheet's title already names the login, so the group is not named twice (D1-A6). */}
       <p id={titleId} className="text-sm font-medium">
-        <span aria-hidden>{t('accounts.loginMode.title')}</span>
-        <span className="sr-only">{t('accounts.loginMode.groupName', { login: loginName })}</span>
+        {t('accounts.loginMode.title')}
       </p>
       <div ref={groupRef}>
       <RadioGroup
         value={shown}
         onValueChange={(v) => void choose(v)}
         aria-labelledby={titleId}
-        aria-describedby={described}
+        aria-describedby={groupDescribed}
         aria-busy={pending !== null || undefined}
         className="grid gap-2"
       >
@@ -351,7 +393,7 @@ export function LoginModeControl({
         })}
       </RadioGroup>
       </div>
-      {provider.id === 'hdfc' ? <p className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
+      {provider.id === 'hdfc' ? <p id={hdfcNoteId} className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
       {capped ? (
         <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} aria-describedby={coolOffEnd !== null ? `${base}-coolOff` : undefined} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
           <p id={noticeId}>
@@ -359,6 +401,7 @@ export function LoginModeControl({
               ? t('accounts.loginMode.paused', { date: day(policy.lastSecurityPromptAt) })
               : t('accounts.loginMode.pausedNoDate')}
           </p>
+          {lowered ? <p>{t('accounts.loginMode.savedChoice', { mode: t(NAME[savedShown]) })}</p> : null}
           {unvouched ? (
             <Button key="check" size="sm" variant="outline" onClick={() => void checkAgain()} aria-label={t('accounts.loginMode.checkAgainAria', { login: loginName })}>
               {t('accounts.loginMode.checkAgain')}
@@ -378,7 +421,7 @@ export function LoginModeControl({
       <FormError id={errorId} text={error} />
     </div>
           <DialogFooter>
-            <Button type="button" onClick={() => setOpen(false)}>
+            <Button type="button" onClick={() => openSheet(false)}>
               {t('accounts.loginMode.done')}
             </Button>
           </DialogFooter>

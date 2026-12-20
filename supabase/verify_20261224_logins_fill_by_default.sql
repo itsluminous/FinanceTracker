@@ -3,7 +3,7 @@
 -- Read-only. It reads the system catalogs, provider_logins and the
 -- migration's list table, and changes nothing. Run it in the Supabase SQL
 -- editor right after the migration, as the database owner. Later, a person's
--- own choice in Settings can make the fourth check fail. It returns one row per
+-- own choice in Settings can make a check fail. It returns one row per
 -- check, failures first. Every row should say ok = true. The last row,
 -- "all checks", sums it up.
 
@@ -23,12 +23,16 @@ checks(check_name, ok) as (
   select 'the list table is there with row level security on',
          exists (select 1 from list_table where relrowsecurity)
   union all
-  select 'the app''s roles cannot read the list table',
-         not has_table_privilege('authenticated', 'public.migration_20261224_login_mode_before', 'select')
-         and not has_table_privilege('anon', 'public.migration_20261224_login_mode_before', 'select')
+  select 'the app''s roles and service_role have no rights on the list table',
+         not has_table_privilege('authenticated', 'public.migration_20261224_login_mode_before', 'select,insert,update,delete,truncate,references,trigger')
+         and not has_table_privilege('anon', 'public.migration_20261224_login_mode_before', 'select,insert,update,delete,truncate,references,trigger')
+         and not has_table_privilege('service_role', 'public.migration_20261224_login_mode_before', 'select,insert,update,delete,truncate,references,trigger')
   union all
   select 'every listed login was at user_types and is HDFC or PNB',
          not exists (select 1 from listed where before_mode <> 'user_types' or provider not in ('hdfc', 'pnb'))
+  union all
+  select 'every listed login is now at autofill',
+         not exists (select 1 from listed where now_mode is distinct from 'autofill' and now_mode is not null)
   union all
   select 'no HDFC or PNB login is left at user_types that was there before the migration',
          not exists (select 1 from public.provider_logins l
