@@ -12,7 +12,10 @@
 --      (null) column usd_typed_on to holding_values, fills it on every row that
 --      has dollars, adds its check, lists the totals again and stops, changing
 --      nothing, if any total differs. The fill gives each row the first day of
---      its run of equal dollars, the rule the app used until now. The check:
+--      its run of equal dollars, the rule the app used until now. Equal dollars
+--      typed again on a later day before this file count as a copy, so a later
+--      correction of the run's first day changes them too. Type that later day
+--      again to set it apart. The check:
 --      usd_typed_on is set exactly when usd_cents is, and is on or before the
 --      value's date. value_paise is not touched.
 --   2. save_holding_values takes usd_typed_on, optional, in each item of

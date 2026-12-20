@@ -81,7 +81,7 @@ export interface TypedValueItem {
   /**
    * The day the dollars were typed, for a rate copy of dollars typed earlier. Left out, the
    * dollars count as typed for the day being saved, and the database then gives the same dollars
-   * to later copies of older dollars.
+   * to later copies of that day's or older dollars.
    */
   usdTypedOn?: string;
 }

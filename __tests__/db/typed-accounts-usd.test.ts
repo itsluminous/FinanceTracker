@@ -88,6 +88,12 @@ describe('US stocks in dollars', () => {
       p_source: 'manual',
     });
     expect(error?.message).toBe('The rupee amount does not match the dollars at that rate.');
+    const item = { holding_id: a.id, value_paise: 1_40_311_20, usd_cents: 1_520_00, fx_rate_micros: 92_310_000, fx_rate_date: '2026-12-18' };
+    const save = (usd_typed_on: string | number) =>
+      db.rpc('save_holding_values', { p_member: m.value!.memberId, p_date: '2026-12-18', p_values: [{ ...item, usd_typed_on }], p_source: 'manual' });
+    expect((await save('2026-02-30')).error?.code).toBe('22008');
+    expect((await save('2026-12-19')).error?.message).toBe("The day the dollars were typed cannot be after the value's date.");
+    expect((await save(18)).error?.message).toBe('The day the dollars were typed must be a date.');
   });
 
   it('a rate update saves the same dollars for today at the new rate, and does not count as typing them', async () => {
@@ -214,6 +220,16 @@ describe('US stocks in dollars', () => {
     const usd15 = { cents: 1_700_00, rateMicros: 92_200_000, rateDate: '2026-12-15' };
     expect((await saveMyTypedValues(db, userId, '2026-12-15', [{ holdingId: a.id, valuePaise: 1_56_740_00, usd: usd15 }], TODAY)).ok).toBe(true);
     expect(JSON.stringify((fake.snapshot().holding_values ?? []).filter((v) => v.holding_id !== a.id))).toBe(before);
+  });
+
+  it('a value typed for an earlier day leaves a later rupee-only value of the same account alone', async () => {
+    const { fake, db, userId } = await signIn();
+    const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
+    expect((await saveMyTypedValues(db, userId, '2026-12-18', [{ holdingId: a.id, valuePaise: 1_50_000_00 }], TODAY)).ok).toBe(true);
+    const usd15 = { cents: 1_700_00, rateMicros: 92_200_000, rateDate: '2026-12-15' };
+    expect((await saveMyTypedValues(db, userId, '2026-12-15', [{ holdingId: a.id, valuePaise: 1_56_740_00, usd: usd15 }], TODAY)).ok).toBe(true);
+    const row = (fake.snapshot().holding_values ?? []).find((v) => v.holding_id === a.id && v.value_date === '2026-12-18');
+    expect(row).toMatchObject({ value_paise: 1_50_000_00, usd_cents: null, usd_typed_on: null });
   });
 
   it('typing the same dollars again counts as typing them', async () => {
