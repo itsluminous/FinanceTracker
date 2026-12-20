@@ -40,6 +40,10 @@ HIGH. The falsifier drives Settings and Refresh against the fake backend: red at
 
 Full list in [DECISIONS.md](DECISIONS.md). The main ones: the Add dialog starts at "Fill my login, I tap Login"; the card line shows the mode the next run will use, so a paused login reads "I type the login"; BankrollTracker has the mode choice on the card only, and the Add dialog choice follows kupraki's description instead.
 
+## Open questions
+
+- May the migration be applied, together with the release? Default taken: not applied anywhere.
+
 ## Review
 
 Six rounds of three reviewers, stopped at round 6 by the Project Agent. R6's 16 findings (0 blocking) are open in [code-review.md](code-review.md). The option D screen and the Add dialog choice came after round 6 and have had no review round.
