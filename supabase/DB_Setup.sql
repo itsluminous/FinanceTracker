@@ -172,6 +172,18 @@ alter table public.holding_values
         and value_paise = round(usd_cents::numeric * fx_rate_micros / 1000000))
   );
 
+-- The day a US stocks dollar value was typed. A rate copy keeps the day of the
+-- dollars it copies, so a copy is told apart from dollars typed again.
+alter table public.holding_values
+  add column if not exists usd_typed_on date;
+
+alter table public.holding_values
+  drop constraint if exists holding_values_usd_typed_on_check,
+  add constraint holding_values_usd_typed_on_check check (
+    (usd_cents is null and usd_typed_on is null)
+    or (usd_cents is not null and usd_typed_on is not null and usd_typed_on <= value_date)
+  );
+
 -- A member's value for one category on one day. Manual entries and the
 -- migrated history land here.
 create table public.category_values (
@@ -1180,6 +1192,7 @@ declare
   v_usd bigint;
   v_rate bigint;
   v_rate_date date;
+  v_typed_on date;
   v_count integer := 0;
 begin
   if auth.uid() is null then
@@ -1216,6 +1229,7 @@ begin
     v_usd := null;
     v_rate := null;
     v_rate_date := null;
+    v_typed_on := null;
     if jsonb_typeof(v_item -> 'units') = 'number' then
       if (v_item ->> 'units') !~ '^[0-9]{1,22}(\.[0-9]{1,8})?$' then
         raise exception 'Units must be a positive number.' using errcode = '22023';
@@ -1249,9 +1263,24 @@ begin
       if (v_item ->> 'value_paise')::numeric <> round(v_usd::numeric * v_rate / 1000000) then
         raise exception 'The rupee amount does not match the dollars at that rate.' using errcode = '22023';
       end if;
+      -- The day these dollars were typed. A rate copy sends the day of the dollars it copies.
+      -- Left out, the dollars count as typed for this day.
+      if v_item ? 'usd_typed_on' and jsonb_typeof(v_item -> 'usd_typed_on') <> 'null' then
+        if jsonb_typeof(v_item -> 'usd_typed_on') is distinct from 'string'
+           or (v_item ->> 'usd_typed_on') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+          raise exception 'The day the dollars were typed must be a date.' using errcode = '22023';
+        end if;
+        v_typed_on := (v_item ->> 'usd_typed_on')::date;
+        if v_typed_on > p_date then
+          raise exception 'The day the dollars were typed cannot be after the value''s date.' using errcode = '22023';
+        end if;
+      else
+        v_typed_on := p_date;
+      end if;
     elsif (v_item ? 'usd_cents' and jsonb_typeof(v_item -> 'usd_cents') <> 'null')
        or (v_item ? 'fx_rate_micros' and jsonb_typeof(v_item -> 'fx_rate_micros') <> 'null')
-       or (v_item ? 'fx_rate_date' and jsonb_typeof(v_item -> 'fx_rate_date') <> 'null') then
+       or (v_item ? 'fx_rate_date' and jsonb_typeof(v_item -> 'fx_rate_date') <> 'null')
+       or (v_item ? 'usd_typed_on' and jsonb_typeof(v_item -> 'usd_typed_on') <> 'null') then
       raise exception 'A rate needs a dollar value with it.' using errcode = '22023';
     end if;
     if not exists (select 1 from public.holdings h where h.id = v_holding and h.member_id = p_member) then
@@ -1267,15 +1296,27 @@ begin
       raise exception 'Only a bank account can be below 0.' using errcode = '22023';
     end if;
     insert into public.holding_values (holding_id, member_id, value_date, value_paise, units, price_micros,
-                                       usd_cents, fx_rate_micros, fx_rate_date, source, refreshed_at)
+                                       usd_cents, fx_rate_micros, fx_rate_date, usd_typed_on, source, refreshed_at)
     values (v_holding, p_member, p_date, (v_item ->> 'value_paise')::bigint, v_units, v_price,
-            v_usd, v_rate, v_rate_date, p_source,
+            v_usd, v_rate, v_rate_date, v_typed_on, p_source,
             case when p_source = 'refresh' then now() end)
     on conflict (holding_id, value_date)
     do update set value_paise = excluded.value_paise, units = excluded.units,
                   price_micros = excluded.price_micros, usd_cents = excluded.usd_cents,
                   fx_rate_micros = excluded.fx_rate_micros, fx_rate_date = excluded.fx_rate_date,
+                  usd_typed_on = excluded.usd_typed_on,
                   source = excluded.source, refreshed_at = excluded.refreshed_at;
+    -- Dollars typed for this day replace the dollars in later rate copies of an older typed
+    -- value, each at its own rate, so a back-dated or corrected amount reaches today. A later
+    -- typed value and its copies are left as they are.
+    if v_usd is not null and v_typed_on = p_date then
+      update public.holding_values h
+      set usd_cents = v_usd,
+          value_paise = round(v_usd::numeric * h.fx_rate_micros / 1000000),
+          usd_typed_on = p_date
+      where h.holding_id = v_holding and h.member_id = p_member and h.value_date > p_date
+        and h.usd_cents is not null and h.usd_typed_on < p_date;
+    end if;
     v_count := v_count + 1;
   end loop;
   return v_count;

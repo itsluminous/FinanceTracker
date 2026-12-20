@@ -258,7 +258,7 @@ export function previewRateOn(day: string): { rateMicros: number; rateDate: stri
 function previewTyped(oldRate = false): Pick<FakeState, 'holdings' | 'holding_values'> {
   const P = PREVIEW_IDS;
   const usdDate = oldRate ? '2026-08-14' : '2026-11-28';
-  const usd = { usd_cents: 1_562_50, fx_rate_micros: 92_800_000, fx_rate_date: oldRate ? '2026-08-14' : '2026-11-27' };
+  const usd = { usd_cents: 1_562_50, fx_rate_micros: 92_800_000, fx_rate_date: oldRate ? '2026-08-14' : '2026-11-27', usd_typed_on: usdDate };
   const accounts = [
     { n: 0x300001, category: 'ppf', ref: 'sbi.t00a1b2c3', label: 'PPF', date: '2026-12-05', paise: 3_10_000_00, usd: null },
     { n: 0x300002, category: 'us_stocks', ref: 'vested.t00d4e5f6', label: 'US stocks', date: usdDate, paise: 1_45_000_00, usd },

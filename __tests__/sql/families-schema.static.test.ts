@@ -6,7 +6,7 @@
  * them, owner-only tables, grants, setup parity, purge rules and the category
  * list. Running the SQL against a real server is not covered here.
  */
-import { CARRY_MIGRATION, HISTORY_MIGRATION, USD_MIGRATION, normalize, splitStatements } from './sql-test-helpers';
+import { CARRY_MIGRATION, HISTORY_MIGRATION, TYPED_ON_MIGRATION, USD_MIGRATION, normalize, splitStatements } from './sql-test-helpers';
 import {
   SCHEMA_MIGRATION,
   SETUP_FILE,
@@ -504,13 +504,19 @@ describe('families schema: setup parity', () => {
     const usd = replacements(USD_MIGRATION);
     expect(usd.map(([n]) => n)).toEqual(['save_holding_values']);
     for (const [n, s] of usd) carried.set(n, s);
-    // The US stocks migration runs its two alter table statements inside one
+    const typedOn = replacements(TYPED_ON_MIGRATION);
+    expect(typedOn.map(([n]) => n)).toEqual(['save_holding_values']);
+    for (const [n, s] of typedOn) carried.set(n, s);
+    // The two US stocks migrations run their alter table statements inside a
     // DO block. DB_Setup.sql holds them right after holding_values is created.
-    const usdAlters = statementsOf(USD_MIGRATION)
-      .filter((s) => s.startsWith('do $$'))
-      .flatMap((s) => splitStatements(bodyOf(s)).map(normalize))
-      .filter((s) => s.startsWith('alter table public.holding_values'));
-    expect(usdAlters).toHaveLength(2);
+    // The typed-on fill is an update for existing rows, so it is not there.
+    const altersOf = (file: string) =>
+      statementsOf(file)
+        .filter((s) => s.startsWith('do $$'))
+        .flatMap((s) => splitStatements(bodyOf(s)).map(normalize))
+        .filter((s) => s.startsWith('alter table public.holding_values'));
+    const usdAlters = [...altersOf(USD_MIGRATION), ...altersOf(TYPED_ON_MIGRATION)];
+    expect(usdAlters).toHaveLength(4);
     const body = stmts
       .filter((s) => !/^(begin|commit)$/.test(s) && !s.startsWith('do $$') && !s.startsWith('set local '))
       .map((s) => carried.get(fnName(s)) ?? s)

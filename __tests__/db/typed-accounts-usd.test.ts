@@ -140,6 +140,60 @@ describe('US stocks in dollars', () => {
     expect(await refreshMyUsdRates(db2, user2, rateOf(92_430_000, '2026-12-18'), TODAY)).toEqual({ kind: 'upToDate', rate: null });
   });
 
+  it('a copy keeps the day the dollars were typed, and dollars typed for an earlier day reach the later copies', async () => {
+    const { fake, db, userId } = await signIn();
+    // 11 Dec: $1,520 typed. 18 Dec: a Refresh copies it at a new rate.
+    const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
+    await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), '2026-12-18');
+    const rows = () =>
+      (fake.snapshot().holding_values ?? [])
+        .filter((v) => v.holding_id === a.id)
+        .sort((x, y) => x.value_date.localeCompare(y.value_date))
+        .map((r) => [r.value_date, r.usd_cents, r.value_paise, r.fx_rate_micros, r.usd_typed_on]);
+    expect(rows()).toEqual([
+      ['2026-12-11', 1_520_00, 1_40_311_20, 92_310_000, '2026-12-11'],
+      ['2026-12-18', 1_520_00, 1_40_493_60, 92_430_000, '2026-12-11'],
+    ]);
+    // 21 Dec: the statement for 15 Dec says $1,700. The 18 Dec copy takes the new dollars at its own rate.
+    const usd15 = { cents: 1_700_00, rateMicros: 92_200_000, rateDate: '2026-12-15' };
+    expect((await saveMyTypedValues(db, userId, '2026-12-15', [{ holdingId: a.id, valuePaise: 1_56_740_00, usd: usd15 }], TODAY)).ok).toBe(true);
+    expect(rows()).toEqual([
+      ['2026-12-11', 1_520_00, 1_40_311_20, 92_310_000, '2026-12-11'],
+      ['2026-12-15', 1_700_00, 1_56_740_00, 92_200_000, '2026-12-15'],
+      // $1,700 at ₹92.43 is ₹1,57,131.
+      ['2026-12-18', 1_700_00, 1_57_131_00, 92_430_000, '2026-12-15'],
+    ]);
+    const after = (await mine(db, userId)).find((x) => x.id === a.id) as TypedAccount;
+    expect(after.lastUsd?.cents).toBe(1_700_00);
+    expect(after.lastTypedDate).toBe('2026-12-15');
+    // A Refresh now copies $1,700, not $1,520.
+    await refreshMyUsdRates(db, userId, rateOf(92_500_000, '2026-12-21'), TODAY);
+    expect(rows().at(-1)).toEqual([TODAY, 1_700_00, 1_57_250_00, 92_500_000, '2026-12-15']);
+  });
+
+  it('a value typed for an earlier day leaves a later typed value and its copies alone', async () => {
+    const { fake, db, userId } = await signIn();
+    const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
+    const usd16 = { cents: 1_800_00, rateMicros: 92_000_000, rateDate: '2026-12-16' };
+    expect((await saveMyTypedValues(db, userId, '2026-12-16', [{ holdingId: a.id, valuePaise: 1_65_600_00, usd: usd16 }], TODAY)).ok).toBe(true);
+    await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), '2026-12-18');
+    const usd14 = { cents: 1_600_00, rateMicros: 92_100_000, rateDate: '2026-12-14' };
+    expect((await saveMyTypedValues(db, userId, '2026-12-14', [{ holdingId: a.id, valuePaise: 1_47_360_00, usd: usd14 }], TODAY)).ok).toBe(true);
+    const by = (d: string) => (fake.snapshot().holding_values ?? []).find((v) => v.holding_id === a.id && v.value_date === d);
+    expect(by('2026-12-16')).toMatchObject({ usd_cents: 1_800_00, usd_typed_on: '2026-12-16' });
+    expect(by('2026-12-18')).toMatchObject({ usd_cents: 1_800_00, usd_typed_on: '2026-12-16' });
+  });
+
+  it('typing the same dollars again counts as typing them', async () => {
+    const { db, userId } = await signIn();
+    const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
+    const usd = { cents: 1_520_00, rateMicros: 92_430_000, rateDate: '2026-12-18' };
+    expect((await saveMyTypedValues(db, userId, TODAY, [{ holdingId: a.id, valuePaise: 1_40_493_60, usd }], TODAY)).ok).toBe(true);
+    const after = (await mine(db, userId)).find((x) => x.id === a.id) as TypedAccount;
+    expect(after.lastTypedDate).toBe(TODAY);
+    expect(dueTypedAccounts([after], TODAY)).toEqual([]);
+  });
+
   it('saves nothing and says so when the rate cannot be fetched', async () => {
     const { fake, db, userId } = await signIn();
     await addUsd(db, userId);

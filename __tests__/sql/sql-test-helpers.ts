@@ -29,6 +29,9 @@ export const DROP_ROLLBACK = 'supabase/ROLLBACK_20261221_drop_old_tables.md';
 export const USD_MIGRATION = 'supabase/migrations/20261222000000_us_stocks_dollars.sql';
 export const USD_VERIFY = 'supabase/verify_20261222_us_stocks_dollars.sql';
 export const USD_ROLLBACK = 'supabase/ROLLBACK_20261222_us_stocks_dollars.md';
+export const TYPED_ON_MIGRATION = 'supabase/migrations/20261223000000_us_stocks_typed_on.sql';
+export const TYPED_ON_VERIFY = 'supabase/verify_20261223_us_stocks_typed_on.sql';
+export const TYPED_ON_ROLLBACK = 'supabase/ROLLBACK_20261223_us_stocks_typed_on.md';
 
 export function repoFileExists(rel: string): boolean {
   return existsSync(resolve(REPO_ROOT, rel));

@@ -59,8 +59,9 @@ export interface TypedAccount {
   /** The dollars, the rate and the rate's date of the latest value, when it was saved in dollars. */
   lastUsd: UsdValue | null;
   /**
-   * The day the latest value was typed. A rate update saves the same dollars on a later day,
-   * which does not count as typing them. Equal to lastDate for a value without dollars.
+   * The day the latest value was typed. A rate update saves a copy of the dollars on a later day,
+   * which keeps the day they were typed (usd_typed_on). Equal to lastDate for a value without
+   * dollars.
    */
   lastTypedDate: string | null;
 }
@@ -77,6 +78,12 @@ export interface TypedValueItem {
   valuePaise: number;
   /** Only for a US stocks account. valuePaise must be usdToPaise(cents, rateMicros). */
   usd?: UsdValue | null;
+  /**
+   * The day the dollars were typed, for a rate copy of dollars typed earlier. Left out, the
+   * dollars count as typed for the day being saved, and the database then gives the same dollars
+   * to later copies of older dollars.
+   */
+  usdTypedOn?: string;
 }
 
 /** True when the account is typed in dollars: a US stocks account that is not an Earlier total. */
@@ -219,7 +226,8 @@ function validUsd(usd: UsdValue, valuePaise: number, date: string): boolean {
 function validItems(items: readonly TypedValueItem[], date: string, usdIds: ReadonlySet<string>): boolean {
   return items.every((i) => {
     if (!UUID_RE.test(i.holdingId) || !validValue(i.valuePaise)) return false;
-    if (!i.usd) return true;
+    if (!i.usd) return i.usdTypedOn === undefined;
+    if (i.usdTypedOn !== undefined && !(isDate(i.usdTypedOn) && i.usdTypedOn <= date)) return false;
     return usdIds.has(i.holdingId) && validUsd(i.usd, i.valuePaise, date);
   });
 }
@@ -257,7 +265,7 @@ async function readTyped(db: Db, memberId: string): Promise<TypedAccount[]> {
       if (page >= MAX_PAGES) throw new Error('too many values');
       const res = await db
         .from('holding_values')
-        .select('id, holding_id, value_date, value_paise, source, usd_cents, fx_rate_micros, fx_rate_date')
+        .select('id, holding_id, value_date, value_paise, source, usd_cents, fx_rate_micros, fx_rate_date, usd_typed_on')
         .eq('member_id', memberId)
         .in('holding_id', ids)
         .order('id', { ascending: true })
@@ -299,6 +307,7 @@ interface ValueRow {
   usd_cents?: number | null;
   fx_rate_micros?: number | null;
   fx_rate_date?: string | null;
+  usd_typed_on?: string | null;
 }
 
 function usdOf(v: ValueRow): UsdValue | null {
@@ -307,10 +316,11 @@ function usdOf(v: ValueRow): UsdValue | null {
 }
 
 /**
- * The day the newest value was typed, from values sorted newest first. A run of values with the
- * same dollars is one typed value that rate updates copied forward, so it counts from its first day.
+ * The day the newest value was typed, from values sorted newest first: its usd_typed_on. A row
+ * saved before that column existed falls back to the first day of its run of equal dollars.
  */
 function typedDate(newestFirst: readonly ValueRow[]): string {
+  if (typeof newestFirst[0].usd_typed_on === 'string') return newestFirst[0].usd_typed_on;
   const cents = newestFirst[0].usd_cents;
   if (typeof cents !== 'number') return newestFirst[0].value_date;
   let day = newestFirst[0].value_date;
@@ -344,6 +354,7 @@ async function saveValues(db: Db, memberId: string, date: string, items: readonl
       usd_cents: i.usd ? i.usd.cents : null,
       fx_rate_micros: i.usd ? i.usd.rateMicros : null,
       fx_rate_date: i.usd ? i.usd.rateDate : null,
+      usd_typed_on: i.usd ? (i.usdTypedOn ?? date) : null,
     })),
     p_source: 'manual',
   });
@@ -511,7 +522,8 @@ export async function refreshMyUsdRates(
       }
       const paise = usdToPaise(u.cents, rateMicros);
       if (paise === null) continue;
-      items.push({ holdingId: a.id, valuePaise: paise, usd: { cents: u.cents, rateMicros, rateDate } });
+      // A copy, so it keeps the day the dollars were typed and changes no other day.
+      items.push({ holdingId: a.id, valuePaise: paise, usd: { cents: u.cents, rateMicros, rateDate }, usdTypedOn: a.lastTypedDate ?? a.lastDate ?? today });
     }
     // Say the rate the accounts actually use, which can be a later one typed by hand.
     if (items.length === 0) return { kind: 'upToDate', rate: kept.size === 1 ? [...kept.values()][0] : null };
