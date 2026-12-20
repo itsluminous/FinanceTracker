@@ -26,7 +26,7 @@ Rejected: the hard-coded HDFC note (only HDFC has the password-reset reaction), 
 - R2-S2: its proposed fix was rejected because it conflicts with R2-C3.
 - R2-C6, second half, and R3-C4 and R3-S2 with it: a LocalPolicyStore that cannot be read stays unvouched for up to 7 days. Deferred.
 - The R2 focus fix is INFERRED: jsdom cannot tell the old code from the new.
-- R3-S3: the Add dialog does not say the app will fill. Deferred to the mockup pick.
+- R3-S3: the Add dialog does not say the app will fill. Deferred to the mockup pick; resolved after round 6 (see below).
 - R3-S5: the refusal is a plain Error, so the step reads as host_error. Deferred.
 - R3-S1: deleting and re-adding a capped login now keeps the hold, on this device only.
 - R4-C5 and R4-A6: accepted as they are.
@@ -44,9 +44,14 @@ Rejected: the hard-coded HDFC note (only HDFC has the password-reset reaction), 
 - C7, nit, pre-existing: the fake database does not model the cap trigger.
 - A1 to A4, nits: the resetCapNotKept text merges three causes; the capNotKept wording; the busy Delete dialog cannot be left on a stalled connection, has no try/finally and its X does not show as unavailable; ResetDialog still uses `disabled={busy}`.
 
+## After the review rounds
+
+The option D screen (the "Logs in:" line, Change and the sheet), the mode group in the Add dialog and the "Fully automatic" label were built after round 6 and have had no review round. Tests cover them (`__tests__/settings`, 3 files, 28 tests), including an end-to-end run where a "Fully automatic" login hits HDFC's password-reset prompt and the next run types the login.
+
 ## Residuals
 
 - R3-S1 and R5-S7: the hold after deleting a capped login lives on the device. Another device, cleared site data or a clock set ahead loses it. A full fix needs a schema change.
+- R3-S3 (the Add dialog did not say the app will fill) is resolved: the dialog now names the mode.
 - R6-S1: a second login of the same bank, added while the capped one exists, starts uncapped.
 - Test rig: a NotFoundError from React's removeChild shows in some jsdom runs after a dialog closes. It does not fail any test.
 

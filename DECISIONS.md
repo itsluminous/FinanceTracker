@@ -5,9 +5,17 @@ kupraki reported that on the installed v0.0.1 APK, Refresh opens the HDFC page a
 ## Decided by kupraki
 
 - **Every login fills by default.** kupraki answered on 20 Dec 2026: "Start new HDFC logins at filling — all logins should autofill. This is the point of having vault". Settings > Accounts saves a new HDFC or PNB login at "Fill my login, I tap Login" (`defaultLoginMode`, commit fea9c32). This replaces the first round's call to keep new logins at typing.
-- **Mockups before keeping the screen.** Asked whether to keep the built "How the app logs in" radio group, kupraki chose "Show mockup options first". The pick is open: four options in [login-fill-mockups.html](login-fill-mockups.html).
+- **Mockups before keeping the screen.** Asked whether to keep the built "How the app logs in" radio group, kupraki chose "Show mockup options first". Four options were drawn in [login-fill-mockups.html](login-fill-mockups.html).
+- **Option D, and BankrollTracker's behaviour.** kupraki picked "One 'Logs in:' line with Change" and wrote: "I want the automation to behave exactly as it does in /Users/kupraki/repo/BankrollTracker. When adding logins in account, users can choose whether it is fully automatic, or autofill with user login, or user types login. Also, in Bankrolltracker, if user chooses automatic, and if login fails, the app automatically switches that toggle to manual for next run for that account". He then said not to ask again and to build it.
 
 ## Decisions to evaluate
+
+- **The Add dialog offers the three modes.** After the provider is picked, a "How the app logs in" group lists "I type the login", "Fill my login, I tap Login" and "Fully automatic", starting at "Fill my login, I tap Login", kupraki's earlier default. A provider that offers one mode shows no group. A login re-added under a deleted capped login's hold is still saved at typing. BankrollTracker's own add dialog has no mode choice (its choice is on the card); this follows kupraki's description instead.
+- **"Fully automatic" is the label for auto**, BankrollTracker's word. The other two labels already matched.
+- **The switch to typing after a failed login is the security-prompt cap, as in BankrollTracker.** BankrollTracker lowers a login only in `onSecurityPrompt`: `capAfterSecurityPrompt` caps it at user_types for 7 days and keeps the person's choice. This app's engine is a port of the same logic. The card now shows it: "Logs in: I type the login", a Paused badge, the date of the prompt and the date filling can be allowed again.
+- **A rejected password does not lower the mode**, as in BankrollTracker, where `login_rejected`, `captcha_wrong` and `locked` block retries until `clearLoginBlock` and leave the mode alone.
+- **The card line shows the mode the next run will use**, not the saved choice, so a paused login reads "I type the login". The sheet still shows the saved choice and the pause notice.
+- **The sheet opens on the checked option.** Radix focuses the first radio; on open the sheet moves focus to the checked one, as Tab into the group would.
 
 - **Logins saved before this release move to filling, as a data migration.** Every existing login is at user_types, because nothing could set the mode. `supabase/migrations/20261224000000_logins_fill_by_default.sql` moves HDFC and PNB logins at user_types to autofill, and records each one in an owner-only list table so `supabase/ROLLBACK_20261224_logins_fill_by_default.md` can put them back. No table, column, default or policy changes. The column default stays user_types, because the app writes the mode on insert and a row made any other way should still start at typing. The cap trigger runs only when the cap columns change, so a capped login keeps its cap and still types nothing until its cool-off ends. Not run against any database; applying it needs kupraki's go-ahead.
 - **Only HDFC and PNB.** They are the only providers whose reader can fill (`offeredLoginModes` gives all three modes). Every other provider offers typing only and is not touched.
@@ -26,4 +34,4 @@ kupraki reported that on the installed v0.0.1 APK, Refresh opens the HDFC page a
 
 - No package.json or Gradle dependency, no .env.local, nothing run against live Supabase.
 - No change to the HDFC or PNB adapters, the native fill code or Settings > Vault.
-- No app code after 179c043: the mockups are a standalone HTML file.
+- No change to the engine or the cap logic: the BankrollTracker behaviour was already ported, and only the screens changed.
