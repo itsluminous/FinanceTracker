@@ -24,6 +24,7 @@ where exists (select 1 from cron.job where jobname = 'purge-refresh-history');
 drop trigger if exists on_auth_user_link_family_invitations on auth.users;
 
 drop table if exists
+  public.migration_20261224_login_mode_before,
   public.refresh_steps, public.refresh_runs, public.category_values, public.holding_values,
   public.holdings, public.provider_login_secrets, public.provider_logins, public.vault_keys,
   public.family_members, public.families;

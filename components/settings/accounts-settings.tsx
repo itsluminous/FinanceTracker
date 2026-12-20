@@ -1,6 +1,5 @@
 'use client';
 
-import { format } from 'date-fns';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Pencil, PlusCircle, Trash2 } from 'lucide-react';
@@ -179,18 +178,18 @@ function chosenMode(provider: ProviderEntry, picked: LoginMode | null): LoginMod
  * a hold left by a capped login of this bank deleted on this device, the new login is saved at
  * typing whatever is picked, so the choice is not offered and a line says why (D1-C3).
  */
+const heldLineId = (idBase: string) => `${idBase}-mode-held`;
+
 function AddLoginMode({ provider, mode, onChange, busy, held, idBase }: { provider: ProviderEntry; mode: LoginMode; onChange: (m: LoginMode) => void; busy: boolean; held: CapHold | null; idBase: string }) {
   const offered = offeredLoginModes(provider);
   if (offered.length < 2) return null;
   const noteId = `${idBase}-mode-hdfc`;
   if (held) {
     return (
-      <div className="space-y-1">
-        <p className="text-sm font-medium">{t('accounts.loginMode.title')}</p>
-        <p className="text-sm" data-testid="add-login-mode-held">
-          {held.promptAt !== null
-            ? t('accounts.loginMode.addHeld', { date: format(new Date(held.until), 'd MMM yyyy') })
-            : t('accounts.loginMode.addHeldUnchecked')}
+      <div className="space-y-1" role="group" aria-labelledby={`${idBase}-mode-held-title`}>
+        <p id={`${idBase}-mode-held-title`} className="text-sm font-medium">{t('accounts.loginMode.title')}</p>
+        <p id={heldLineId(idBase)} className="text-sm" data-testid="add-login-mode-held">
+          {held.promptAt !== null ? t('accounts.loginMode.addHeld') : t('accounts.loginMode.addHeldUnchecked')}
         </p>
       </div>
     );
@@ -213,7 +212,7 @@ function AddLoginMode({ provider, mode, onChange, busy, held, idBase }: { provid
               aria-disabled={busy || undefined}
               aria-labelledby={`${idBase}-mode-${m}-name`}
               aria-describedby={`${idBase}-mode-${m}`}
-              className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]"
+              className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))] aria-disabled:opacity-50"
             />
             <span className="min-w-0">
               <span id={`${idBase}-mode-${m}-name`} className="block text-sm font-medium">{t(MODE_NAME[m])}</span>
@@ -291,6 +290,12 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
       // typing with the cap on its own row, in the same insert. A hold the device could not read
       // starts it at typing without a cap.
       const hold = capHoldFor(user.id, provider.id, Date.now());
+      // The dialog showed the hold read when the provider was picked. If it has changed since, show
+      // the new one and save nothing yet, so what is saved is what the dialog said (D2-S3, D2-C2).
+      if (!!hold !== !!held || (hold && held && hold.promptAt !== held.promptAt)) {
+        setHeld(hold);
+        return;
+      }
       const capAtTyping = hold && hold.promptAt !== null ? { promptAt: hold.promptAt, blockedUntil: hold.until } : undefined;
       const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: hold ? 'user_types' : chosenMode(provider, mode), capAtTyping, secrets });
       if (!saved.ok) {
@@ -363,7 +368,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" form={`${base}-form`} disabled={busy || !provider || vault.status !== 'unlocked'}>
+            <Button type="submit" form={`${base}-form`} disabled={busy || !provider || vault.status !== 'unlocked'} aria-describedby={held && provider && offeredLoginModes(provider).length > 1 ? heldLineId(base) : undefined}>
               {busy ? t('common.saving') : t('accounts.save')}
             </Button>
           </DialogFooter>

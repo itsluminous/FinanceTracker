@@ -36,6 +36,13 @@ describe('logins fill by default: migration', () => {
     expect(sql).toContain(`where l.provider in(${fillers.join(',')})`);
   });
 
+  it('stops, before it makes or changes anything, when the app is already in use (D2-S1)', () => {
+    const guard = "if exists(select 1 from public.provider_logins where provider in('hdfc','pnb') and login_mode <> 'user_types') then";
+    expect(sql).toContain(guard);
+    expect(sql.indexOf(guard)).toBeLessThan(sql.indexOf('create table public.migration_20261224_login_mode_before'));
+    expect(sql.indexOf("if to_regclass('public.migration_20261224_login_mode_before')")).toBeLessThan(sql.indexOf('create table public.migration_20261224_login_mode_before'));
+  });
+
   it('stops on a second run, and keeps its list away from the app', () => {
     expect(sql).toMatch(/if to_regclass\('public\.migration_20261224_login_mode_before'\) is not null then\s+raise notice '[^']*';\s+return;/);
     expect(sql).toContain('enable row level security');
@@ -44,6 +51,19 @@ describe('logins fill by default: migration', () => {
 });
 
 describe('logins fill by default: verify and rollback', () => {
+  it('the verify script checks the moved logins and every right on the list table (D1-C5, D1-S5)', () => {
+    const v = readRepoFile(VERIFY);
+    expect(v).toContain("'every listed login is now at autofill'");
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      expect(v).toContain(`has_table_privilege('${role}', 'public.migration_20261224_login_mode_before', 'select,insert,update,delete,truncate,references,trigger')`);
+    }
+  });
+
+  it('the families rollback drops the list table before provider_logins (D2-S4)', () => {
+    const md = readRepoFile('supabase/ROLLBACK_20261213_families_schema.md');
+    expect(md).toMatch(/drop table if exists\s+public\.migration_20261224_login_mode_before,[\s\S]*public\.provider_logins/);
+  });
+
   it('the verify script holds only queries and writes nothing', () => {
     const stmts = statementsOf(VERIFY);
     expect(stmts.length).toBeGreaterThan(0);

@@ -116,10 +116,13 @@ export function LoginModeControl({
   useEffect(
     // A run started from this page (the header menu's Refresh) can cap the login while the card is
     // shown: read the cap again whenever the shared store writes this login's policy (D1-C2).
-    () => onLoginPolicyWritten((id) => {
-      if (id === loginId) void readPolicy();
-    }),
-    [loginId, readPolicy],
+    () =>
+      offered.length > 1
+        ? onLoginPolicyWritten((id) => {
+            if (id === loginId) void readPolicy();
+          })
+        : undefined,
+    [loginId, readPolicy, offered.length],
   );
 
   const cap = policy?.modeCap ?? null;
@@ -189,6 +192,8 @@ export function LoginModeControl({
         break;
       }
       lastSaved = target;
+      // The card states what the database holds after each save, not only after the last (D2-C8).
+      setSaved(target);
       const wanted = queued.current;
       if (wanted === null || wanted === lastSaved) break;
       target = wanted;
@@ -284,7 +289,9 @@ export function LoginModeControl({
   const runs: LoginMode = capped && cap !== null && rank(cap) < rank(savedShown) ? cap : savedShown;
   const lowered = runs !== savedShown;
   const hdfcNoteId = `${base}-hdfc`;
-  const groupDescribed = [described, provider.id === 'hdfc' ? hdfcNoteId : null].filter(Boolean).join(' ') || undefined;
+  const savedChoiceId = `${base}-savedChoice`;
+  const showSavedChoice = capped && lowered && !unvouched;
+  const groupDescribed = [described, showSavedChoice ? savedChoiceId : null, provider.id === 'hdfc' ? hdfcNoteId : null].filter(Boolean).join(' ') || undefined;
   const cardErrorId = `${base}-card-error`;
   /** The line under the card's mode while a cap applies (BankrollTracker words the switched and the kept case apart). */
   const cardCapText = (): string => {
@@ -302,8 +309,10 @@ export function LoginModeControl({
   const openSheet = (o: boolean) => {
     setOpen(o);
     if (o) {
-      // A stale "Saved" from an earlier visit is not shown again, and the cap is read fresh (D1-A8, D1-C2).
+      // A stale "Saved" or error from an earlier visit is not shown again, and the cap is read fresh
+      // (D1-A8, D2-C3, D1-C2). One still in flight keeps its result.
       setStatus(null);
+      if (!saving.current && !checking.current && !raising) setError(null);
       void readPolicy();
     } else if (!saving.current && !checking.current && !raising) {
       setStatus(null);
@@ -322,7 +331,7 @@ export function LoginModeControl({
             </>
           ) : null}
         </p>
-        <Button ref={changeRef} variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => openSheet(true)} aria-haspopup="dialog" aria-label={t('accounts.loginMode.changeAria', { login: loginName })}>
+        <Button ref={changeRef} variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => openSheet(true)} aria-haspopup="dialog" aria-label={t('accounts.loginMode.changeAria', { login: loginName })} aria-describedby={!open && error ? cardErrorId : undefined}>
           {t('accounts.loginMode.change')}
         </Button>
       </div>
@@ -395,19 +404,19 @@ export function LoginModeControl({
       </div>
       {provider.id === 'hdfc' ? <p id={hdfcNoteId} className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
       {capped ? (
-        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} aria-describedby={coolOffEnd !== null ? `${base}-coolOff` : undefined} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
+        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} aria-describedby={[coolOffEnd !== null ? `${base}-coolOff` : null, showSavedChoice ? savedChoiceId : null].filter(Boolean).join(' ') || undefined} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
           <p id={noticeId}>
             {known && policy?.lastSecurityPromptAt != null
-              ? t('accounts.loginMode.paused', { date: day(policy.lastSecurityPromptAt) })
+              ? t(lowered ? 'accounts.loginMode.paused' : 'accounts.loginMode.pausedKept', { date: day(policy.lastSecurityPromptAt) })
               : t('accounts.loginMode.pausedNoDate')}
           </p>
-          {lowered ? <p>{t('accounts.loginMode.savedChoice', { mode: t(NAME[savedShown]) })}</p> : null}
+          {showSavedChoice ? <p id={savedChoiceId}>{t('accounts.loginMode.savedChoice', { mode: t(NAME[savedShown]) })}</p> : null}
           {unvouched ? (
-            <Button key="check" size="sm" variant="outline" onClick={() => void checkAgain()} aria-label={t('accounts.loginMode.checkAgainAria', { login: loginName })}>
+            <Button key="check" size="sm" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => void checkAgain()} aria-label={t('accounts.loginMode.checkAgainAria', { login: loginName })}>
               {t('accounts.loginMode.checkAgain')}
             </Button>
           ) : coolOffEnd === null ? (
-            <Button key="raise" size="sm" variant="outline" onClick={() => void raise()} aria-disabled={raising || undefined} aria-label={t('accounts.loginMode.raiseAria', { login: loginName })}>
+            <Button key="raise" size="sm" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => void raise()} aria-disabled={raising || undefined} aria-label={t('accounts.loginMode.raiseAria', { login: loginName })}>
               {t('accounts.loginMode.raise')}
             </Button>
           ) : (

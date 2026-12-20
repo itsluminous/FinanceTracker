@@ -197,6 +197,25 @@ describe('saving', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
+  it('an error from an earlier visit is not shown again on reopen (D2-C3, D2-A3)', async () => {
+    edit((st) => ((st.provider_logins ?? []).find((l) => l.id === loginId)!.login_mode = 'autofill'));
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} />);
+    const change = screen.getByRole('button', { name: /^Change how the app logs in to / });
+    fireEvent.click(change);
+    await new Promise((r) => setTimeout(r, 20));
+    edit((st) => (st.offline = true));
+    fireEvent.click(screen.getByRole('radio', { name: 'I type the login' }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // On the card, the error is tied to Change, where focus went back.
+    const alert = screen.getByRole('alert');
+    expect(change).toHaveAttribute('aria-describedby', alert.id);
+    edit((st) => (st.offline = false));
+    fireEvent.click(change);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('the Paused chip is inline, not a block inside the line (D1-A7)', async () => {
     edit((st) => Object.assign((st.provider_logins ?? []).find((l) => l.id === loginId)!, {
       login_mode: 'autofill', login_mode_cap: 'user_types', login_cap_reason: 'security_prompt',
@@ -306,7 +325,9 @@ describe('after a security prompt capped the login', () => {
     const card = screen.getByTestId(`login-mode-${loginId}`);
     await waitFor(() => expect(card).toHaveTextContent('Switched to "I type the login" after a security prompt on 19 Dec 2026. You can allow filling again from 26 Dec 2026.'));
     fireEvent.click(screen.getByRole('button', { name: /^Change how the app logs in to / }));
-    expect(screen.getByTestId(`login-mode-cap-${loginId}`)).toHaveTextContent('Your saved choice is "Fill my login, I tap Login". The app goes back to it once you allow filling again.');
+    expect(screen.getByTestId(`login-mode-cap-${loginId}`)).toHaveTextContent('Your saved choice is "Fill my login, I tap Login". The app goes back to it once you allow filling your login again.');
+    // Read with the checked option it explains (D2-A1).
+    expect(screen.getByRole('radiogroup')).toHaveAccessibleDescription(/Your saved choice is/);
   });
 
   it('after the cool-off the card says filling can be allowed now (D1-B3)', async () => {
@@ -323,7 +344,11 @@ describe('after a security prompt capped the login', () => {
     await waitFor(() => expect(card).toHaveTextContent('Filling is paused after a security prompt on 19 Dec 2026. You can allow filling again from 26 Dec 2026.'));
     expect(card).not.toHaveTextContent('Switched');
     fireEvent.click(screen.getByRole('button', { name: /^Change how the app logs in to / }));
-    expect(screen.getByTestId(`login-mode-cap-${loginId}`)).not.toHaveTextContent('Your saved choice');
+    const notice = screen.getByTestId(`login-mode-cap-${loginId}`);
+    expect(notice).not.toHaveTextContent('Your saved choice');
+    // The sheet words it as kept, as the card does (D2-B2).
+    expect(notice).toHaveTextContent('Filling is paused for this login after a bank security prompt on 19 Dec 2026.');
+    expect(notice).not.toHaveTextContent('is back to');
   });
 
   it('a cap the engine writes while the card is shown changes the line at once (D1-C2)', async () => {
