@@ -27,6 +27,15 @@ HIGH. The falsifier drives Settings and Refresh against the fake backend: red at
 - Moving existing HDFC and PNB logins to filling is a data migration, not a schema change: [20261224000000_logins_fill_by_default.sql](20261224000000_logins_fill_by_default.sql), with [verify_20261224_logins_fill_by_default.sql](verify_20261224_logins_fill_by_default.sql) and [ROLLBACK_20261224_logins_fill_by_default.md](ROLLBACK_20261224_logins_fill_by_default.md). The column default stays user_types. A capped login keeps its cap, because the cap trigger runs only when the cap columns change (LIVE, schema read).
 - Nothing was run against the live database or any database. Static checks pass, 197 tests ([sql-static.log](sql-static.log), LIVE). Applying it needs kupraki's go-ahead.
 
+## Decisions to evaluate
+
+Full list in [DECISIONS.md](DECISIONS.md). The main ones: existing HDFC and PNB logins move to filling by a data migration that keeps the column default; a capped login keeps its cap; the cap hold after a delete lives on the device.
+
+## Open questions
+
+- Which login-card layout, A to D? Asked of kupraki. Default taken until then: the built option cards (C) stay in the branch.
+- May the migration be applied, together with the release? Default taken: not applied anywhere.
+
 ## Mockups
 
 [login-fill-mockups.html](login-fill-mockups.html): one self-contained file, phone and desktop, light and dark, app tokens, made-up data. Each option shows the HDFC pause after its password-reset prompt and the PNB CAPTCHA.
