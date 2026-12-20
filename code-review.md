@@ -44,14 +44,33 @@ Rejected: the hard-coded HDFC note (only HDFC has the password-reset reaction), 
 - C7, nit, pre-existing: the fake database does not model the cap trigger.
 - A1 to A4, nits: the resetCapNotKept text merges three causes; the capNotKept wording; the busy Delete dialog cannot be left on a stalled connection, has no try/finally and its X does not show as unavailable; ResetDialog still uses `disabled={busy}`.
 
-## After the review rounds
+## Series D: the option D redesign
 
-The option D screen (the "Logs in:" line, Change and the sheet), the mode group in the Add dialog and the "Fully automatic" label were built after round 6 and have had no review round. Tests cover them (`__tests__/settings`, 3 files, 28 tests), including an end-to-end run where a "Fully automatic" login hits HDFC's password-reset prompt and the next run types the login.
+After kupraki picked option D, a new series reviewed the redesign (the "Logs in:" line, Change and the sheet, the Add dialog mode group, "Fully automatic", and the fill-by-default migration). Each round used four fresh reviewer subagents with /code-review: correctness, security (vault, decrypt path, cap), accessibility against the CCRs, and a read-only check against BankrollTracker. Round D1 started from 179c043, the last reviewed commit, and was given the R6 findings above that still apply. Counts are total / blocking / pre-existing.
+
+| Round | Diff reviewed | Findings | Outcome |
+|---|---|---|---|
+| D1 | 179c043..404f3e1 | 32 / 1 / 2 | Blocker D1-A1 (focus not returned to Change) fixed. All fixed in 8f05176 except D1-S4 (with R6-S1), D1-C7, D1-C8 deferred |
+| D2 | 404f3e1..8f05176 | 24 / 0 / 4 | Fixed in c2a970d except D2-C4 deferred and parts of D2-C5, D2-C6 |
+| D3 | 8f05176..c2a970d | 19 / 0 / 3 | Fixed in 5d87f98 and the docs commit, except D3-A4 accepted and part of D3-C4 |
+
+Rounds to pass: none of D1 to D3 came back clean. The series stopped at the three-round default with no blocker after D1 and no should-fix left open; the open items are nits. Dispositions per finding: `review-d1-dispositions.md`, `review-d2-dispositions.md`, `review-d3-dispositions.md`. Red and green logs: `d1-red.log`/`d1-green.log`, `d1-sql-red.log`/`d1-sql-green.log`, `d2-red.log`/`d2-green.log`, `d3-red.log`/`d3-green.log`.
+
+### Open from series D
+
+- D1-S4 and D3-C5: with R6-S1 and the schema residuals below.
+- D1-C7: before the first cap read, a capped login's line names its saved mode.
+- D1-C8: a list reload can remount an open sheet.
+- D2-C4: a background cap read can supersede a Check again or a raise, which then says nothing.
+- D2-C5 (part): an attempts-only write still makes each card of that login read once.
+- D3-A4: Check again, Allow and Change are 36 px on a wide touch screen (44 px below 640 px).
+- D3-C4 (part): no test for the card line between two queued saves, the one-mode subscription, or reopening during a slow save.
 
 ## Residuals
 
 - R3-S1 and R5-S7: the hold after deleting a capped login lives on the device. Another device, cleared site data or a clock set ahead loses it. A full fix needs a schema change.
 - R3-S3 (the Add dialog did not say the app will fill) is resolved: the dialog now names the mode.
+- The fill-by-default migration cannot tell a choice from the old default when every HDFC and PNB login is at typing (D3-C5). A run-once mark in DB_Setup.sql needs a schema change.
 - R6-S1: a second login of the same bank, added while the capped one exists, starts uncapped.
 - Test rig: a NotFoundError from React's removeChild shows in some jsdom runs after a dialog closes. It does not fail any test.
 
@@ -60,3 +79,9 @@ The option D screen (the "Logs in:" line, Change and the sheet), the mode group 
 Every lane exited 0, each judged by its own log and exit code: lint, typecheck, publish script (40 passed), `npm test` (137 files passed, 14 skipped, 2533 tests passed), build with `out/index.html`, check-export, cap sync, Gradle (`exit=0`), check-apk. Logs: `ci-*.log`.
 
 After 179c043 only docs and the migration files changed. `npx vitest run __tests__/sql`: 8 files, 197 tests passed, including the new static checks on the migration ([sql-static.log](sql-static.log)).
+
+## Checks after series D
+
+On fb68342, every lane exited 0, each judged by its own log: lint, typecheck, `npm test` (139 files, 2564 passed), publish script (40 passed), build with `out/index.html`, check-export, cap sync, Gradle, check-apk. Logs: `review-*.log`. `npm test` had failed on 5d87f98 because the dev-fake guard in `__tests__/removals.test.ts` counted the new test file under `lib/refresh-ui/__tests__`; fb68342 lets test code through, as `isTestCode` already defines.
+
+On a37d010, the merge of origin/main 6219497 (no conflicts, four vault files), every lane exited 0: `npm test` 139 files, 2568 passed. Its first run failed 5 engine and controller tests by timeout under load (`merge-test-run1.log`); the three files alone passed 85 of 85 (`merge-flaky-isolated.log`) and the whole run passed on rerun. Logs: `merge-*.log`.
