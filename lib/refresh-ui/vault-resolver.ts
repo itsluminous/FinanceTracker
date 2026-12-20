@@ -1,3 +1,4 @@
+import { loginModeOf } from '@/lib/db/provider-logins';
 import { getLoginSecretField } from '@/lib/db/refresh';
 import type { Db as SupabaseClient } from '@/lib/db/types';
 import { isSecretField } from '@/lib/providers/registry';
@@ -31,8 +32,8 @@ function checkAbort(signal?: AbortSignal): void {
  * - A row that is missing, damaged, changed, of another key version or bound
  *   (by the AAD) to another user, row or field: credentials_unreadable. No
  *   other row or value is ever tried instead.
- * - A login whose saved mode is user_types is never decrypted: the app types
- *   nothing for such a login.
+ * - A login whose saved mode is user_types, or which is capped at user_types
+ *   after a security prompt, is never decrypted: the app types nothing for it.
  * - A failed read is a plain error (the engine records host_error).
  */
 export function vaultCredentialResolver(client: SupabaseClient, vault: UnlockedVault): RunSecrets {
@@ -51,8 +52,10 @@ export function vaultCredentialResolver(client: SupabaseClient, vault: UnlockedV
       const mode = await client.from('provider_logins').select('login_mode, login_mode_cap').eq('id', loginId).maybeSingle();
       if (mode.error) throw new Error('The login could not be read');
       if (!mode.data) throw new SecretUnavailableError('credentials_unreadable');
-      const m = mode.data as { login_mode: string; login_mode_cap: string | null };
-      if (m.login_mode === 'user_types' || m.login_mode_cap === 'user_types') throw new Error('This login is typed by the person; the app fills nothing');
+      // Fails closed: a mode or cap outside the values the database allows reads as typing too.
+      const m = mode.data as { login_mode: unknown; login_mode_cap: unknown };
+      const capOk = m.login_mode_cap === null || m.login_mode_cap === 'autofill' || m.login_mode_cap === 'auto';
+      if (loginModeOf(m.login_mode) === 'user_types' || !capOk) throw new Error('This login is typed by the person; the app fills nothing');
       const row = await getLoginSecretField(client, loginId, ref.field);
       checkAbort(signal);
       if (!row) throw new SecretUnavailableError('credentials_unreadable');

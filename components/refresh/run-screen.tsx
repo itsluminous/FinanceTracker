@@ -63,7 +63,6 @@ function Hint({ icon, children, tone = 'info', testId }: { icon: ReactNode; chil
     <div
       className={cn('flex items-center gap-2 rounded-sm px-2 py-1 text-xs', tone === 'info' ? 'bg-secondary text-secondary-foreground' : 'bg-primary/20 text-foreground')}
       data-testid={testId}
-      role="status"
     >
       {icon}
       <span className="min-w-0">{children}</span>
@@ -215,8 +214,7 @@ export function RunScreen(props: RunScreenProps) {
   } else if (prompt && prompt.kind === 'login') {
     hint = (
       <div className="space-y-1 rounded-sm bg-primary/20 px-2 py-1" data-testid="login-prompt">
-        {/* Announced: it changes mid-login (tap Login, then finish), and the step line reads the same for every mode. */}
-        <p role="status" className="text-xs font-medium">{t(prompt.loginHelp === 'tap_login' ? 'refresh.bankPage.loginHintFilled' : prompt.loginHelp === 'finish' ? 'refresh.bankPage.loginHintFinish' : 'refresh.bankPage.loginHint')}</p>
+        <p className="text-xs font-medium">{t(prompt.loginHelp === 'tap_login' ? 'refresh.bankPage.loginHintFilled' : prompt.loginHelp === 'finish' ? 'refresh.bankPage.loginHintFinish' : 'refresh.bankPage.loginHint')}</p>
         <Countdown deadline={prompt.deadline} clock={clock} compact />
       </div>
     );
@@ -290,7 +288,12 @@ export function RunScreen(props: RunScreenProps) {
             {stepsOpen ? <ChevronUp className="ml-1 h-4 w-4" aria-hidden /> : <ChevronDown className="ml-1 h-4 w-4" aria-hidden />}
           </Button>
         </div>
-        {hint}
+        {/* One live region that stays mounted: each hint is read when it appears or changes (the login
+            hint changes mid-login, and the step line reads the same for every mode). The countdown
+            inside is role=timer with aria-live=off, so its ticks are not read. */}
+        <div role="status" data-testid="run-hint" className="empty:sr-only">
+          {hint}
+        </div>
         {prompt && prompt.inApp && (prompt.kind === 'otp' || prompt.kind === 'captcha') && (
           <CodePrompt prompt={prompt} providerName={(promptRow && providerOf?.(promptRow.loginId)) || (promptRow?.label ?? '')} clock={clock} onSubmit={onAnswer} onSkip={onSkip} showKeyboard={showKeyboard} focusMemory={focusMemory} compact />
         )}

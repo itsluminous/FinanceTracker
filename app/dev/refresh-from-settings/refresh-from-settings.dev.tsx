@@ -83,11 +83,7 @@ function StandInBankPage({ origin }: BankPageProps) {
   );
 }
 
-/**
- * Dev routes are public pages, so the app's own providers give them no user and no vault. This
- * reads the dev preview's signed-in user and mounts the app's VaultProvider for them, as
- * SecureProviders does on every other page.
- */
+/** Runs and steps in memory, the caps from the app's policy store (the fake's provider_logins rows). */
 function withAppPolicies(store: MemoryRefreshStore, db: Db): MemoryRefreshStore {
   const policies = appPolicyStore(db);
   store.getLoginPolicy = (id) => policies.getLoginPolicy(id);
@@ -95,6 +91,11 @@ function withAppPolicies(store: MemoryRefreshStore, db: Db): MemoryRefreshStore 
   return store;
 }
 
+/**
+ * Dev routes are public pages, so the app's own providers give them no user and no vault. This
+ * reads the dev preview's signed-in user and mounts the app's VaultProvider for them, as
+ * SecureProviders does on every other page.
+ */
 export function RefreshFromSettings({ pages }: { pages: Record<string, FakePage> }) {
   // Under plain npm run dev the session is the real Supabase project: this page lists and
   // decrypts made-up logins only, so it refuses to run there.

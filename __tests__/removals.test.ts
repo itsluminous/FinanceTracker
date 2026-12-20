@@ -134,7 +134,8 @@ describe('no amounts kept in localStorage', () => {
     // app lock writes its on, off and timeout setting to localStorage, and a
     // full load in the Android app writes one of the app's routes to
     // sessionStorage. The refresh keeps its per-login policy and attempt ledger (login ids, modes,
-    // codes and times) and the allowlisted refresh logs in localStorage. A shared day link opened
+    // codes and times) and the allowlisted refresh logs in localStorage, and, for a capped login
+    // deleted in its cool-off, the provider id and the cool-off's end. A shared day link opened
     // while signed out keeps its checked date in sessionStorage until sign-in. None of them holds an
     // amount or a secret.
     const setters = sourceFiles
@@ -149,6 +150,7 @@ describe('no amounts kept in localStorage', () => {
       'lib/diagnostics/store.ts',
       'lib/member-ticks.ts',
       'lib/native/full-load.ts',
+      'lib/refresh-ui/deleted-cap-hold.ts',
       'lib/refresh-ui/local-policy-store.ts',
     ]);
     const timer = readFileSync(path.join(ROOT, 'components/balance-visibility.tsx'), 'utf8');

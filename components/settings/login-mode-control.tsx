@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -34,7 +34,8 @@ function errorText(code: DbErrorCode): string {
 
 /**
  * How the refresh logs in to one login: the person types it, the app fills it and the person taps
- * Login, or the app also taps Login. A new login starts at typing (the column default). Only a
+ * Login, or the app also taps Login. A new login starts at filling where the provider offers it
+ * (kupraki's answer; Settings writes it on insert, see defaultLoginMode). Only a
  * provider whose reader runs in the Android app offers a choice, up to the most its reader allows.
  * The choice is the most the engine may do: a cap set after the bank's security prompt still
  * lowers it, and the options above that cap are shown as paused. The mode is not a secret, so no
@@ -71,21 +72,30 @@ export function LoginModeControl({
   const groupRef = useRef<HTMLDivElement>(null);
   /** The newest choice made while a save was in flight: saved when that save settles (the last choice wins). */
   const queued = useRef<LoginMode | null>(null);
-  /** Set when the cap notice (and the focused button in it) is about to go away: focus the choice after the commit. */
-  const focusAfterCommit = useRef(false);
+  /** Set when the focused button in the cap notice is about to go away: focus moves after the commit. */
+  const focusAfterCommit = useRef<'choice' | 'notice' | null>(null);
+  /** True from the start of a save loop to its end, in the same tick: the gate for a new save. */
+  const saving = useRef(false);
+  const savedRef = useRef<LoginMode>(mode);
+  /** The latest shown choice, for the raised status, which is set after an await. */
+  const shownRef = useRef<LoginMode>(mode);
+  const checking = useRef(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  /** The mode the person had chosen before this card was shown: still choosable while paused (the cap still applies). */
+  const chosenBefore = useRef<LoginMode>(mode);
 
-  /** Reads the cap. Returns what it read, or undefined when the read threw or a newer read took over. */
-  const readPolicy = useCallback(async (): Promise<LoginPolicy | null | undefined> => {
+  /** Reads the cap: the view read, 'failed' when the read threw, 'superseded' when a newer read took over. */
+  const readPolicy = useCallback(async (): Promise<LoginPolicy | null | 'failed' | 'superseded'> => {
     const g = ++gen.current;
     try {
       // The same store the engine reads, so a cap it wrote but the database has not confirmed shows too.
       const p = await appPolicyStore(db).getLoginPolicy(loginId);
-      if (g !== gen.current) return undefined;
+      if (g !== gen.current) return 'superseded';
       setPolicy(p);
       return p;
     } catch {
       // The engine still applies the real cap; the radios stay as saved.
-      return undefined;
+      return g === gen.current ? 'failed' : 'superseded';
     }
   }, [db, loginId]);
   useEffect(() => {
@@ -95,13 +105,18 @@ export function LoginModeControl({
 
   const cap = policy?.modeCap ?? null;
   const capped = offered.length > 1 && cap !== null && rank(cap) < rank(offered[offered.length - 1]);
-  useEffect(() => {
-    // After the render that removed the notice, not after the await: until then the checked radio
-    // may still be paused, and the button that had focus is about to go.
-    if (!focusAfterCommit.current || capped) return;
-    focusAfterCommit.current = false;
-    groupRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
-  }, [capped]);
+  const [focusTick, setFocusTick] = useState(0);
+  useLayoutEffect(() => {
+    // After the render that changed the notice, not after the await: until then the checked radio
+    // may still be paused, and the button that had focus is about to go. Before paint, so focus
+    // never rests on the page in between.
+    const want = focusAfterCommit.current;
+    if (!want) return;
+    if (want === 'choice' && capped) return;
+    focusAfterCommit.current = null;
+    if (want === 'choice') groupRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+    else noticeRef.current?.focus();
+  }, [capped, focusTick]);
 
   if (offered.length < 2) return null;
 
@@ -109,44 +124,62 @@ export function LoginModeControl({
   const current: LoginMode = queued.current ?? pending ?? saved;
   // A saved mode the provider no longer offers reads as its highest offer, as the engine lowers it.
   const shown: LoginMode = offered.includes(current) ? current : offered[offered.length - 1];
+  shownRef.current = shown;
   // A cap with no security prompt on record is one the store could not vouch for (it could not be
   // read), so its cool-off date is not real: offer Check again instead of a date.
   const known = policy?.lastSecurityPromptAt != null;
   /** A cap on a policy the store could not vouch for (no security prompt on record): its date is not real. */
-  const unvouchedCap = (p: LoginPolicy | null | undefined) => p != null && p.modeCap !== null && p.lastSecurityPromptAt == null;
+  const unvouchedCap = (p: LoginPolicy | null | 'failed' | 'superseded') => p === 'failed' || (p !== null && p !== 'superseded' && p.modeCap !== null && p.lastSecurityPromptAt == null);
 
   const choose = async (value: string) => {
     const next = value as LoginMode;
-    if (!offered.includes(next) || isPaused(next)) return;
-    if (pending !== null) {
+    if (!offered.includes(next)) return;
+    // A paused option is refused, except the one the person had chosen before: going back to it
+    // after reading the options with the arrow keys is no raise, as the cap still applies.
+    if (isPaused(next) && next !== chosenBefore.current) {
+      setError(null);
+      setStatus(t('accounts.loginMode.pausedRefused', { mode: t(NAME[next]) }));
+      return;
+    }
+    if (saving.current) {
       // A save is in flight: keep the newest choice, shown checked, and save it when that one settles.
       queued.current = next;
       setPending(next);
       return;
     }
-    if (next === saved) return;
+    if (next === savedRef.current) return;
+    saving.current = true;
     setPending(next);
     setError(null);
     setStatus(null);
     let target = next;
-    let lastSaved: LoginMode = saved;
+    let lastSaved: LoginMode = savedRef.current;
+    let failure: DbErrorCode | null = null;
     for (;;) {
       const result = await setProviderLoginMode(db, loginId, target);
       if (!result.ok) {
-        queued.current = null;
-        setPending(null);
-        setError(errorText(result.error));
-        return;
+        failure = result.error;
+        break;
       }
       lastSaved = target;
       const wanted = queued.current;
-      queued.current = null;
       if (wanted === null || wanted === lastSaved) break;
       target = wanted;
     }
+    // Ends in the same tick as the last await: a choice made after this starts a new save.
+    queued.current = null;
+    saving.current = false;
+    const changed = lastSaved !== savedRef.current;
+    savedRef.current = lastSaved;
     setSaved(lastSaved);
     setPending(null);
-    setStatus(t('accounts.loginMode.saved', { mode: t(NAME[lastSaved]) }));
+    if (failure) {
+      // What the database holds is shown, and said, next to the error.
+      setStatus(changed ? t('accounts.loginMode.saved', { mode: t(NAME[lastSaved]) }) : null);
+      setError(errorText(failure));
+    } else {
+      setStatus(t('accounts.loginMode.saved', { mode: t(NAME[lastSaved]) }));
+    }
   };
 
   const raise = async () => {
@@ -156,17 +189,20 @@ export function LoginModeControl({
     setStatus(null);
     try {
       const r = await raiseLoginModeCap(appPolicyStore(db), loginId, now());
-      if (r.ok) {
-        // The notice with this button goes away: focus moves to the choice it unlocked.
-        focusAfterCommit.current = true;
-        await readPolicy();
-        setStatus(t('accounts.loginMode.raised', { mode: t(NAME[shown]) }));
-      } else {
-        // Refused: read the cap again rather than trust the date, which a failed read makes up.
-        // A real cool-off shows from the policy read; an unreadable one falls to Check again.
-        const fresh = await readPolicy();
-        if (fresh === undefined || unvouchedCap(fresh)) setError(t('accounts.loginMode.checkFailed'));
+      // Either way the button may go: focus moves after the commit, to the choice if the cap is
+      // gone, otherwise to the notice, which says what is left.
+      focusAfterCommit.current = 'choice';
+      const fresh = await readPolicy();
+      if (fresh === 'superseded') return;
+      if (r.ok && fresh !== 'failed' && (fresh === null || fresh.modeCap === null)) {
+        setStatus(t('accounts.loginMode.raised', { mode: t(NAME[shownRef.current]) }));
+        return;
       }
+      focusAfterCommit.current = 'notice';
+      setFocusTick((n) => n + 1);
+      // Refused, or the read after it failed: the date comes only from a policy read with a prompt on record.
+      if (unvouchedCap(fresh)) setError(t('accounts.loginMode.checkFailed'));
+      else setStatus(t('accounts.loginMode.checkedPaused'));
     } catch {
       setError(t('accounts.loginMode.saveFailed'));
     } finally {
@@ -175,18 +211,28 @@ export function LoginModeControl({
   };
 
   const checkAgain = async () => {
+    // One check at a time: a second tap while one runs does nothing (not disabled, which drops focus).
+    if (checking.current) return;
+    checking.current = true;
     setError(null);
     setStatus(null);
-    focusAfterCommit.current = true;
-    const fresh = await readPolicy();
-    if (fresh === undefined || unvouchedCap(fresh)) {
-      focusAfterCommit.current = false;
-      setError(t('accounts.loginMode.checkFailed'));
-    } else if (fresh && fresh.modeCap !== null) {
-      focusAfterCommit.current = false;
-      setStatus(t('accounts.loginMode.checkedPaused'));
-    } else {
-      setStatus(t('accounts.loginMode.checkedClear'));
+    focusAfterCommit.current = 'choice';
+    try {
+      const fresh = await readPolicy();
+      if (fresh === 'superseded') return;
+      if (unvouchedCap(fresh)) {
+        focusAfterCommit.current = null;
+        setError(t('accounts.loginMode.checkFailed'));
+      } else if (fresh !== null && fresh !== 'failed' && fresh.modeCap !== null) {
+        // Still paused for real: the button may turn into the cool-off line, so focus the notice.
+        focusAfterCommit.current = 'notice';
+        setFocusTick((n) => n + 1);
+        setStatus(t('accounts.loginMode.checkedPaused'));
+      } else {
+        setStatus(t('accounts.loginMode.checkedClear'));
+      }
+    } finally {
+      checking.current = false;
     }
   };
 
@@ -221,10 +267,10 @@ export function LoginModeControl({
             <label
               key={m}
               htmlFor={id}
-              className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-border p-2.5 has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[[aria-disabled=true]]:cursor-not-allowed has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+              className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-border p-2.5 has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-aria-disabled:cursor-not-allowed has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
             >
               {/* Paused, not disabled: a disabled checked radio takes the whole group out of the Tab order. choose() refuses it. */}
-              <RadioGroupItem id={id} value={m} aria-disabled={paused || undefined} aria-labelledby={`${id}-name`} aria-describedby={`${id}-body`} className="mt-0.5" />
+              <RadioGroupItem id={id} value={m} aria-disabled={paused || undefined} aria-labelledby={`${id}-name`} aria-describedby={`${id}-body`} className="mt-0.5 aria-disabled:opacity-50" />
               <span className="min-w-0">
                 <span id={`${id}-name`} className={paused && shown !== m ? 'block text-sm font-medium text-muted-foreground' : 'block text-sm font-medium'}>
                   {t(NAME[m])}
@@ -241,18 +287,18 @@ export function LoginModeControl({
       </div>
       {provider.id === 'hdfc' ? <p className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
       {capped ? (
-        <div className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm" data-testid={`login-mode-cap-${loginId}`}>
+        <div ref={noticeRef} tabIndex={-1} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
           <p id={noticeId}>
             {known && policy?.lastSecurityPromptAt != null
               ? t('accounts.loginMode.paused', { date: day(policy.lastSecurityPromptAt) })
               : t('accounts.loginMode.pausedNoDate')}
           </p>
           {unvouched ? (
-            <Button size="sm" variant="outline" onClick={() => void checkAgain()} aria-label={t('accounts.loginMode.checkAgainAria', { login: loginName })}>
+            <Button key="check" size="sm" variant="outline" onClick={() => void checkAgain()} aria-label={t('accounts.loginMode.checkAgainAria', { login: loginName })}>
               {t('accounts.loginMode.checkAgain')}
             </Button>
           ) : coolOffEnd === null ? (
-            <Button size="sm" variant="outline" onClick={() => void raise()} disabled={raising} aria-label={t('accounts.loginMode.raiseAria', { login: loginName })}>
+            <Button key="raise" size="sm" variant="outline" onClick={() => void raise()} disabled={raising} aria-label={t('accounts.loginMode.raiseAria', { login: loginName })}>
               {t('accounts.loginMode.raise')}
             </Button>
           ) : (

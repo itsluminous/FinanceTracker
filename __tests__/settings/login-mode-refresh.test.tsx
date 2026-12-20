@@ -259,6 +259,38 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(step).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });
   }, 120_000);
 
+  it('a capped login deleted and added again inside its cool-off starts at "I type the login" (R3-S1)', async () => {
+    const first = await addHdfcLoginInSettings();
+    const now = Date.now();
+    const state = fake.snapshot();
+    Object.assign((state.provider_logins ?? []).find((l) => l.id === first)!, {
+      login_mode_cap: 'user_types',
+      login_cap_reason: 'security_prompt',
+      login_cap_set_at: new Date(now - 60_000).toISOString(),
+      login_cap_blocked_until: new Date(now + 7 * 24 * 3600_000).toISOString(),
+    });
+    fake.reset(state);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete HDFC Bank, Savings' }));
+    const confirm = await screen.findByRole('dialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete login' }));
+    await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toEqual([]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
+    if (within(dialog).queryByLabelText('Passphrase')) {
+      type('Passphrase', PASSPHRASE, dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+    }
+    await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
+    type('Name', 'Savings', dialog);
+    type('Customer ID', SENTINEL.username, dialog);
+    type('Password', SENTINEL.password, dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(1));
+    expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types');
+  }, 120_000);
+
   it('a login saved as "Fill my login" but capped after a security prompt runs as typing: no vault prompt, nothing filled', async () => {
     const id = await addHdfcLoginInSettings();
     expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill');

@@ -23,7 +23,7 @@ export interface ProviderLogin {
   provider: string;
   label: string;
   memberId: string;
-  /** How the refresh logs in (provider_logins.login_mode). A new login starts at the column default, user_types. */
+  /** How the refresh logs in (provider_logins.login_mode). Settings saves a new login at defaultLoginMode (filling where offered); a row made any other way gets the column default, user_types. */
   loginMode: LoginMode;
   savedFields: SecretField[];
   holdings: LoginHolding[];

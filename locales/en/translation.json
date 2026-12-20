@@ -617,6 +617,7 @@
   "accounts.loginMode.coolOff": "You can allow filling your login again from {date}.",
   "accounts.loginMode.checkAgain": "Check again",
   "accounts.loginMode.checkAgainAria": "Check again for {login}",
+  "accounts.loginMode.pausedRefused": "{mode} is paused. Your choice is unchanged.",
   "accounts.loginMode.checkedClear": "Checked. Filling your login is not paused.",
   "accounts.loginMode.checkedPaused": "Checked. Filling your login is still paused.",
   "accounts.loginMode.checkFailed": "The app could not check this login's setting. Check your connection and try again.",

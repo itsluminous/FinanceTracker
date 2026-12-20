@@ -35,6 +35,8 @@ import {
   type SecretField,
 } from '@/lib/providers/registry';
 import { PAGES } from '@/lib/routes';
+import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
+import { holdCapOnDelete, startModeFor } from '@/lib/refresh-ui/deleted-cap-hold';
 import { MAX_FIELD_BYTES, toSecretRow, type SecretRowColumns, type UnlockedVault } from '@/lib/vault';
 
 const LABEL_MAX = 100;
@@ -204,7 +206,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
         setError(t('accounts.error.encrypt'));
         return;
       }
-      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: defaultLoginMode(provider), secrets });
+      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: startModeFor(provider.id, defaultLoginMode(provider), Date.now()), secrets });
       if (!saved.ok) {
         setError(dbErrorText(saved.error));
         return;
@@ -383,7 +385,11 @@ function DeleteDialog({ login, onOpenChange, onDeleted, onReturnFocus }: { login
     if (!db || !login) return;
     setBusy(true);
     setError(null);
+    // A cap on this login goes with its row: keep its cool-off on the device, so a login added
+    // again for the same bank starts at typing until it ends.
+    const policy = await appPolicyStore(db).getLoginPolicy(login.id).catch(() => null);
     const done = await deleteProviderLogin(db, login.id);
+    if (done.ok) holdCapOnDelete(login.provider, policy, Date.now());
     setBusy(false);
     if (!done.ok) {
       setError(t('accounts.error.deleteFailed'));

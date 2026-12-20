@@ -14,9 +14,9 @@
  *   --> Logout, then its confirmation.
  *
  * HDFC showed a "Please reset your password!" modal when a script logged in.
- * The default mode is user_types; the faster modes are the person's choice in
- * Settings, which tells them to pick one only after the HDFC test in the
- * Android app showed no reset-password prompt.
+ * kupraki chose that a new login starts at autofill (the app fills, the person
+ * taps Login); the person can change it per login in Settings, and the
+ * security prompt still caps the login back to user_types for the cool-off.
  * - user_types: the app fills and clicks nothing until /retail-app/dashboard;
  *   the person types, taps and enters the OTP on the bank page.
  * - autofill: the engine fills Customer ID and password; the person taps Login.
@@ -930,9 +930,9 @@ export const hdfcAdapter: ProviderAdapter = {
   layouts: ['desktop', 'mobile'],
   // The OTP-method, Proceed Here and select-context pages are login views; no CAPTCHA page.
   views: ['login', 'otp', 'home', 'accounts', 'fds', 'security_prompt', 'unknown'],
-  // The owner chose to allow all three modes. HDFC flagged a script login with its reset-password
-  // modal: the security prompt caps the login back to user_types, and Settings says to use the
-  // faster modes only after the HDFC test in the Android app showed no such prompt.
+  // The owner chose to allow all three modes, and that a new login starts at autofill. HDFC
+  // flagged a script login with its reset-password modal: the security prompt caps the login back
+  // to user_types, and Settings' HDFC note says so where the mode is chosen.
   maxLoginMode: ENTRY.maxLoginMode,
   // One Login tap per login step in auto: a login page that would need a second tap ends the step.
   maxLoginSubmits: 1,
