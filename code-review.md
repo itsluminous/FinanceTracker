@@ -1,69 +1,46 @@
-# Code review: US stocks in dollars
+# Code review: Refresh fills the saved login when the login asks for it
 
-A review subagent read the committed diff from 99f062a with three lenses: correctness (rate date, rounding to the paisa, history unchanged), security (the new origin, what is sent, logs) and accessibility. It had no browser or server, so it read the code and ran the tests.
+Reviewer: an adversarial subagent pipeline with three lenses (correctness, security, accessibility), run on the full uncommitted diff (16 files, +880/−12). It found no blocker. The refresh-autofill worker then fixed or deferred each finding below and re-ran every ci.yml step.
 
-Round 1: CHANGES. 1 major, 11 minor, 5 nits. Fixed in 327db88, except the items marked below.
-Round 2: PASS. 0 major, 3 minor, 7 nits. Fixed in 454227d, except the items marked below.
-Round 3: CHANGES. 1 major, 2 minor, 3 nits, on the typed-on column kupraki chose for R1-1 (0a12702). Fixed in 8c771de.
-Round 4: PASS. 0 major, 1 minor, 3 nits. Fixed in a9cd476.
+## Should-fix
 
-## Round 1
+| ID | Finding | Disposition |
+|---|---|---|
+| CR-1 | `/dev/refresh-from-settings` had no preview guard, so plain `npm run dev` would list and decrypt real logins against real Supabase. | **Fixed.** The page shows only "Start the app with npm run dev:preview…" unless `BACKEND_KIND === 'preview'`. New test `__tests__/dev-preview/refresh-from-settings-guard.test.tsx`, red without the check (`devguard-red.log`), green with it (`devguard-green.log`). |
+| CR-2 | In auto mode, or in autofill before the fill, the login hint said "Type your login…". | **Fixed.** `needs_user` now carries `loginHelp`: `tap_login` right after the app filled the form, `finish` for any other login page outside user_types. user_types keeps the old hint. |
+| CR-3 | PNB autofill asks the person for the CAPTCHA on the page, which the hint did not mention. | **Fixed in the copy.** The `tap_login` hint says "Type anything else the page asks for, such as the characters in a picture, then tap the site's own Login button." PNB keeps all three modes (DECISIONS.md). |
+| CR-4 | `needsVault` used the saved mode, so a login capped after a security prompt still asked for the passphrase. | **Fixed.** The controller asks for the vault only if `effectiveLoginMode(saved, adapter max, cap)` is not user_types. New test in `login-mode-refresh.test.tsx`: 1 unlock with the old controller (`capped-red.log`), 0 with the fix (`capped-green.log`). |
+| CR-5 | A cap read that failed showed a made-up cool-off date, and the raise button then said cool_off. | **Fixed.** A cap with no security prompt on record shows "…or the app could not check this login's setting" and a Check again button, never a date. Test added. |
+| CR-6 | `disabled = busy` dropped focus during a save, and the choice jumped back until the save ended. | **Fixed.** Radios stay enabled. The new choice shows at once and reverts if the save fails. The test checks focus and checked state during the save. |
+| CR-7 | The raise button announced nothing and left focus on a removed node. | **Fixed.** A status line says filling is allowed again, and focus moves to the checked radio. Tested. |
+| CR-8 | Paused options were not explained where they are. | **Fixed.** Each paused option's description starts "Paused.", and the group's `aria-describedby` points to the notice. Tested. |
+| CR-9 | Only the 16 px radio was a tap target. | **Fixed.** Each option is a `<label>` card, `min-h-11`, with a focus ring, as in accounts-settings. |
+| CR-10 | The selected card's description was about 3.9:1 contrast. | **Fixed.** Descriptions use `text-foreground`. |
+| CR-11 | Every card's group and button had the same accessible name. | **Fixed.** "How the app logs in to HDFC Bank, Savings", and the same for the raise and Check again buttons. |
+| CR-12 | Weak tests: a loose `/offline\|could not save/i`, no capped-run test, a stale comment. | **Fixed:** exact alert text, the capped-run test, the comment. **Not added:** a separate engine test per mode. The auto path is covered by the existing HDFC engine tests (30/30, INFERRED as sufficient). |
 
-| Id | Severity | What | Status |
-|---|---|---|---|
-| R1-1 | major | A rate copy and a typed value looked the same, so dollars typed for an earlier day, or a corrected amount, never reached the later copies or the card | fixed: kupraki chose a typed-on column (0a12702, 8c771de), tested |
-| R1-2 | minor | Typing the same dollars again did not clear "Due for a new value" | fixed with R1-1, tested |
-| R1-3 | minor | In Refresh, a rate error was shown and focused on the dollar box | fixed, tested |
-| R1-4 | minor | A hand-typed rate was kept when the ECB rate for the same day arrived | fixed, tested |
-| R1-5 | minor | The time limit stopped at the headers, so a stalled body could hang the dialog and Refresh | fixed, tested |
-| R1-6 | minor | The Update dialog prefilled the dollars while balances were hidden | fixed, tested |
-| R1-7 | minor | "Dollars only on US stocks" is checked in the save function, not on the table | limit, recorded in FINDINGS.md |
-| R1-8 | minor | A typed rate "92,31" became 9231 | fixed, tested |
-| R1-9 | minor | From 00:00 to 05:29 IST the app could ask for a day still in the future in UTC | fixed, tested |
-| R1-10 | minor | The Home pill's failure might not be read out, and focus dropped on success | fixed, tested |
-| R1-11 | minor | The rate arrived in a new live region, and Try again lost the focus | fixed, tested |
-| R1-12 | minor | A US stocks account saved in rupees only never shows the pill | limit, recorded |
-| R1-13 | nit | Above about ₹100 crore Postgres and the app can round differently, and the save is refused | limit, recorded |
-| R1-14 | nit | Any 404 read as "no rate", and redirects were followed | fixed, tested |
-| R1-15 | nit | An unused locale key and helper | fixed |
-| R1-16 | nit | The fake database skipped the digit limits and the real-date check | fixed |
-| R1-17 | nit | Home reads every typed value to decide on the pill | limit, recorded |
+## Nits
 
-## Round 2
+| ID | Finding | Disposition |
+|---|---|---|
+| CR-13 | The cap test depended on the time zone. | **Fixed.** NOW is local noon; the file passes under `TZ=America/Los_Angeles`. |
+| CR-14 | `lib/db/refresh.ts` cast `login_mode` without checking it. | **Fixed.** An unknown value reads as user_types. |
+| CR-15 | The login hint is not in a live region. | **Deferred.** It sits in the run bar beside "Needs you: log in on the page", which the run screen already shows; changing announcements there is outside this fix. |
+| CR-16 | "for 7 days" and "faster login" were unclear. | **Fixed.** "for at least 7 days, until you allow filling again"; button "Allow filling my login again". |
+| CR-17 | No `onSaved` callback to the parent. | **Deferred.** Nothing else on the page reads the mode; the card is keyed by the saved mode, so a reload shows it. |
+| CR-18 | Status and error not tied to the group. | **Fixed.** The error id joins the group's `aria-describedby`; the status line is `role=status`. |
+| CR-19 | Mode lists duplicated; `needsUser` has 9 positional parameters. | **Deferred.** A refactor outside the bug. |
+| CR-20 | The fake's merged-row check applied to every table. | **Fixed.** Only provider_logins checks the merged row. |
+| CR-21 | Stale closure in the dev page's seed button. | **Deferred.** Dev-only; the seed works from a fresh load, which is how the page is used. |
+| CR-22 | `evidence-work/` is not in .gitignore. | **Handled.** It is not staged or committed. |
+| CR-23 | New logins still start at user_types. | **Kept, open question for kupraki** (FINDINGS.md). |
 
-| Id | Severity | What | Status |
-|---|---|---|---|
-| R2-1 | minor | The rate region reread everything on each typed digit | fixed |
-| R2-2 | minor | Focus moved when the answer came even if the person had moved on | fixed, tested |
-| R2-3 | nit | A late answer after the limit could still hang on the body | fixed, tested |
-| R2-4 | nit | The first day with a rupee rate is 13 Jan 2000, not 4 Jan 1999 | fixed, checked against the service, tested |
-| R2-5 | nit | With two accounts the "latest rate" line could name a rate only one uses | fixed, tested |
-| R2-6 | nit | A rate typed on a weekend stays until the next ECB day | limit, same cause as R1-1 |
-| R2-7 | nit | A retry that ended in "no rate" left the focus lost | fixed |
-| R2-8 | minor | The earlier-day note blamed weekends on a weekday morning | fixed, tested |
-| R2-9 | nit | A refused redirect reads as offline | limit, recorded |
-| R2-10 | nit | Some new branches had no assertion | fixed |
+## Rejected
 
-## Round 3
+- The hard-coded HDFC note: intended, since only HDFC has the documented password-reset reaction.
+- `allow-same-origin` on the dev stand-in iframe: the iframe runs no script.
+- Part of a nit on the fake's defaults: they match `supabase/DB_Setup.sql`.
 
-| Id | Severity | What | Status |
-|---|---|---|---|
-| R3-1 | major | A corrected amount for a day already typed skipped that day's own copies | fixed, tested, and the test fails on the old rule |
-| R3-2 | minor | The migration did not say it must run before the app that reads the column | fixed in the header |
-| R3-3 | minor | Older builds of the branch would mark their copies as typed that day | stated in the header |
-| R3-4 | nit | The fake accepted an unreal typed-on date | fixed, tested |
-| R3-5 | nit | No test for another account | fixed |
-| R3-6 | nit | The records still called R1-1 and R1-2 open | fixed |
+## Checks after the fixes
 
-## Round 4
-
-| Id | Severity | What | Status |
-|---|---|---|---|
-| R4-1 | minor | Equal dollars typed again before the migration count as one run, so a correction of the first day changes them too | stated in the header, no data can tell them apart |
-| R4-2 | nit | A stale comment on usdTypedOn | fixed |
-| R4-3 | nit | No test for a later rupee-only value | fixed |
-| R4-4 | nit | No test for the typed-on checks in the fake | fixed |
-
-Rounds to pass: 4
-
-Why 4 rounds: round 2 passed the first approach. kupraki's answer to R1-1 then added a schema change, a typed-on column with a migration that rewrites saved rows, so rounds 3 and 4 reviewed that new code.
+lint 0, typecheck 0, publish script 40 passed, `npm test` 135 files / 2502 tests passed, build + `out/index.html` + check-export 0, cap sync 0, Gradle `assembleDebug testDebugUnitTest lintDebug assembleRelease` BUILD SUCCESSFUL, check-apk 0. Each lane was judged by its own log and exit code.

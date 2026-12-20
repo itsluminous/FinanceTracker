@@ -1,64 +1,56 @@
-# Findings: US stocks in dollars
+# Findings: Refresh waits on the HDFC page and never fills the login
 
-## What changed
+## Outcome
 
-kupraki now types US stocks in dollars. The app fetches the ECB USD to INR rate for the value's day from api.frankfurter.dev and works out the rupees to the paisa. It saves the dollars, the rate and the rate's date with each value. Totals, the pie and the trend still read the rupee column, so nothing else changed.
+Fixed on branch `pf-refresh-autofill` (local commits, not pushed). Each HDFC or PNB login in Settings > Accounts now has "How the app logs in". With "Fill my login, I tap Login", Refresh asks for the vault passphrase, fills the saved login on the bank page and waits for the person to tap Login. Shown with made-up data in the dev preview (LIVE) and in Vitest (LIVE). On a real device, unproven (no emulator).
 
-- **Settings, Accounts.** The Update dialog for a US stocks account asks for dollars. It shows the ECB rate with its date and "In rupees". If the rate is from an earlier day, a note says it is the last rate published on or before that day. The card shows dollars, rupees and the rate line, and the dollars hide with the balances.
-- **Offline or failed rate.** The dialog says why, offers the last rate the app has with its date, or lets kupraki type one. Try again asks again.
-- **Refresh balances.** Each run updates the rate first and saves today's value with the same dollars at the new rate. Then it asks for the dollars when they are due.
-- **Home.** When a rate is 3 months old or more, the app updates it quietly. If that fails, a pill says how old the rate is and offers Update rate.
+## Cause
 
-Each saved value also keeps the day its dollars were typed. A Refresh copy keeps that day. Dollars typed for an earlier day, or a corrected amount, replace the dollars in the later copies, each at its own rate. Typing the same dollars again counts as typing them. kupraki chose this on 20 Dec 2026.
+- Every login gets `login_mode = 'user_types'` from the column default, [supabase/DB_Setup.sql:98](supabase/DB_Setup.sql). No screen or code path at origin/main 80961f8 writes the column, so every login stays at "I type the login" (LIVE, code read and falsifier).
+- [hooks/use-refresh-controller.ts](hooks/use-refresh-controller.ts) at main: with every login at user_types, `needsVault` is false, so no unlock prompt appears and the `noCredentials` resolver is used (LIVE).
+- [lib/refresh/engine.ts:455](lib/refresh/engine.ts): the effective mode is user_types, so the engine fills nothing, shows "Type your login…" and ends the step with `login_timeout` after 5 minutes. This matches kupraki's report (LIVE in test, INFERRED for the APK).
+- [lib/refresh-ui/vault-resolver.ts:51](lib/refresh-ui/vault-resolver.ts) also refuses to decrypt a user_types login (LIVE).
+- Ruled out: R8 stripping or a missing plugin (the release bundle has the fill code, [v001-apk-bundle-check.txt](v001-apk-bundle-check.txt)); the HDFC adapter (its tests pass 30/30, [baseline-hdfc-engine.log](baseline-hdfc-engine.log)). The dev preview hid the bug because its fake database had no column default (LIVE).
 
-Branch pf-p3-us-stocks, on base 99f062a, not pushed. Migration 20261222000000 was run by kupraki, and all 10 verify checks passed. Migration 20261223000000 (the typed-on day) was run by kupraki with its verify script on 20 Dec 2026, reported done. It had to run before the app is deployed, because the app cannot list typed accounts without the new column.
+## Confidence and falsifier
+
+Confidence: HIGH. Falsifier RAN: `__tests__/settings/login-mode-refresh.test.tsx` drives Settings > Accounts and Refresh against the fake backend and a stand-in HDFC page with SENTINEL values.
+
+- Red at main ([falsifier-red.log](falsifier-red.log)), 2 of 2 failed: the fake stored no mode at all (`expected undefined to be 'user_types'`), and Settings has no "How the app logs in" control.
+- Green with the fix ([falsifier-green.log](falsifier-green.log)): at the default mode, 0 vault unlocks, nothing filled, step `login_timeout`, as kupraki saw. After choosing "Fill my login, I tap Login": 1 unlock, both fields filled, login and read steps done.
+- A capped login asks for no passphrase: red with the old controller ([capped-red.log](capped-red.log)), green with the fix ([capped-green.log](capped-green.log)).
+
+If the APK had stripped the fill code, the falsifier would pass while the device still failed. The bundle check rules that out.
+
+## Recommendation
+
+Merge the fix. In Settings > Accounts, kupraki chooses "Fill my login, I tap Login" for the HDFC login, then runs Refresh on the phone to confirm the native fill. All ci.yml lanes pass ([code-review.md](code-review.md), Checks after the fixes).
+
+## Decisions to evaluate
+
+Full list in [DECISIONS.md](DECISIONS.md). The main ones:
+
+- New logins still start at "I type the login"; filling is opt-in per login.
+- HDFC and PNB offer all three modes; HDFC's card explains its password-reset risk.
+- Refresh asks for the vault only when the mode it will really use fills something, so a capped login skips the prompt.
+- The run bar's login hint now matches the mode.
+- No schema, RLS, migration or dependency change: the fix writes the existing `login_mode` column.
+
+## Open questions
+
+- Should new HDFC logins start at a filling mode instead of typing? Default taken: keep "I type the login".
+- No Android emulator was available (`no_emulator_binary`). Default taken: prove the chain in the browser dev preview and in Vitest; leave the device check to kupraki.
 
 ## Evidence
 
-- Video: us-stocks-entry-flow.mp4 (H.264, 18 s, desktop, light) with its step transcript. It types $1,620.40 at ₹92.45 and shows ₹1,49,805.98, then saves.
-- After the change:
-  - after-accounts-desktop-light-hidden.png and -shown.png: the card, masked and shown.
-  - after-update-dialog-desktop-light.png: the rate from Friday for a Saturday, with the note.
-  - after-update-rate-failed-phone-dark.png and after-update-typed-rate-phone-dark.png: the failure choices.
-  - after-home-pill-phone-dark-hidden.png and after-home-pill-desktop-dark-hidden.png: the pill.
-  - after-home-no-pill-desktop-light-hidden.png: no pill for a recent rate.
-  - after-refresh-rate-line-desktop-light.png: the rate line in Refresh.
-- Before the change (base 99f062a): before-accounts-desktop-light-hidden-2.png, before-update-dialog-desktop-light.png, before-home-desktop-1440-dark-hidden.png and before-home-phone-dark-hidden.png.
-- Ignore before-home-desktop-dark-hidden.png, after-update-typed-rate-desktop-dark.png and after-home-pill-desktop-dark-shown.png. They were captured at phone width despite their names.
-- Logs at a9cd476:
-  - lint, typecheck, build and check-export: exit 0.
-  - test: 2339 passed. Three 5 second timeouts in two refresh test files this change does not touch, which pass alone (59 of 59).
-  - out/ has no dev-preview rate fake.
-- code-review.md: 4 rounds, passed on round 4.
+- Before: [before-accounts-card-no-mode-choice.png](before-accounts-card-no-mode-choice.png), [before-refresh-waits-no-fill.png](before-refresh-waits-no-fill.png), [before-refresh-waits-take2.mp4](before-refresh-waits-take2.mp4).
+- After: [after-accounts-mode-card-saved.png](after-accounts-mode-card-saved.png), [after-refresh-asks-unlock-and-fills.mp4](after-refresh-asks-unlock-and-fills.mp4), [after-refresh-asks-vault-passphrase.png](after-refresh-asks-vault-passphrase.png), [after-login-hint-tap-login.png](after-login-hint-tap-login.png), [after-refresh-finished.png](after-refresh-finished.png).
+- Tests: [hint-red.log](hint-red.log) / [hint-green.log](hint-green.log), [devguard-red.log](devguard-red.log) / [devguard-green.log](devguard-green.log), [control.log](control.log).
+- CI lanes: [ci-lint.log](ci-lint.log), [ci-typecheck.log](ci-typecheck.log), [ci-publish-script.log](ci-publish-script.log), [ci-test.log](ci-test.log), [ci-build.log](ci-build.log), [ci-check-export.log](ci-check-export.log), [ci-cap-sync.log](ci-cap-sync.log), [ci-gradle.log](ci-gradle.log), [ci-check-apk.log](ci-check-apk.log).
+- Review: [code-review.md](code-review.md). Method: [method-and-environment.md](method-and-environment.md).
 
-## Limits
+## Residuals
 
-- **Equal dollars typed again before the new migration** count as one run. A later correction of the run's first day changes them too.
-- **Builds of this branch from before the typed-on change** must not be used after the new migration runs. Their rate copies would count as typed that day.
-- **A rate typed on a weekend** stays until the ECB publishes a later day.
-- **Table rule (R1-7).** The "dollars only on US stocks" rule is in the save function. A direct table write by a member could put dollars on their own other rows.
-- **Rupee-only US stocks** from before this change get no pill. Refresh still asks for them weekly.
-- **Very large amounts.** Above about ₹100 crore, Postgres can round differently in rare cases, and the save is refused. Nothing is saved wrong.
-- **Refused redirects.** A redirect from the rate service is refused and reads as "offline".
-- **Home reads every typed value** to decide whether to show the pill.
-- **Rupee prefill.** The rupee box of other typed accounts still prefills while balances are hidden, as it did before.
-- **The review read code only.** The subagent had no browser. Screen reader behaviour was checked through the DOM in tests, not with a real screen reader.
-
-## Confidence
-
-High that dollars, the rate, its date and the rupees save and show correctly, and that the dollars mask with the balances. Medium on screen reader announcements, which were not tried on a device.
-
-## Falsifier
-
-RAN. If the rupees were not cents times the rate rounded half up to the paisa:
-
-- The fast-check property in __tests__/lib/fx.test.ts would fail. It compares usdToPaise with exact integer rounding over random amounts and rates.
-- The database check that kupraki's verify script ran would refuse the saves.
-
-Both passed. In the browser the dialog showed ₹1,49,805.98 for $1,620.40 at ₹92.45, which is the exact value 149,805.98.
-
-RAN. If a rate error still landed on the dollar box in Refresh, the UI test "puts a rate error on the rate box" would fail on focus and aria-invalid. It passes, 17 of 17 in the file.
-
-RAN. If a corrected amount skipped its own copies, the test "a corrected amount for the day already typed reaches its copies" would fail. With the old rule put back in the fake it failed, and with the fix it passes.
-
-NOT RUN by the US stocks worker: the typed-on migration on Postgres (kupraki ran it), the app on an Android phone, and a real screen reader.
+- The native fill on a device is unproven; the browser stand-in uses the same engine but not the Android WebView plugin.
+- A cap stored with a reason other than a security prompt shows as "could not check" with Check again (INFERRED: no such reason is written today).
+- Deferred review nits CR-15, CR-17, CR-19 and CR-21 ([code-review.md](code-review.md)).

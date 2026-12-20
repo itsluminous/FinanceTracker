@@ -1,31 +1,21 @@
-# Decisions: US stocks in dollars
+# Decisions: Refresh fills the saved login
 
-## kupraki's answer to the entry question
-
-kupraki answered the mockup in their own words (19 Dec 2026):
-
-> whenever user triggers refresh for accounts, then dollar value is also refreshed automatically. And if there is no dollar value fetched as of the point of showing dashboard or if it is older than 3 months, then it should show a small pill to refresh the dollar value (or do in background automatically if possible).
-
-The US stocks worker reads this as:
-
-- kupraki types US stocks in dollars. There is no rate box.
-- Each Refresh balances run fetches the ECB rate and saves a new value for the day: the same dollars at the new rate. Older days keep their own rate.
-- When the newest rate is 3 months old or more, Home first updates it quietly. A pill shows only when that fails.
+kupraki reported that on the installed v0.0.1 APK, Refresh opens the HDFC page and only waits: no vault prompt and no fill. The cause: every login gets the column default `login_mode = 'user_types'` ([supabase/DB_Setup.sql:98](supabase/DB_Setup.sql)), and no screen could change it, because the port from BankrollTracker left out the login-mode control. These are the calls the refresh-autofill worker made in the fix.
 
 ## Decisions to evaluate
 
-- **Rate source.** `https://api.frankfurter.dev/v2/rate/USD/INR?providers=ECB&date=D`. v1 is deprecated, and v2 without `providers=ECB` mixes in other banks. A weekend or a holiday gets the last ECB working day, and the app shows that date.
-- **New outbound origin.** `api.frankfurter.dev` is the first site the app calls besides Supabase. No CSP or Capacitor allowlist exists to change. The request carries only a date: no cookie, credentials, referrer, amount or account. Redirects are refused.
-- **Storage.** Three new empty columns on holding_values: `usd_cents`, `fx_rate_micros` and `fx_rate_date`. value_paise stays the rupee amount, so totals, the pie and the trend are unchanged.
-- **Rounding.** paise = cents times rate, rounded half up. The database check refuses a mismatch.
-- **History.** The migration changed no row and compared every member's daily totals before and after. kupraki ran it on 19 Dec 2026, and all 10 verify checks passed.
-- **Which day is asked for.** The earlier of the value's day and the UTC day, because the Indian day starts 5.5 hours sooner.
-- **No rate.** Only a day before 13 Jan 2000, the first rupee rate the service has, counts as "no rate". Any other 404 is a fault with Try again.
-- **A rate typed by hand.** Refresh replaces it with the ECB rate for the same day. A typed rate for a later day stays.
-- **Typed-on day (kupraki's choice, 20 Dec 2026).** Migration 20261223000000 adds `usd_typed_on`. A rate copy keeps the day of the dollars it copies. Dollars typed for a day replace the dollars in later copies of that day's or older dollars, each at its own rate. Existing rows get the first day of their run of equal dollars. kupraki ran it and its verify script on 20 Dec 2026 and reported them done.
-- **Hidden balances.** The Update dialog starts the dollar box empty while balances are hidden. The rupee box for other accounts still prefills, as it did before this change.
+- **New logins keep "I type the login".** The default stays user_types, and the person opts into filling per login in Settings > Accounts. Filling needs the vault passphrase and puts a saved password on a bank page, so the app does not start doing it without being asked. Open question for kupraki in FINDINGS.md.
+- **Where the choice lives.** A "How the app logs in" radio group on each login's card in Settings > Accounts. It writes only `provider_logins.login_mode`, which already exists and which the RLS owner "for all" policy already allows. No schema, RLS or migration change. Settings > Vault was not touched, as another worker is changing it.
+- **Which modes a provider offers.** A webview provider with a ported reader offers user_types up to its adapter's `maxLoginMode`. HDFC and PNB offer all three. Every other provider offers user_types only, so the control is hidden for them.
+- **HDFC note.** HDFC's card says HDFC has asked for a password reset after an app typed the login, and that the app then stops and goes back to typing for at least 7 days. This is the existing engine behaviour (`capAfterSecurityPrompt`), now explained where the choice is made.
+- **PNB keeps autofill and auto.** PNB's login page has a picture CAPTCHA. In autofill the person types it; in auto the app asks for it. The autofill hint now says to type anything else the page asks for, such as the characters in a picture. The alternative, offering PNB typing only, would take away a mode its reader supports.
+- **A capped login asks for no passphrase.** The Refresh controller now asks for the vault only when the mode the engine will actually use (saved mode, lowered by the reader's max and any cap) fills something. A cap that cannot be read counts as no cap here, so the vault is asked for and the engine still applies the real cap.
+- **A cap the app could not read is not shown as a cool-off.** The policy store returns a closed cap when it cannot read the row. The control now says it could not check and offers Check again, instead of a cool-off date that is not real.
+- **Mode-aware login hint.** The run bar's hint on the bank page now depends on what the person has to do: type the login (user_types), tap Login on the form the app filled (autofill, just filled), or finish the bank's own step (any other login page outside user_types). The event carries this as `loginHelp`.
+- **Dev page for the whole chain.** `/dev/refresh-from-settings` (a `page.dev.tsx`, never in a build) runs Refresh on the HDFC logins saved in the dev preview's Settings, with the app's own VaultProvider and a made-up stand-in bank page. It runs only on the preview backend and shows a notice on plain `npm run dev`. Buttons seed a made-up vault and login, and unlock after 8 s, because the browser tool cannot type into password fields.
+- **The dev fake now applies the column defaults.** New provider_logins rows in `lib/dev-preview/fake-supabase.ts` get `login_mode = 'user_types'`, `login_mode_cap = null` and `sort_order = 0`, and an invalid mode is refused, as in the real table. The fake had no default, which is why the preview never showed the bug.
 
-## Open questions
+## Not changed
 
-- Should Refresh update the rate on days with no new dollars? Assumed yes.
-- Is 3 months the right age for the pill? Kept as written.
+- No package.json or Gradle dependency, no .env.local, nothing against live Supabase.
+- No change to the HDFC or PNB adapters or to the native fill code.
