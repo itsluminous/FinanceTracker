@@ -316,8 +316,9 @@ function usdOf(v: ValueRow): UsdValue | null {
 }
 
 /**
- * The day the newest value was typed, from values sorted newest first: its usd_typed_on. A row
- * saved before that column existed falls back to the first day of its run of equal dollars.
+ * The day the newest value was typed, from values sorted newest first: its usd_typed_on. The
+ * database sets it on every row with dollars. A test row without it falls back to the first day
+ * of its run of equal dollars.
  */
 function typedDate(newestFirst: readonly ValueRow[]): string {
   if (typeof newestFirst[0].usd_typed_on === 'string') return newestFirst[0].usd_typed_on;

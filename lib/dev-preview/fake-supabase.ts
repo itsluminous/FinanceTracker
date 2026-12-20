@@ -983,11 +983,11 @@ export class FakeSupabase {
           updated_at: NOW,
         });
       }
-      // Like the SQL: dollars typed for this day go into later copies of older dollars.
+      // Like the SQL: dollars typed for this day go into later copies of this day's or older dollars.
       if (usd.usd_cents !== null && usd.usd_typed_on === date) {
         for (const v of state.holding_values) {
           if (v.holding_id !== holding.id || v.member_id !== member.id || v.value_date <= date) continue;
-          if (typeof v.usd_cents !== 'number' || typeof v.fx_rate_micros !== 'number' || !v.usd_typed_on || v.usd_typed_on >= date) continue;
+          if (typeof v.usd_cents !== 'number' || typeof v.fx_rate_micros !== 'number' || !v.usd_typed_on || v.usd_typed_on > date) continue;
           v.usd_cents = usd.usd_cents;
           v.value_paise = Number((BigInt(usd.usd_cents) * BigInt(v.fx_rate_micros) + BigInt(500_000)) / BigInt(1_000_000));
           v.usd_typed_on = date;
@@ -1029,6 +1029,10 @@ export class FakeSupabase {
     if (item.usd_typed_on !== undefined && item.usd_typed_on !== null) {
       if (typeof item.usd_typed_on !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.usd_typed_on)) {
         throw new Rejected(pgError('22023', 'The day the dollars were typed must be a date.'));
+      }
+      const realTyped = new Date(`${item.usd_typed_on}T00:00:00Z`);
+      if (Number.isNaN(realTyped.getTime()) || realTyped.toISOString().slice(0, 10) !== item.usd_typed_on) {
+        throw new Rejected(pgError('22008', `date/time field value out of range: "${item.usd_typed_on}"`));
       }
       if (item.usd_typed_on > date) throw new Rejected(pgError('22023', "The day the dollars were typed cannot be after the value's date."));
       typedOn = item.usd_typed_on;

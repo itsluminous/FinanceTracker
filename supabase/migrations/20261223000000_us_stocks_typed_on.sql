@@ -17,13 +17,18 @@
 --      value's date. value_paise is not touched.
 --   2. save_holding_values takes usd_typed_on, optional, in each item of
 --      p_values. Left out, dollars count as typed for p_date. When dollars are
---      typed for p_date, the later rows of that holding that copy an older typed
---      value get the new dollars at their own rate.
+--      typed for p_date, the later rows of that holding that copy that day's or
+--      an older typed value get the new dollars at their own rate.
 --
 -- Same function signature, same grants. The function still runs as the
 -- caller, so row level security decides what it reads and writes. Step 1
 -- changes only the new column, and updated_at, on rows that have dollars.
 -- Each step is safe to run again.
+--
+-- Run this before the app that reads usd_typed_on is deployed. That app cannot
+-- list typed accounts without the column. Once it has run, stop using builds of
+-- the US stocks branch from before this file: they leave usd_typed_on out, so
+-- their rate copies would count as typed that day.
 --
 -- Needs supabase/migrations/20261222000000_us_stocks_dollars.sql first.
 -- Apply with the Supabase SQL editor or `psql -v ON_ERROR_STOP=1 -f <this
@@ -250,16 +255,16 @@ begin
                   fx_rate_micros = excluded.fx_rate_micros, fx_rate_date = excluded.fx_rate_date,
                   usd_typed_on = excluded.usd_typed_on,
                   source = excluded.source, refreshed_at = excluded.refreshed_at;
-    -- Dollars typed for this day replace the dollars in later rate copies of an older typed
-    -- value, each at its own rate, so a back-dated or corrected amount reaches today. A later
-    -- typed value and its copies are left as they are.
+    -- Dollars typed for this day replace the dollars in later rate copies of this day's or an
+    -- older typed value, each at its own rate, so a back-dated or corrected amount reaches
+    -- today. A later typed value has a later typed-on day, so it and its copies stay as they are.
     if v_usd is not null and v_typed_on = p_date then
       update public.holding_values h
       set usd_cents = v_usd,
           value_paise = round(v_usd::numeric * h.fx_rate_micros / 1000000),
           usd_typed_on = p_date
       where h.holding_id = v_holding and h.member_id = p_member and h.value_date > p_date
-        and h.usd_cents is not null and h.usd_typed_on < p_date;
+        and h.usd_cents is not null and h.usd_typed_on <= p_date;
     end if;
     v_count := v_count + 1;
   end loop;

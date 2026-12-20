@@ -70,14 +70,14 @@ describe('US stocks typed-on migration', () => {
     expect(fn).toContain("set search_path = ''");
   });
 
-  it('saves the typed-on day and rewrites only later copies of older dollars of the same holding', () => {
+  it("saves the typed-on day and rewrites only later copies of that day's or older dollars of the same holding", () => {
     expect(fnBody).toContain('if v_typed_on > p_date then');
     expect(fnBody).toContain('v_typed_on := p_date');
     expect(fnBody).toContain('usd_typed_on = excluded.usd_typed_on');
     const rewrite = fnBody.slice(fnBody.indexOf('if v_usd is not null and v_typed_on = p_date then'));
     expect(rewrite).toContain('value_paise = round(v_usd::numeric * h.fx_rate_micros / 1000000)');
     expect(rewrite).toContain('h.holding_id = v_holding and h.member_id = p_member and h.value_date > p_date');
-    expect(rewrite).toContain('h.usd_cents is not null and h.usd_typed_on < p_date');
+    expect(rewrite).toContain('h.usd_cents is not null and h.usd_typed_on <= p_date');
     // Every check, the ownership one included, comes before the first write.
     expect(fnBody.indexOf('h.member_id = p_member')).toBeLessThan(fnBody.indexOf('insert into'));
   });

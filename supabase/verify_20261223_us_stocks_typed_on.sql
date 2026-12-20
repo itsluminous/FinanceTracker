@@ -51,7 +51,7 @@ checks(check_name, ok) as (
   union all
   select 'save_holding_values reads usd_typed_on and updates later rate copies',
          exists (select 1 from fns f
-                 where f.prosrc like '%usd_typed_on%' and f.prosrc like '%h.usd_typed_on < p_date%')
+                 where f.prosrc like '%usd_typed_on%' and f.prosrc like '%h.usd_typed_on <= p_date%')
   union all
   select 'save_holding_values keeps the same arguments',
          (select count(*) from fns) = 1

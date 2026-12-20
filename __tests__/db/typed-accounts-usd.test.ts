@@ -171,6 +171,20 @@ describe('US stocks in dollars', () => {
     expect(rows().at(-1)).toEqual([TODAY, 1_700_00, 1_57_250_00, 92_500_000, '2026-12-15']);
   });
 
+  it('a corrected amount for the day already typed reaches its copies, and so does a second fix', async () => {
+    const { fake, db, userId } = await signIn();
+    const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
+    await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), '2026-12-18');
+    const copy = () => (fake.snapshot().holding_values ?? []).find((v) => v.holding_id === a.id && v.value_date === '2026-12-18');
+    // Fix the 11 Dec amount: $1,600 at the 11 Dec rate.
+    const fix = (cents: number) => ({ cents, rateMicros: 92_310_000, rateDate: '2026-12-11' });
+    expect((await saveMyTypedValues(db, userId, '2026-12-11', [{ holdingId: a.id, valuePaise: 1_47_696_00, usd: fix(1_600_00) }], TODAY)).ok).toBe(true);
+    // $1,600 at ₹92.43 is ₹1,47,888.
+    expect(copy()).toMatchObject({ usd_cents: 1_600_00, value_paise: 1_47_888_00, usd_typed_on: '2026-12-11' });
+    expect((await saveMyTypedValues(db, userId, '2026-12-11', [{ holdingId: a.id, valuePaise: 1_61_542_50, usd: fix(1_750_00) }], TODAY)).ok).toBe(true);
+    expect(copy()).toMatchObject({ usd_cents: 1_750_00, value_paise: 1_61_752_50, usd_typed_on: '2026-12-11' });
+  });
+
   it('a value typed for an earlier day leaves a later typed value and its copies alone', async () => {
     const { fake, db, userId } = await signIn();
     const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
@@ -182,6 +196,24 @@ describe('US stocks in dollars', () => {
     const by = (d: string) => (fake.snapshot().holding_values ?? []).find((v) => v.holding_id === a.id && v.value_date === d);
     expect(by('2026-12-16')).toMatchObject({ usd_cents: 1_800_00, usd_typed_on: '2026-12-16' });
     expect(by('2026-12-18')).toMatchObject({ usd_cents: 1_800_00, usd_typed_on: '2026-12-16' });
+  });
+
+  it('a value typed for an earlier day leaves another account and other members alone', async () => {
+    const { fake, db, userId } = await signIn();
+    const a = await addUsd(db, userId, 1_520_00, 92_310_000, '2026-12-11');
+    const b = await addMyTypedAccount(
+      db,
+      userId,
+      { provider: 'vested', category: 'us_stocks', name: 'Other', valuePaise: 92_310_00, date: '2026-12-11', usd: { cents: 1_000_00, rateMicros: 92_310_000, rateDate: '2026-12-11' } },
+      'Earlier total',
+      TODAY,
+    );
+    if (!b.ok) throw new Error('b');
+    await refreshMyUsdRates(db, userId, rateOf(92_430_000, '2026-12-18'), '2026-12-18');
+    const before = JSON.stringify((fake.snapshot().holding_values ?? []).filter((v) => v.holding_id !== a.id));
+    const usd15 = { cents: 1_700_00, rateMicros: 92_200_000, rateDate: '2026-12-15' };
+    expect((await saveMyTypedValues(db, userId, '2026-12-15', [{ holdingId: a.id, valuePaise: 1_56_740_00, usd: usd15 }], TODAY)).ok).toBe(true);
+    expect(JSON.stringify((fake.snapshot().holding_values ?? []).filter((v) => v.holding_id !== a.id))).toBe(before);
   });
 
   it('typing the same dollars again counts as typing them', async () => {

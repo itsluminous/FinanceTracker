@@ -1306,16 +1306,16 @@ begin
                   fx_rate_micros = excluded.fx_rate_micros, fx_rate_date = excluded.fx_rate_date,
                   usd_typed_on = excluded.usd_typed_on,
                   source = excluded.source, refreshed_at = excluded.refreshed_at;
-    -- Dollars typed for this day replace the dollars in later rate copies of an older typed
-    -- value, each at its own rate, so a back-dated or corrected amount reaches today. A later
-    -- typed value and its copies are left as they are.
+    -- Dollars typed for this day replace the dollars in later rate copies of this day's or an
+    -- older typed value, each at its own rate, so a back-dated or corrected amount reaches
+    -- today. A later typed value has a later typed-on day, so it and its copies stay as they are.
     if v_usd is not null and v_typed_on = p_date then
       update public.holding_values h
       set usd_cents = v_usd,
           value_paise = round(v_usd::numeric * h.fx_rate_micros / 1000000),
           usd_typed_on = p_date
       where h.holding_id = v_holding and h.member_id = p_member and h.value_date > p_date
-        and h.usd_cents is not null and h.usd_typed_on < p_date;
+        and h.usd_cents is not null and h.usd_typed_on <= p_date;
     end if;
     v_count := v_count + 1;
   end loop;

@@ -6,7 +6,7 @@ This undoes `supabase/migrations/20261223000000_us_stocks_typed_on.sql`. No tool
 
 The day each US stocks dollar value was typed. The dollars, the rates, the rate dates and the rupees all stay. Dollars that a back-dated or corrected entry wrote into later rate copies stay as they are now.
 
-After the rollback, the app built for this migration fails to save values, because it reads and sends `usd_typed_on`. Put back the app from before this change first.
+After the rollback, the app built for this migration fails to list typed accounts, because it reads `usd_typed_on`. Put back the app from before this change first.
 
 ## Put the old function back
 
