@@ -4,13 +4,15 @@ A review subagent read the committed diff from 99f062a with three lenses: correc
 
 Round 1: CHANGES. 1 major, 11 minor, 5 nits. Fixed in 327db88, except the items marked below.
 Round 2: PASS. 0 major, 3 minor, 7 nits. Fixed in 454227d, except the items marked below.
+Round 3: CHANGES. 1 major, 2 minor, 3 nits, on the typed-on column kupraki chose for R1-1 (0a12702). Fixed in 8c771de.
+Round 4: PASS. 0 major, 1 minor, 3 nits. Fixed in a9cd476.
 
 ## Round 1
 
 | Id | Severity | What | Status |
 |---|---|---|---|
-| R1-1 | major | A rate copy and a typed value look the same, so dollars typed for an earlier day, or a corrected amount, never reach the later copies or the card | open, waits for kupraki's choice of marker |
-| R1-2 | minor | Typing the same dollars again does not clear "Due for a new value" | open, same choice as R1-1 |
+| R1-1 | major | A rate copy and a typed value looked the same, so dollars typed for an earlier day, or a corrected amount, never reached the later copies or the card | fixed: kupraki chose a typed-on column (0a12702, 8c771de), tested |
+| R1-2 | minor | Typing the same dollars again did not clear "Due for a new value" | fixed with R1-1, tested |
 | R1-3 | minor | In Refresh, a rate error was shown and focused on the dollar box | fixed, tested |
 | R1-4 | minor | A hand-typed rate was kept when the ECB rate for the same day arrived | fixed, tested |
 | R1-5 | minor | The time limit stopped at the headers, so a stalled body could hang the dialog and Refresh | fixed, tested |
@@ -42,4 +44,24 @@ Round 2: PASS. 0 major, 3 minor, 7 nits. Fixed in 454227d, except the items mark
 | R2-9 | nit | A refused redirect reads as offline | limit, recorded |
 | R2-10 | nit | Some new branches had no assertion | fixed |
 
-Rounds to pass: 2
+## Round 3
+
+| Id | Severity | What | Status |
+|---|---|---|---|
+| R3-1 | major | A corrected amount for a day already typed skipped that day's own copies | fixed, tested, and the test fails on the old rule |
+| R3-2 | minor | The migration did not say it must run before the app that reads the column | fixed in the header |
+| R3-3 | minor | Older builds of the branch would mark their copies as typed that day | stated in the header |
+| R3-4 | nit | The fake accepted an unreal typed-on date | fixed, tested |
+| R3-5 | nit | No test for another account | fixed |
+| R3-6 | nit | The records still called R1-1 and R1-2 open | fixed |
+
+## Round 4
+
+| Id | Severity | What | Status |
+|---|---|---|---|
+| R4-1 | minor | Equal dollars typed again before the migration count as one run, so a correction of the first day changes them too | stated in the header, no data can tell them apart |
+| R4-2 | nit | A stale comment on usdTypedOn | fixed |
+| R4-3 | nit | No test for a later rupee-only value | fixed |
+| R4-4 | nit | No test for the typed-on checks in the fake | fixed |
+
+Rounds to pass: 4

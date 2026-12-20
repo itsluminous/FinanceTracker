@@ -9,7 +9,9 @@ kupraki now types US stocks in dollars. The app fetches the ECB USD to INR rate 
 - **Refresh balances.** Each run updates the rate first and saves today's value with the same dollars at the new rate. Then it asks for the dollars when they are due.
 - **Home.** When a rate is 3 months old or more, the app updates it quietly. If that fails, a pill says how old the rate is and offers Update rate.
 
-Branch pf-p3-us-stocks, on base 99f062a, not pushed. Migration 20261222000000 was run by kupraki, and all 10 verify checks passed.
+Each saved value also keeps the day its dollars were typed. A Refresh copy keeps that day. Dollars typed for an earlier day, or a corrected amount, replace the dollars in the later copies, each at its own rate. Typing the same dollars again counts as typing them. kupraki chose this on 20 Dec 2026.
+
+Branch pf-p3-us-stocks, on base 99f062a, not pushed. Migration 20261222000000 was run by kupraki, and all 10 verify checks passed. **Migration 20261223000000 (the typed-on day) is not run yet.** kupraki runs it and its verify script before the app is deployed, because the app cannot list typed accounts without the new column.
 
 ## Evidence
 
@@ -23,17 +25,16 @@ Branch pf-p3-us-stocks, on base 99f062a, not pushed. Migration 20261222000000 wa
   - after-refresh-rate-line-desktop-light.png: the rate line in Refresh.
 - Before the change (base 99f062a): before-accounts-desktop-light-hidden-2.png, before-update-dialog-desktop-light.png, before-home-desktop-1440-dark-hidden.png and before-home-phone-dark-hidden.png.
 - Ignore before-home-desktop-dark-hidden.png, after-update-typed-rate-desktop-dark.png and after-home-pill-desktop-dark-shown.png. They were captured at phone width despite their names.
-- Logs at 454227d:
+- Logs at a9cd476:
   - lint, typecheck, build and check-export: exit 0.
-  - test: 2326 passed. One 5 second timeout in engine-attempt-ledger.test.ts, a file this change does not touch, which passes alone (36 of 36).
+  - test: 2339 passed. Three 5 second timeouts in two refresh test files this change does not touch, which pass alone (59 of 59).
   - out/ has no dev-preview rate fake.
-- code-review.md: 2 rounds, passed on round 2.
+- code-review.md: 4 rounds, passed on round 4.
 
 ## Limits
 
-- **Rate copies look like typed values (R1-1, R1-2).** The decision card asks kupraki how to mark copies. Until then:
-  - Dollars typed for an earlier day, or a corrected amount, show only on that day. The card and later Refresh copies keep the older dollars.
-  - Typing the same dollars again does not clear "Due for a new value".
+- **Equal dollars typed again before the new migration** count as one run. A later correction of the run's first day changes them too.
+- **Builds of this branch from before the typed-on change** must not be used after the new migration runs. Their rate copies would count as typed that day.
 - **A rate typed on a weekend** stays until the ECB publishes a later day.
 - **Table rule (R1-7).** The "dollars only on US stocks" rule is in the save function. A direct table write by a member could put dollars on their own other rows.
 - **Rupee-only US stocks** from before this change get no pill. Refresh still asks for them weekly.
@@ -58,4 +59,6 @@ Both passed. In the browser the dialog showed â‚¹1,49,805.98 for $1,620.40 at â‚
 
 RAN. If a rate error still landed on the dollar box in Refresh, the UI test "puts a rate error on the rate box" would fail on focus and aria-invalid. It passes, 17 of 17 in the file.
 
-NOT RUN: the app on an Android phone, and a real screen reader.
+RAN. If a corrected amount skipped its own copies, the test "a corrected amount for the day already typed reaches its copies" would fail. With the old rule put back in the fake it failed, and with the fix it passes.
+
+NOT RUN: the typed-on migration on a real Postgres (kupraki runs it), the app on an Android phone, and a real screen reader.
