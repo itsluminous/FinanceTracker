@@ -65,3 +65,5 @@ Round 4: PASS. 0 major, 1 minor, 3 nits. Fixed in a9cd476.
 | R4-4 | nit | No test for the typed-on checks in the fake | fixed |
 
 Rounds to pass: 4
+
+Why 4 rounds: round 2 passed the first approach. kupraki's answer to R1-1 then added a schema change, a typed-on column with a migration that rewrites saved rows, so rounds 3 and 4 reviewed that new code.
