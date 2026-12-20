@@ -22,7 +22,7 @@ The US stocks worker reads this as:
 - **Which day is asked for.** The earlier of the value's day and the UTC day, because the Indian day starts 5.5 hours sooner.
 - **No rate.** Only a day before 13 Jan 2000, the first rupee rate the service has, counts as "no rate". Any other 404 is a fault with Try again.
 - **A rate typed by hand.** Refresh replaces it with the ECB rate for the same day. A typed rate for a later day stays.
-- **Typed-on day (kupraki's choice, 20 Dec 2026).** Migration 20261223000000 adds `usd_typed_on`. A rate copy keeps the day of the dollars it copies. Dollars typed for a day replace the dollars in later copies of that day's or older dollars, each at its own rate. Existing rows get the first day of their run of equal dollars. kupraki runs it before the app is deployed.
+- **Typed-on day (kupraki's choice, 20 Dec 2026).** Migration 20261223000000 adds `usd_typed_on`. A rate copy keeps the day of the dollars it copies. Dollars typed for a day replace the dollars in later copies of that day's or older dollars, each at its own rate. Existing rows get the first day of their run of equal dollars. kupraki ran it and its verify script on 20 Dec 2026 and reported them done.
 - **Hidden balances.** The Update dialog starts the dollar box empty while balances are hidden. The rupee box for other accounts still prefills, as it did before this change.
 
 ## Open questions

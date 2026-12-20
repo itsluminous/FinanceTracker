@@ -11,7 +11,7 @@ kupraki now types US stocks in dollars. The app fetches the ECB USD to INR rate 
 
 Each saved value also keeps the day its dollars were typed. A Refresh copy keeps that day. Dollars typed for an earlier day, or a corrected amount, replace the dollars in the later copies, each at its own rate. Typing the same dollars again counts as typing them. kupraki chose this on 20 Dec 2026.
 
-Branch pf-p3-us-stocks, on base 99f062a, not pushed. Migration 20261222000000 was run by kupraki, and all 10 verify checks passed. **Migration 20261223000000 (the typed-on day) is not run yet.** kupraki runs it and its verify script before the app is deployed, because the app cannot list typed accounts without the new column.
+Branch pf-p3-us-stocks, on base 99f062a, not pushed. Migration 20261222000000 was run by kupraki, and all 10 verify checks passed. Migration 20261223000000 (the typed-on day) was run by kupraki with its verify script on 20 Dec 2026, reported done. It had to run before the app is deployed, because the app cannot list typed accounts without the new column.
 
 ## Evidence
 
@@ -61,4 +61,4 @@ RAN. If a rate error still landed on the dollar box in Refresh, the UI test "put
 
 RAN. If a corrected amount skipped its own copies, the test "a corrected amount for the day already typed reaches its copies" would fail. With the old rule put back in the fake it failed, and with the fix it passes.
 
-NOT RUN: the typed-on migration on a real Postgres (kupraki runs it), the app on an Android phone, and a real screen reader.
+NOT RUN by the US stocks worker: the typed-on migration on Postgres (kupraki ran it), the app on an Android phone, and a real screen reader.
