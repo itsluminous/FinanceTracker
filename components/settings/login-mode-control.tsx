@@ -70,7 +70,6 @@ export function LoginModeControl({
   const [policy, setPolicy] = useState<LoginPolicy | null>(null);
   const gen = useRef(0);
   const groupRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
   /** Counts refusals, so the same refusal twice is a new node in the live region and is read again. */
   const [statusKey, setStatusKey] = useState(0);
   /** The newest choice made while a save was in flight: saved when that save settles (the last choice wins). */
@@ -85,7 +84,7 @@ export function LoginModeControl({
   const checking = useRef(false);
   const noticeRef = useRef<HTMLDivElement>(null);
   /** The mode the person had chosen before this card was shown: still choosable while paused (the cap still applies). */
-  const chosenBefore = useRef<LoginMode>(mode);
+  const chosenBefore = useRef<LoginMode>(offered.includes(mode) ? mode : offered[offered.length - 1]);
 
   /** Reads the cap: the view read, 'failed' when the read threw, 'superseded' when a newer read took over. */
   const readPolicy = useCallback(async (): Promise<LoginPolicy | null | 'failed' | 'superseded'> => {
@@ -117,10 +116,10 @@ export function LoginModeControl({
     if (!want) return;
     if (want === 'choice' && capped) return;
     focusAfterCommit.current = null;
-    // Only when focus is still in this control, or was dropped with the button: a person who moved
-    // on during the read is not pulled back (the radios save on arrow keys).
+    // Only when focus was dropped with the button that went: a person who moved on during the read,
+    // even within this card, is not moved (the radios save on arrow keys).
     const active = document.activeElement;
-    if (active && active !== document.body && !rootRef.current?.contains(active)) return;
+    if (active && active !== document.body) return;
     if (want === 'choice') groupRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
     else noticeRef.current?.focus();
   }, [capped, focusTick]);
@@ -262,7 +261,7 @@ export function LoginModeControl({
   const described = [capped ? noticeId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
 
   return (
-    <div ref={rootRef} className="space-y-2 border-t border-border pt-3" data-testid={`login-mode-${loginId}`}>
+    <div className="space-y-2 border-t border-border pt-3" data-testid={`login-mode-${loginId}`}>
       {/* The group's label: the visible title, with the login's name for a screen reader only. */}
       <p id={titleId} className="text-sm font-medium">
         <span aria-hidden>{t('accounts.loginMode.title')}</span>
@@ -305,7 +304,7 @@ export function LoginModeControl({
       </div>
       {provider.id === 'hdfc' ? <p className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
       {capped ? (
-        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
+        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} aria-describedby={coolOffEnd !== null ? `${base}-coolOff` : undefined} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
           <p id={noticeId}>
             {known && policy?.lastSecurityPromptAt != null
               ? t('accounts.loginMode.paused', { date: day(policy.lastSecurityPromptAt) })
@@ -320,7 +319,7 @@ export function LoginModeControl({
               {t('accounts.loginMode.raise')}
             </Button>
           ) : (
-            <p className="text-muted-foreground">{t('accounts.loginMode.coolOff', { date: day(coolOffEnd) })}</p>
+            <p id={`${base}-coolOff`} className="text-muted-foreground">{t('accounts.loginMode.coolOff', { date: day(coolOffEnd) })}</p>
           )}
         </div>
       ) : null}

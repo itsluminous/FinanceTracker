@@ -194,6 +194,20 @@ describe('after a security prompt capped the login', () => {
     vi.restoreAllMocks();
   });
 
+  it('a Check again that ends after the person moved to a radio in the same card leaves focus there (R5-A1)', async () => {
+    edit((st) => (st.offline = true));
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    const again = await screen.findByRole('button', { name: 'Check again for HDFC Bank, Savings' });
+    edit((st) => (st.offline = false));
+    fake.configure({ latencyMs: 30 });
+    again.focus();
+    fireEvent.click(again);
+    const typing = screen.getByRole('radio', { name: 'I type the login' });
+    typing.focus();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Checked. Filling your login is not paused.'));
+    expect(document.activeElement).toBe(typing);
+  });
+
   it('a Check again that ends after the person moved on does not pull focus back (R4-A2)', async () => {
     edit((st) => (st.offline = true));
     const { container } = render(

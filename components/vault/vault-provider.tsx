@@ -6,7 +6,7 @@ import { useAppLockStatus } from '@/components/app-lock/app-lock-provider';
 import { getVaultKey, insertVaultKey, replaceVaultKey, resetVault as resetVaultRows } from '@/lib/db/vault-keys';
 import type { Db } from '@/lib/db/types';
 import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
-import { holdCapOnDelete } from '@/lib/refresh-ui/deleted-cap-hold';
+import { holdCapOnDelete, policyToKeep } from '@/lib/refresh-ui/deleted-cap-hold';
 import {
   changePassphrase as rewrapPassphrase,
   createVault,
@@ -47,6 +47,7 @@ export type VaultActionError =
   | 'missing'
   | 'save_failed'
   | 'reset_failed'
+  | 'reset_cap_not_kept'
   | 'crypto_failed';
 
 export class VaultActionFailed extends Error {
@@ -423,7 +424,7 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     lock();
     setNotice(null);
     // Every login goes: keep each capped login's cool-off on the device first (R4-S3), as Delete does.
-    if (!(await holdCapsBeforeReset(client, uid))) throw new VaultActionFailed('reset_failed');
+    if (!(await holdCapsBeforeReset(client, uid))) throw new VaultActionFailed('reset_cap_not_kept');
     const done = await resetVaultRows(client, uid);
     setLoginsEpoch((n) => n + 1);
     if (!done.ok) throw new VaultActionFailed('reset_failed');
@@ -474,8 +475,8 @@ async function holdCapsBeforeReset(client: Db, userId: string): Promise<boolean>
     if (error) return false;
     const now = Date.now();
     for (const row of (data ?? []) as { id: string; provider: string }[]) {
-      const policy = await appPolicyStore(client).getLoginPolicy(row.id);
-      if (!holdCapOnDelete(userId, row.provider, policy, now)) return false;
+      const held = holdCapOnDelete(userId, row.provider, await policyToKeep(appPolicyStore(client), client, row.id), now);
+      if (held === 'unchecked' || held === 'not_kept') return false;
     }
     return true;
   } catch {

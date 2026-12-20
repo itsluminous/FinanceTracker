@@ -22,6 +22,7 @@ const ERROR_TEXT: Record<VaultActionError, MessageKey> = {
   missing: 'vault.error.missing',
   save_failed: 'vault.error.saveFailed',
   reset_failed: 'vault.error.resetFailed',
+  reset_cap_not_kept: 'vault.error.resetCapNotKept',
   crypto_failed: 'vault.error.cryptoFailed',
 };
 

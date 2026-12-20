@@ -12,7 +12,7 @@
  * made up and nothing contacts Supabase or HDFC (blockNetwork).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 const router = { push: vi.fn(), replace: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/settings/accounts', useSearchParams: () => new URLSearchParams() }));
 vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'system', setTheme: vi.fn() }) }));
@@ -26,6 +26,7 @@ import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
 import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import type { Db } from '@/lib/db/types';
 import { fromVaultKeysRow, unlockVault } from '@/lib/vault';
+import { capHoldFor, DELETED_CAP_KEY } from '@/lib/refresh-ui/deleted-cap-hold';
 import { capAfterSecurityPrompt, FakeClock, MemoryRefreshStore, MemoryResultSink, type SecretRef, type SecretResolver } from '@/lib/refresh';
 import { hdfcAdapter } from '@/lib/refresh/adapters/hdfc';
 import type { FakeHost } from '@/lib/refresh/testing/fake-host';
@@ -290,14 +291,73 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(1));
     const again = (fake.snapshot().provider_logins ?? [])[0];
     expect(again.login_mode).toBe('user_types');
-    // The cap is on the new row too (R4-S1): Settings shows it paused and refuses filling in one tap.
-    await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode_cap).toBe('user_types'));
+    // The cap is on the new row, in the insert itself (R4-S1, R5-C6): Settings shows it paused and
+    // refuses filling in one tap.
+    expect(again.login_mode_cap).toBe('user_types');
+    expect(again.login_cap_reason).toBe('security_prompt');
+    expect(Date.parse(String(again.login_cap_blocked_until))).toBeGreaterThan(now + 6 * 24 * 3600_000);
     const card = await screen.findByTestId(`login-mode-${again.id}`);
     await within(card).findByTestId(`login-mode-cap-${again.id}`);
     fireEvent.click(within(card).getByRole('radio', { name: 'Fill my login, I tap Login' }));
     expect(within(card).getByRole('status')).toHaveTextContent('Fill my login, I tap Login is paused.');
     await new Promise((r) => setTimeout(r, 30));
     expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types');
+  }, 120_000);
+
+  function capRow(id: string) {
+    const now = Date.now();
+    const state = fake.snapshot();
+    Object.assign((state.provider_logins ?? []).find((l) => l.id === id)!, {
+      login_mode_cap: 'user_types',
+      login_cap_reason: 'security_prompt',
+      login_cap_set_at: new Date(now - 60_000).toISOString(),
+      login_cap_blocked_until: new Date(now + 7 * 24 * 3600_000).toISOString(),
+    });
+    fake.reset(state);
+  }
+  const refuseHoldWrites = () => {
+    const setItem = Storage.prototype.setItem;
+    return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.startsWith(DELETED_CAP_KEY)) throw new DOMException('full', 'QuotaExceededError');
+      return setItem.call(this, k, v);
+    });
+  };
+
+  it('a capped login the device cannot keep the pause for is not deleted, and the dialog says why (R4-S2, R5-C5)', async () => {
+    const id = await addHdfcLoginInSettings();
+    capRow(id);
+    const spy = refuseHoldWrites();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete HDFC Bank, Savings' }));
+    const confirm = await screen.findByRole('dialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete login' }));
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent('this device could not save the pause, so the login was not deleted.');
+    expect((fake.snapshot().provider_logins ?? []).map((l) => l.id)).toEqual([id]);
+    spy.mockRestore();
+    // Closed here: this file's afterEach empties the body before the dialog's portal unmounts.
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }, 120_000);
+
+  it('a vault reset keeps the pause of a capped login, and refuses to remove anything when it cannot (R4-S3, R5-C5)', async () => {
+    const id = await addHdfcLoginInSettings();
+    capRow(id);
+    cleanup();
+    document.body.innerHTML = '';
+    // A new provider starts with the vault locked, as after a restart.
+    render(<Shell page="vault" />);
+    const forgot = await screen.findByRole('button', { name: 'Forgot the passphrase?' }, { timeout: 10_000 });
+    const spy = refuseHoldWrites();
+    fireEvent.click(forgot);
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove logins and start again' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Nothing was removed.');
+    expect((fake.snapshot().provider_logins ?? []).map((l) => l.id)).toEqual([id]);
+    spy.mockRestore();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove logins and start again' }));
+    await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toEqual([]));
+    expect(capHoldFor(session.user!.id, 'hdfc', Date.now())).not.toBeNull();
+    dialog = screen.queryByRole('dialog') as HTMLElement;
+    expect(dialog).toBeNull();
   }, 120_000);
 
   it('a login saved as "Fill my login" but capped after a security prompt runs as typing: no vault prompt, nothing filled', async () => {

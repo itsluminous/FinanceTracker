@@ -97,6 +97,11 @@ export interface NewLogin {
   label: string;
   /** How the refresh logs in; left out, the column default (user_types) applies. */
   loginMode?: LoginMode;
+  /**
+   * A cap at typing to start with: a capped login of this bank was deleted on this device inside
+   * its cool-off (lib/refresh-ui/deleted-cap-hold.ts). The database restarts a 7-day cool-off.
+   */
+  capAtTyping?: { promptAt: number; blockedUntil: number };
   secrets: SecretRowColumns[];
 }
 
@@ -108,7 +113,21 @@ export async function createProviderLogin(db: Db, login: NewLogin): Promise<DbRe
   try {
     const inserted = await db
       .from('provider_logins')
-      .insert({ id: login.id, member_id: login.memberId, provider: login.provider, label: login.label, ...(login.loginMode ? { login_mode: login.loginMode } : {}) });
+      .insert({
+        id: login.id,
+        member_id: login.memberId,
+        provider: login.provider,
+        label: login.label,
+        ...(login.loginMode ? { login_mode: login.loginMode } : {}),
+        ...(login.capAtTyping
+          ? {
+              login_mode_cap: 'user_types',
+              login_cap_reason: 'security_prompt',
+              login_cap_set_at: new Date(login.capAtTyping.promptAt).toISOString(),
+              login_cap_blocked_until: new Date(login.capAtTyping.blockedUntil).toISOString(),
+            }
+          : {}),
+      });
     if (inserted.error) return fail(toErrorCode(inserted.error));
     const secrets = await db.from('provider_login_secrets').insert(login.secrets.map((s) => ({ ...s })));
     if (secrets.error) {

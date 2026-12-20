@@ -1,73 +1,70 @@
-/** The device keeps a deleted capped login's cool-off per user and provider (R3-S1, R4-S1, R4-S2, R4-S5). Made-up values. */
+/** The device keeps a deleted capped login's cool-off per user and provider (R3-S1, R4-S1, R5-C1..C3, R5-S2, R5-S6). Made-up values. */
 import { describe, expect, it } from 'vitest';
-import { capAfterSecurityPrompt, COOL_OFF_MS, type LoginPolicy } from '@/lib/refresh';
-import { applyCapHold, capHoldFor, DELETED_CAP_KEY, holdCapOnDelete, startModeFor } from '../deleted-cap-hold';
-import { closedPolicy, type KeyValueStorage, type PolicyStore } from '../local-policy-store';
+import { capAfterSecurityPrompt, COOL_OFF_MS } from '@/lib/refresh';
+import { capHoldFor, DELETED_CAP_KEY, holdCapOnDelete } from '../deleted-cap-hold';
+import { closedPolicy, type KeyValueStorage } from '../local-policy-store';
 
 const DAY = 24 * 3600_000;
 const NOW = Date.UTC(2026, 11, 20, 4, 0, 0);
 const USER = 'aaaaaaaa-1111-4111-8111-000000000001';
 const OTHER = 'aaaaaaaa-1111-4111-8111-000000000002';
 const LOGIN = 'aaaaaaaa-5555-4555-8555-000000000001';
+const KEY = `${DELETED_CAP_KEY}:${USER}`;
 const mem = (): KeyValueStorage & { data: Map<string, string> } => {
   const data = new Map<string, string>();
   return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
 };
 
 describe('deleted cap hold', () => {
-  it('a capped login deleted in its cool-off: a new login of that bank, for that user, starts at typing until it ends', () => {
+  it('a capped login deleted in its cool-off: a new login of that bank, for that user, is held until the cool-off ends', () => {
     const st = mem();
     const cap = capAfterSecurityPrompt(LOGIN, NOW - DAY);
-    expect(holdCapOnDelete(USER, 'hdfc', cap, NOW, st)).toBe(true);
-    expect(startModeFor(USER, 'hdfc', 'autofill', NOW, st)).toBe('user_types');
+    expect(holdCapOnDelete(USER, 'hdfc', cap, NOW, st)).toBe('kept');
     expect(capHoldFor(USER, 'hdfc', NOW, st)).toEqual({ until: cap.raiseBlockedUntil, promptAt: NOW - DAY });
-    expect(startModeFor(USER, 'pnb', 'autofill', NOW, st)).toBe('autofill');
-    expect(startModeFor(OTHER, 'hdfc', 'autofill', NOW, st)).toBe('autofill');
-    expect(startModeFor(USER, 'hdfc', 'autofill', cap.raiseBlockedUntil! + 1, st)).toBe('autofill');
+    expect(capHoldFor(USER, 'pnb', NOW, st)).toBeNull();
+    expect(capHoldFor(OTHER, 'hdfc', NOW, st)).toBeNull();
+    expect(capHoldFor(USER, 'hdfc', cap.raiseBlockedUntil! + 1, st)).toBeNull();
     // The record holds a provider id and two times only.
     expect([...st.data.values()].join('')).not.toMatch(/aaaaaaaa/);
   });
 
   it('an uncapped login, or one whose cool-off is over, holds nothing', () => {
     const st = mem();
-    expect(holdCapOnDelete(USER, 'hdfc', null, NOW, st)).toBe(true);
-    expect(holdCapOnDelete(USER, 'hdfc', capAfterSecurityPrompt(LOGIN, NOW - 10 * DAY), NOW, st)).toBe(true);
+    expect(holdCapOnDelete(USER, 'hdfc', null, NOW, st)).toBe('nothing_to_keep');
+    expect(holdCapOnDelete(USER, 'hdfc', capAfterSecurityPrompt(LOGIN, NOW - 10 * DAY), NOW, st)).toBe('nothing_to_keep');
     expect(st.data.size).toBe(0);
-    expect(startModeFor(USER, 'hdfc', 'autofill', NOW, st)).toBe('autofill');
   });
 
-  it('a cap the store could not read (its closed view) is kept as a cap, with no prompt time', () => {
+  it('a cap that could not be checked is not kept, so a failed read leaves no hold behind (R5-C1)', () => {
     const st = mem();
-    expect(holdCapOnDelete(USER, 'hdfc', closedPolicy(LOGIN, NOW), NOW, st)).toBe(true);
-    expect(capHoldFor(USER, 'hdfc', NOW, st)).toEqual({ until: NOW + COOL_OFF_MS, promptAt: null });
+    expect(holdCapOnDelete(USER, 'hdfc', 'unchecked', NOW, st)).toBe('unchecked');
+    // A cap with no prompt on record is not one a security prompt set: nothing to keep.
+    expect(holdCapOnDelete(USER, 'hdfc', closedPolicy(LOGIN, NOW), NOW, st)).toBe('nothing_to_keep');
+    expect(st.data.size).toBe(0);
   });
 
-  it('a cap with nowhere to keep it, or storage that refuses it, tells the caller not to delete', () => {
+  it('with no storage nothing can be kept, and a delete is never blocked for it (R5-C4); storage that refuses a real cap is (R4-S2)', () => {
     const cap = capAfterSecurityPrompt(LOGIN, NOW - DAY);
-    expect(holdCapOnDelete(USER, 'hdfc', cap, NOW, null)).toBe(false);
+    expect(holdCapOnDelete(USER, 'hdfc', cap, NOW, null)).toBe('nothing_to_keep');
+    expect(holdCapOnDelete(USER, 'hdfc', 'unchecked', NOW, null)).toBe('nothing_to_keep');
     const full: KeyValueStorage = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
-    expect(holdCapOnDelete(USER, 'hdfc', cap, NOW, full)).toBe(false);
+    expect(holdCapOnDelete(USER, 'hdfc', cap, NOW, full)).toBe('not_kept');
   });
 
-  it('a record the app cannot read holds every bank for one cool-off (fails closed), and a new delete replaces it', () => {
-    for (const bad of ['{not json', '[]', '{"hdfc":5}', '{"hdfc":{"until":"soon","promptAt":null}}']) {
+  it('a record the app cannot read holds every bank for one cool-off, then ends (R5-C3, R5-S6)', () => {
+    for (const bad of ['{not json', '[]', '{"hdfc":5}', '{"hdfc":{"until":"soon","promptAt":null}}', '{"hdfc":{"until":-1,"promptAt":0}}', `{"hdfc":{"until":${NOW + 60 * DAY},"promptAt":0}}`]) {
       const st = mem();
-      st.setItem(`${DELETED_CAP_KEY}:${USER}`, bad);
-      expect(startModeFor(USER, 'pnb', 'autofill', NOW, st)).toBe('user_types');
-      expect(startModeFor(USER, 'pnb', 'autofill', NOW + COOL_OFF_MS + 1, st)).toBe('user_types');
-      expect(holdCapOnDelete(USER, 'hdfc', capAfterSecurityPrompt(LOGIN, NOW - DAY), NOW, st)).toBe(true);
-      expect(JSON.parse(st.data.get(`${DELETED_CAP_KEY}:${USER}`)!)).toHaveProperty('*');
+      st.setItem(KEY, bad);
+      expect(capHoldFor(USER, 'pnb', NOW, st), bad).toEqual({ until: NOW + COOL_OFF_MS, promptAt: null });
+      // Written back once, so a later read does not push the end out.
+      expect(capHoldFor(USER, 'pnb', NOW + COOL_OFF_MS - 1, st), bad).not.toBeNull();
+      expect(capHoldFor(USER, 'pnb', NOW + COOL_OFF_MS + 1, st), bad).toBeNull();
     }
   });
 
-  it('applyCapHold writes the hold onto the new login as a typing cap, and a refused write is not an error', async () => {
-    const written: LoginPolicy[] = [];
-    const store: PolicyStore = { getLoginPolicy: async () => null, setLoginPolicy: async (p) => void written.push(p) };
-    await applyCapHold(store, LOGIN, { until: NOW + 6 * DAY, promptAt: NOW - DAY });
-    expect(written).toEqual([{ loginId: LOGIN, modeCap: 'user_types', raiseBlockedUntil: NOW + 6 * DAY, lastSecurityPromptAt: NOW - DAY }]);
-    await applyCapHold(store, LOGIN, null);
-    expect(written).toHaveLength(1);
-    const refusing: PolicyStore = { getLoginPolicy: async () => null, setLoginPolicy: async () => { throw new Error('offline'); } };
-    await expect(applyCapHold(refusing, LOGIN, { until: NOW + DAY, promptAt: null })).resolves.toBeUndefined();
+  it('storage that throws on read, or no storage, reads as held, so a new login starts at typing (R5-S2)', () => {
+    const throwing: KeyValueStorage = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => undefined };
+    expect(capHoldFor(USER, 'hdfc', NOW, throwing)).toEqual({ until: NOW + COOL_OFF_MS, promptAt: null });
+    expect(capHoldFor(USER, 'hdfc', NOW, null)).toEqual({ until: NOW + COOL_OFF_MS, promptAt: null });
   });
 });
