@@ -1,6 +1,7 @@
 import type {
   CapturedImage,
   ErrorCode,
+  LoginHelp,
   NeedsUserKind,
   RefreshEvent,
   RunMode,
@@ -21,6 +22,8 @@ export interface PromptView {
   image?: CapturedImage;
   /** On-page only: the app finishes the form and taps the bank's button; the person must not. */
   appFinishes?: boolean;
+  /** login only, outside user_types: what the person does on the bank page (see LoginHelp). */
+  loginHelp?: LoginHelp;
 }
 
 /** stopped: halted by a security prompt. cancelled: the user pressed Stop; nothing failed. */
@@ -158,6 +161,7 @@ export function reduceRunView(view: RunView | null, e: RefreshEvent): RunView | 
           deadline: e.deadline,
           ...(e.image ? { image: e.image } : {}),
           ...(e.appFinishes ? { appFinishes: true } : {}),
+          ...(e.loginHelp ? { loginHelp: e.loginHelp } : {}),
         },
       };
     case 'needs_user_cleared': {

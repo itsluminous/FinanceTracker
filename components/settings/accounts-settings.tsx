@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useSession } from '@/components/auth-handler';
 import { useSettingsFamily } from '@/components/settings/settings-shell';
+import { LoginModeControl } from '@/components/settings/login-mode-control';
 import { TypedAccountsSection } from '@/components/settings/typed-accounts-section';
 import { FormError, UnlockForm, vaultErrorText } from '@/components/vault/vault-forms';
 import { useVault, VaultActionFailed } from '@/components/vault/vault-provider';
@@ -19,7 +20,7 @@ import {
   updateProviderLogin,
   type ProviderLogin,
 } from '@/lib/db/provider-logins';
-import type { DbErrorCode } from '@/lib/db/types';
+import type { Db, DbErrorCode } from '@/lib/db/types';
 import { t, type MessageKey } from '@/lib/i18n';
 import {
   PROVIDER_CATEGORIES,
@@ -444,7 +445,7 @@ export function typedTooLine(provider: ProviderEntry): string {
   return t('accounts.typedToo', { categories: names.join(' and ') });
 }
 
-function LoginCard({ login, onEdit, onDelete }: { login: ProviderLogin; onEdit: () => void; onDelete: () => void }) {
+function LoginCard({ login, db, onEdit, onDelete }: { login: ProviderLogin; db: Db | null; onEdit: () => void; onDelete: () => void }) {
   const provider = providerById(login.provider);
   const name = provider?.displayName ?? login.provider;
   return (
@@ -471,6 +472,8 @@ function LoginCard({ login, onEdit, onDelete }: { login: ProviderLogin; onEdit: 
           </Button>
         </div>
       </div>
+      {/* Keyed by the saved mode, so a reload that brings another device's choice shows it. */}
+      {db && provider ? <LoginModeControl key={`${login.id}-${login.loginMode}`} db={db} loginId={login.id} loginName={`${name}, ${login.label}`} mode={login.loginMode} provider={provider} /> : null}
     </li>
   );
 }
@@ -593,7 +596,7 @@ export function AccountsSettings() {
               </h2>
               <ul className="space-y-2">
                 {g.logins.map((l) => (
-                  <LoginCard key={l.id} login={l} onEdit={() => {
+                  <LoginCard key={l.id} login={l} db={db} onEdit={() => {
                       rememberOpener();
                       setEditing(l);
                     }} onDelete={() => {
@@ -611,7 +614,7 @@ export function AccountsSettings() {
               </h2>
               <ul className="space-y-2">
                 {unknown.map((l) => (
-                  <LoginCard key={l.id} login={l} onEdit={() => {
+                  <LoginCard key={l.id} login={l} db={db} onEdit={() => {
                       rememberOpener();
                       setEditing(l);
                     }} onDelete={() => {

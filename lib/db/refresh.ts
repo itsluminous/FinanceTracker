@@ -301,7 +301,8 @@ export async function listRefreshLogins(db: Db, userId: string): Promise<Refresh
     provider: r.provider as string,
     label: r.label as string,
     memberId: r.member_id as string,
-    loginMode: r.login_mode as LoginMode,
+    // The column is not null and checked (supabase/DB_Setup.sql); an unknown value reads as typing.
+    loginMode: MODES.includes(r.login_mode as LoginMode) && r.login_mode !== null ? (r.login_mode as LoginMode) : 'user_types',
   }));
 }
 

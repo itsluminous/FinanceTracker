@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearLoginBlock,
   DEFAULT_ENGINE_OPTIONS,
+  effectiveLoginMode,
   getRetryOffer,
   loginBlocks,
   RefreshEngine,
@@ -224,10 +225,19 @@ export function useRefreshController(deps: RefreshDeps): RefreshController {
       // Show that the run is starting (and offer Stop) while the vault unlocks.
       safeSet({ phase: 'running', view: null });
       try {
-        // Only a login the app fills needs the vault: the stored mode is the most the engine
-        // may use (adapters and caps only lower it), so a run of user_types logins needs none.
+        // Only a login the app fills needs the vault. That is the mode the engine will use: the
+        // saved mode, lowered by the provider's reader and by a cap set after a security prompt,
+        // so a run whose logins all come out at user_types needs none. A cap that cannot be read
+        // counts as none here (the vault is asked for); the engine still applies the real one.
         const inRun = parentRunId && offerForLocked ? new Set(offerForLocked.unfinished.map((st) => st.loginId)) : null;
-        const needsVault = loginsRef.current.some((l) => l.loginMode !== 'user_types' && (!inRun || inRun.has(l.id)));
+        const fills = async (l: LoginTarget): Promise<boolean> => {
+          if (l.loginMode === 'user_types' || (inRun && !inRun.has(l.id))) return false;
+          const adapter = platform.adapters.find((a) => a.provider === l.provider);
+          if (!adapter) return false;
+          const policy = await d.store.getLoginPolicy(l.id).catch(() => null);
+          return effectiveLoginMode(l.loginMode, adapter.maxLoginMode, policy) !== 'user_types';
+        };
+        const needsVault = (await Promise.all(loginsRef.current.map(fills))).some(Boolean);
         let vault: RunSecrets | null;
         try {
           vault = needsVault ? await d.getUnlockedVault() : noCredentials;

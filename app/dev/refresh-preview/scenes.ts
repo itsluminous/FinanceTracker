@@ -6,6 +6,7 @@
  */
 import {
   FakeClock,
+  type Clock,
   MemoryRefreshStore,
   MemoryResultSink,
   RefreshEngine,
@@ -95,7 +96,7 @@ function captchaImage(): CapturedImage {
 
 /** The example bank's desktop flow, as in the engine's test scenario. */
 /** `secrets`: what the host fills with; default the synthetic values above. */
-export function previewHost(clock: FakeClock, pages: Record<string, FakePage>, logins: LoginTarget[], sc: PreviewScenario = {}, secrets?: SecretResolver): FakeHost {
+export function previewHost(clock: Clock, pages: Record<string, FakePage>, logins: LoginTarget[], sc: PreviewScenario = {}, secrets?: SecretResolver): FakeHost {
   const useCaptcha = sc.captcha ?? true;
   const useOtp = sc.otp ?? true;
   const landing = `${D}${sc.landing ?? '/app/home'}`;

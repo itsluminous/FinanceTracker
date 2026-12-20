@@ -450,6 +450,19 @@ export function homeCategory(p: ProviderEntry): string {
   return p.categories[0];
 }
 
+/** Low to high: how much of the login the refresh does on its own. */
+export const LOGIN_MODE_ORDER: readonly LoginMode[] = ['user_types', 'autofill', 'auto'];
+
+/**
+ * The login modes Settings offers for a provider: from typing up to the most its reader allows
+ * (maxLoginMode). Only a provider with a reader in the Android app gets a choice; any other offers
+ * typing alone, and Settings shows no choice for it.
+ */
+export function offeredLoginModes(p: ProviderEntry): readonly LoginMode[] {
+  if (p.method !== 'webview' || p.reader !== 'ported') return ['user_types'];
+  return LOGIN_MODE_ORDER.slice(0, LOGIN_MODE_ORDER.indexOf(p.maxLoginMode) + 1);
+}
+
 export function isSecretField(value: unknown): value is SecretField {
   return typeof value === 'string' && (SECRET_FIELDS as readonly string[]).includes(value);
 }

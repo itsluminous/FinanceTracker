@@ -1,0 +1,275 @@
+/**
+ * kupraki's v0.0.1 report: Refresh opened the HDFC page and then only waited. It never asked for
+ * the vault passphrase and never filled the saved login.
+ *
+ * Cause: every login is saved with the database default login_mode 'user_types' ("I type the
+ * login"), and the app had no way to change it, so a run never needed the vault and the engine
+ * typed nothing (by design for that mode). These tests drive the app's own paths end to end:
+ * Settings > Accounts saves an HDFC login on the dev preview's fake Supabase (which applies the
+ * same column default), the refresh controller loads it through productionRefreshDeps, and the
+ * real HDFC adapter runs on the engine's fake host over the SYNTHETIC HDFC pages. Every value is
+ * made up and nothing contacts Supabase or HDFC (blockNetwork).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+const router = { push: vi.fn(), replace: vi.fn() };
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/settings/accounts', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'system', setTheme: vi.fn() }) }));
+const session: { db: unknown; user: { id: string; email: string } | null } = { db: null, user: null };
+vi.mock('@/components/auth-handler', () => ({ useSession: () => session }));
+import { SettingsShell } from '@/components/settings/settings-shell';
+import { AccountsSettings } from '@/components/settings/accounts-settings';
+import { VaultSettings } from '@/components/settings/vault-settings';
+import { VaultProvider } from '@/components/vault/vault-provider';
+import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
+import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
+import type { Db } from '@/lib/db/types';
+import { fromVaultKeysRow, unlockVault } from '@/lib/vault';
+import { capAfterSecurityPrompt, FakeClock, MemoryRefreshStore, MemoryResultSink, type SecretRef, type SecretResolver } from '@/lib/refresh';
+import { hdfcAdapter } from '@/lib/refresh/adapters/hdfc';
+import type { FakeHost } from '@/lib/refresh/testing/fake-host';
+import { hdfcHost, hdfcPerson, SEL as HDFC_SEL } from '@/lib/refresh/testing/hdfc-scenario';
+import { SENTINEL } from '@/lib/refresh/testing/scenario';
+import { blockNetwork } from '@/lib/refresh/testing/network-guard';
+import { productionRefreshDeps } from '@/lib/refresh-ui/production-deps';
+import { vaultUnlocker } from '@/lib/refresh-ui/vault-resolver';
+import { TestBankPage } from '@/lib/refresh-ui/testing/test-deps';
+import type { RefreshDeps, RefreshPlatform } from '@/lib/refresh-ui/deps';
+import { useRefreshController, type RefreshController } from '@/hooks/use-refresh-controller';
+
+blockNetwork();
+
+const PASSPHRASE = 'made-up vault passphrase for this test 41';
+let fake: FakeSupabase;
+
+const verify = (password: string) => Promise.resolve(fake.checkPassword(session.user!.email, password));
+
+beforeEach(async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  localStorage.clear();
+  sessionStorage.clear();
+  fake = new FakeSupabase(memoryStorage(), previewSeed);
+  const { data } = await fake.auth.signInWithPassword({ email: 'asha@example.com', password: PREVIEW_PASSWORD });
+  session.db = fake as unknown as Db;
+  session.user = { id: (data as { user: { id: string } }).user.id, email: 'asha@example.com' };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+function Shell({ page }: { page: 'vault' | 'accounts' }) {
+  return (
+    <VaultProvider db={session.db as Db} userId={session.user?.id ?? null} verifyPassword={verify}>
+      <SettingsShell selected={page}>{page === 'vault' ? <VaultSettings /> : <AccountsSettings />}</SettingsShell>
+    </VaultProvider>
+  );
+}
+
+const type = (label: string | RegExp, value: string, root: HTMLElement = document.body) =>
+  fireEvent.change(within(root).getByLabelText(label), { target: { value } });
+
+/** Sets up the vault and saves one HDFC login with made-up values, as a person does in Settings. */
+async function addHdfcLoginInSettings(): Promise<string> {
+  const { unmount } = render(<Shell page="vault" />);
+  await screen.findByRole('form', { name: 'Set up the vault' });
+  type('New passphrase', PASSPHRASE);
+  type('Type it again', PASSPHRASE);
+  type('Your sign-in password', PREVIEW_PASSWORD);
+  fireEvent.click(screen.getByRole('button', { name: 'Create vault' }));
+  await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+  unmount();
+  document.body.innerHTML = '';
+  render(<Shell page="accounts" />);
+  await screen.findByText('No logins yet. Add one to let the Android app read your balances.');
+  fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+  fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
+  type('Passphrase', PASSPHRASE, dialog);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+  await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
+  type('Name', 'Savings', dialog);
+  type('Customer ID', SENTINEL.username, dialog);
+  type('Password', SENTINEL.password, dialog);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+  await screen.findByText('All details saved.');
+  const login = (fake.snapshot().provider_logins ?? [])[0];
+  expect(login).toMatchObject({ provider: 'hdfc', label: 'Savings' });
+  return login.id as string;
+}
+
+interface Rig {
+  clock: FakeClock;
+  deps: RefreshDeps;
+  hosts: FakeHost[];
+  unlockCalls: number;
+  /** What the vault resolver handed the host for each fill (the host's own log redacts values). */
+  resolved: Array<{ loginId: string; field: string; value: string }>;
+}
+
+/** productionRefreshDeps over the same fake, as AppRefresh wires it, with the synthetic HDFC pages. */
+function refreshRig(): Rig {
+  const clock = new FakeClock(Date.UTC(2026, 11, 20, 4, 0, 0));
+  const r: Rig = { clock, deps: undefined as unknown as RefreshDeps, hosts: [], unlockCalls: 0, resolved: [] };
+  const db = session.db as Db;
+  const platform: RefreshPlatform = {
+    device: 'Test device',
+    adapters: [hdfcAdapter],
+    createHost: (secrets: SecretResolver) => {
+      const tracked: SecretResolver = {
+        async resolve(ref: SecretRef, signal?: AbortSignal) {
+          resolving++;
+          try {
+            const value = await secrets.resolve(ref, signal);
+            r.resolved.push({ loginId: ref.loginId, field: ref.field, value });
+            return value;
+          } finally {
+            resolving--;
+          }
+        },
+      };
+      const ids = (fake.snapshot().provider_logins ?? []).map((l) => l.id as string);
+      const h = hdfcHost(clock, { secrets: tracked, proceedHere: false, otp: false, landing: 'dashboard' }, ids);
+      // The person at the bank page: taps Login, but never types the login (the app's job, or nobody's).
+      hdfcPerson(clock, h, { typesCredentials: false, tapsSignIn: true, typesOtp: false });
+      r.hosts.push(h);
+      return h;
+    },
+    BankPage: TestBankPage,
+  };
+  const unlock = {
+    requestUnlock: async () => {
+      r.unlockCalls++;
+      const row = (fake.snapshot().vault_keys ?? [])[0];
+      return unlockVault(session.user!.id, fromVaultKeysRow(row as never), PASSPHRASE);
+    },
+  };
+  r.deps = {
+    ...productionRefreshDeps({ client: db, userId: session.user!.id, platform, getUnlockedVault: vaultUnlocker(db, unlock) }),
+    store: new MemoryRefreshStore(),
+    sink: new MemoryResultSink(),
+    clock,
+    refreshLogs: null,
+  };
+  return r;
+}
+
+type H = { current: RefreshController };
+const viewOf = (h: H) => (h.current.state.phase === 'running' || h.current.state.phase === 'finished' ? h.current.state.view : null);
+const flush = () => new Promise((res) => setTimeout(res, 0));
+/** Resolves in flight (the fake read and the WebCrypto decrypt): the clock waits for them. */
+let resolving = 0;
+
+async function runToEnd(r: Rig, hook: H, onTick: () => void): Promise<void> {
+  await act(() => hook.current.open());
+  expect(hook.current.state).toMatchObject({ phase: 'ready' });
+  act(() => {
+    void hook.current.start('full');
+  });
+  let idle = 0;
+  for (let i = 0; i < 20_000; i++) {
+    await act(async () => {
+      await flush();
+    });
+    onTick();
+    if (hook.current.state.phase === 'finished') return;
+    let advanced = false;
+    await act(async () => {
+      advanced = resolving === 0 && r.clock.advanceToNext();
+      await flush();
+    });
+    if (advanced) {
+      idle = 0;
+      continue;
+    }
+    await act(async () => {
+      await new Promise((res) => setTimeout(res, 5));
+    });
+    if (++idle > 400) throw new Error(`stuck: ${JSON.stringify({ phase: hook.current.state.phase, url: r.hosts[0]?.currentUrl })}`);
+  }
+  throw new Error('too many steps');
+}
+
+const fillsOf = (hosts: FakeHost[]) => hosts.flatMap((h) => h.log.filter((a): a is { op: 'fill'; url: string; selector: string; value: string } => a.op === 'fill'));
+
+describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDFC', () => {
+  it('a login as Settings saves it starts at "I type the login": the run asks for nothing, fills nothing and waits on the page', async () => {
+    const id = await addHdfcLoginInSettings();
+    // The database default (supabase/DB_Setup.sql provider_logins.login_mode), kept by the fake too.
+    expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types');
+    const r = refreshRig();
+    const { result } = renderHook(() => useRefreshController(r.deps));
+    let sawLoginHint = false;
+    let sawFilledHint = false;
+    await runToEnd(r, result, () => {
+      const p = viewOf(result)?.prompt;
+      if (p?.kind === 'login') sawLoginHint = true;
+      if (p?.kind === 'login' && p.loginHelp) sawFilledHint = true;
+    });
+    expect(r.unlockCalls).toBe(0);
+    expect(r.resolved).toEqual([]);
+    expect(fillsOf(r.hosts)).toEqual([]);
+    expect(sawLoginHint).toBe(true);
+    // Nothing was filled, so the bar keeps the type-it-yourself hint.
+    expect(sawFilledHint).toBe(false);
+    const step = viewOf(result)?.summary?.steps.find((s) => s.loginId === id && s.kind === 'login');
+    expect(step).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });
+  }, 120_000);
+
+  it('Settings offers "Fill my login, I tap Login" for HDFC; once chosen, Refresh asks for the vault and fills the login, and the run goes on', async () => {
+    const id = await addHdfcLoginInSettings();
+    const group = await screen.findByRole('radiogroup', { name: /^How the app logs in to / });
+    expect(within(group).getAllByRole('radio').map((x) => (x as HTMLInputElement).value)).toEqual(['user_types', 'autofill', 'auto']);
+    expect(within(group).getByRole('radio', { name: 'I type the login' })).toBeChecked();
+    fireEvent.click(within(group).getByRole('radio', { name: 'Fill my login, I tap Login' }));
+    await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill'));
+    expect(within(group).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
+
+    const r = refreshRig();
+    const { result } = renderHook(() => useRefreshController(r.deps));
+    const loginPrompts: string[] = [];
+    await runToEnd(r, result, () => {
+      const p = viewOf(result)?.prompt;
+      const seen = p?.kind === 'login' ? (p.loginHelp ?? 'type it') : null;
+      if (seen && loginPrompts[loginPrompts.length - 1] !== seen) loginPrompts.push(seen);
+    });
+    expect(r.unlockCalls).toBe(1);
+    // Each login prompt of the run, in order: tap Login on the form the app filled, then HDFC's
+    // own next step (nothing to fill). Neither says "type your login".
+    expect(loginPrompts).toEqual(['tap_login', 'finish']);
+    // The saved ciphertext was decrypted for this login only, at the fill, and typed into HDFC's two fields.
+    expect(r.resolved).toEqual([
+      { loginId: id, field: 'username', value: SENTINEL.username },
+      { loginId: id, field: 'password', value: SENTINEL.password },
+    ]);
+    expect(fillsOf(r.hosts).map((f) => f.selector)).toEqual([HDFC_SEL.username, HDFC_SEL.password]);
+    const steps = viewOf(result)?.summary?.steps.filter((s) => s.loginId === id) ?? [];
+    expect(steps.find((s) => s.kind === 'login')).toMatchObject({ status: 'done' });
+    // The run moved on past the login: its reads ran.
+    expect(steps.some((s) => s.kind === 'read' && s.status === 'done')).toBe(true);
+  }, 120_000);
+
+  it('a login saved as "Fill my login" but capped after a security prompt runs as typing: no vault prompt, nothing filled', async () => {
+    const id = await addHdfcLoginInSettings();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: /^How the app logs in to / })).getByRole('radio', { name: 'Fill my login, I tap Login' }));
+    await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill'));
+    const r = refreshRig();
+    await r.deps.store.setLoginPolicy(capAfterSecurityPrompt(id, r.clock.now()));
+    const { result } = renderHook(() => useRefreshController(r.deps));
+    await runToEnd(r, result, () => undefined);
+    expect(r.unlockCalls).toBe(0);
+    expect(fillsOf(r.hosts)).toEqual([]);
+    const step = viewOf(result)?.summary?.steps.find((s) => s.loginId === id && s.kind === 'login');
+    expect(step).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });
+  }, 120_000);
+});

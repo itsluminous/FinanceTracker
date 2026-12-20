@@ -1,6 +1,6 @@
 import type { Action, DetailRow, Goal, ListPosition, LoginForm, ParsedPage, ProviderAdapter } from './adapter';
 import { abortError, isAbortError, systemClock, type Clock } from './clock';
-import type { NeedsUserKind, RefreshEvent, RefreshEventListener, RunSummary, StepView, TargetResult } from './events';
+import type { LoginHelp, NeedsUserKind, RefreshEvent, RefreshEventListener, RunSummary, StepView, TargetResult } from './events';
 import { isActionable, isTargetActionable } from './dom';
 import { ProviderMaintenanceError, NotOnScreenError, PageChangedError, PageDialogError, PageLockError, TargetRefusedError, type ActGuard, type RefreshHost, type WaitCondition } from './host';
 import { pagePath } from './page-path';
@@ -1039,7 +1039,7 @@ export class RefreshEngine {
       );
       return true;
     });
-    if (filled && ctx.mode === 'autofill') await this.waitOnPage(ctx, 'login', state, this.loginDeadline(ctx), formGone);
+    if (filled && ctx.mode === 'autofill') await this.waitOnPage(ctx, 'login', state, this.loginDeadline(ctx), formGone, 'tap_login');
   }
 
   /**
@@ -1350,8 +1350,11 @@ export class RefreshEngine {
    * ends when the page is no longer `start`. Before login in user_types only
    * the native URL and load id are read, so nothing is injected.
    */
-  private async waitOnPage(ctx: StepCtx, kind: NeedsUserKind, start: PageState, deadline: number, until?: (r: Read) => boolean): Promise<void> {
-    await this.needsUser(ctx, kind, false, 1, 1, deadline);
+  private async waitOnPage(ctx: StepCtx, kind: NeedsUserKind, start: PageState, deadline: number, until?: (r: Read) => boolean, help?: LoginHelp): Promise<void> {
+    // Outside user_types the app fills the login itself, so a login page it waits on is a step of
+    // the bank's own (an OTP choice, a "continue here"), not a login for the person to type.
+    const loginHelp = kind === 'login' && ctx.mode !== 'user_types' ? (help ?? 'finish') : undefined;
+    await this.needsUser(ctx, kind, false, 1, 1, deadline, undefined, undefined, loginHelp);
     const startUrl = await this.focusedUrl(ctx);
     const urlOnly = ctx.mode === 'user_types' && (!startUrl || ctx.adapter.urlState(startUrl) !== 'post_login');
     for (;;) {
@@ -1958,6 +1961,8 @@ export class RefreshEngine {
     image?: PromptRequest['image'],
     /** On-page only: the app types the rest of the form and taps the bank's button itself once this is in. */
     appFinishes?: boolean,
+    /** login on the bank page, outside user_types: what the person does there (see LoginHelp). */
+    loginHelp?: LoginHelp,
   ): Promise<void> {
     const rs = ctx.run;
     await this.setStatus(rs, ctx.step, { status: 'needs_user' });
@@ -1974,6 +1979,7 @@ export class RefreshEngine {
       deadline,
       ...(image ? { image } : {}),
       ...(appFinishes ? { appFinishes: true } : {}),
+      ...(loginHelp ? { loginHelp } : {}),
     });
   }
 

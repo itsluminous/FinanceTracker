@@ -1,5 +1,5 @@
 import type { SecretRowColumns } from '@/lib/vault';
-import { isSecretField, type SecretField } from '@/lib/providers/registry';
+import { isSecretField, type LoginMode, type SecretField } from '@/lib/providers/registry';
 import { fail, ok, toErrorCode, type Db, type DbResult } from '@/lib/db/types';
 
 /**
@@ -23,6 +23,8 @@ export interface ProviderLogin {
   provider: string;
   label: string;
   memberId: string;
+  /** How the refresh logs in (provider_logins.login_mode). A new login starts at the column default, user_types. */
+  loginMode: LoginMode;
   savedFields: SecretField[];
   holdings: LoginHolding[];
 }
@@ -32,13 +34,21 @@ interface LoginRow {
   provider: string;
   label: string;
   member_id: string;
+  login_mode: string | null;
+}
+
+const LOGIN_MODES: readonly LoginMode[] = ['user_types', 'autofill', 'auto'];
+
+/** A value the database never holds (its check allows only the three) reads as the safest mode. */
+function loginModeOf(raw: unknown): LoginMode {
+  return LOGIN_MODES.includes(raw as LoginMode) ? (raw as LoginMode) : 'user_types';
 }
 
 export async function listProviderLogins(db: Db, userId: string): Promise<DbResult<ProviderLogin[]>> {
   try {
     const logins = await db
       .from('provider_logins')
-      .select('id, provider, label, member_id')
+      .select('id, provider, label, member_id, login_mode')
       .eq('user_id', userId)
       .order('created_at', { ascending: true });
     if (logins.error) return fail(toErrorCode(logins.error));
@@ -69,6 +79,7 @@ export async function listProviderLogins(db: Db, userId: string): Promise<DbResu
         provider: r.provider,
         label: r.label,
         memberId: r.member_id,
+        loginMode: loginModeOf(r.login_mode),
         savedFields: fields.get(r.id) ?? [],
         holdings: reads.get(r.id) ?? [],
       })),
@@ -124,6 +135,23 @@ export async function updateProviderLogin(db: Db, id: string, label: string, sec
       const saved = await db.from('provider_login_secrets').upsert(secrets.map((s) => ({ ...s })), { onConflict: 'login_id,field' });
       if (saved.error) return fail(toErrorCode(saved.error));
     }
+    return ok(null);
+  } catch (e) {
+    return fail(toErrorCode(e));
+  }
+}
+
+/**
+ * Sets how the refresh logs in to one login: the most the engine may do. The engine still lowers
+ * it to what the provider's reader allows and to any cap a security prompt set, so this never
+ * raises a cap. The mode is not a secret: no vault is needed.
+ */
+export async function setProviderLoginMode(db: Db, id: string, mode: LoginMode): Promise<DbResult<null>> {
+  if (!LOGIN_MODES.includes(mode)) return fail('unknown');
+  try {
+    const { data, error } = await db.from('provider_logins').update({ login_mode: mode }).eq('id', id).select('id');
+    if (error) return fail(toErrorCode(error));
+    if (!Array.isArray(data) || data.length !== 1) return fail('not_found');
     return ok(null);
   } catch (e) {
     return fail(toErrorCode(e));

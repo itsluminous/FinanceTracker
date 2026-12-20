@@ -696,6 +696,8 @@ export class FakeSupabase {
         if (typeof row.provider !== 'string' || !/^[a-z][a-z0-9_]{1,39}$/.test(row.provider)) deny('23514', 'check');
         const label = typeof row.label === 'string' ? row.label.trim() : '';
         if (label.length < 1 || label.length > 100) deny('23514', 'check');
+        // provider_logins.login_mode: not null, one of three (supabase/DB_Setup.sql).
+        if (!['user_types', 'autofill', 'auto'].includes(row.login_mode as string)) deny('23514', 'check');
         const member = state.family_members.find((m) => m.id === row.member_id);
         if (!member || member.user_id !== uid || member.status !== 'active' || member.deleted_at) deny('23503', 'owner');
       }
@@ -710,7 +712,9 @@ export class FakeSupabase {
     if (op === 'update') {
       const targets = rows.filter(mine);
       for (const row of targets) {
-        const after = { ...row, ...(payload as Row), user_id: row.user_id };
+        // A row stored before the fake applied the column default reads as the database holds it.
+        const before = table === 'provider_logins' ? { login_mode: 'user_types', ...row } : row;
+        const after = { ...before, ...(payload as Row), user_id: row.user_id };
         check(after);
         Object.assign(row, after);
       }
@@ -721,9 +725,19 @@ export class FakeSupabase {
     for (const p of incoming) {
       const row: Row = { created_at: NOW, ...p, user_id: p.user_id ?? uid };
       if (table !== 'vault_keys') row.id ??= uuid(state);
-      check(row);
       const existing = rows.find((r) => key(r) === key(row));
-      if (existing && op === 'upsert') {
+      const updatesExisting = !!existing && op === 'upsert';
+      // A new provider_logins row takes the table's column defaults (supabase/DB_Setup.sql), so it
+      // reads as the real one would; an upsert onto an existing row keeps that row's values.
+      if (table === 'provider_logins' && !updatesExisting) {
+        row.login_mode ??= 'user_types';
+        row.login_mode_cap ??= null;
+        row.sort_order ??= 0;
+      }
+      // Only provider_logins checks the merged row: its login_mode lives on the stored row. Every
+      // other table checks the incoming row, as before.
+      check(updatesExisting && table === 'provider_logins' ? { ...existing, ...row } : row);
+      if (existing && updatesExisting) {
         if (existing.user_id !== uid) deny('42501', 'new row violates row-level security policy');
         Object.assign(existing, row, { id: existing.id, updated_at: NOW });
         out.push(existing);

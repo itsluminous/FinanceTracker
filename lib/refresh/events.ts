@@ -62,6 +62,15 @@ export interface RunSummary {
 
 export type NeedsUserKind = 'login' | 'otp' | 'captcha';
 
+/**
+ * A login wait on the bank page when the app fills the login (autofill or auto):
+ * tap_login: the app just filled the saved login, and the person taps the bank's own Login button
+ * (typing anything else the form asks for, such as a picture code, first).
+ * finish: a step of the bank's own login (an OTP choice, a "continue here") with nothing to fill.
+ * Absent in user_types, where the person types the login.
+ */
+export type LoginHelp = 'tap_login' | 'finish';
+
 export type RefreshEvent =
   | { type: 'run_started'; at: number; runId: string; recordDate: string; mode: RunMode; parentRunId: string | null; steps: StepView[] }
   | { type: 'step_changed'; at: number; runId: string; step: StepView }
@@ -89,6 +98,8 @@ export type RefreshEvent =
        * picture could not be copied into the app).
        */
       appFinishes?: boolean;
+      /** login only, outside user_types: what the person does on the bank page. */
+      loginHelp?: LoginHelp;
     }
   | { type: 'needs_user_cleared'; at: number; runId: string; stepId: string; outcome: 'answered' | 'page_moved_on' | 'timeout' | 'skipped' | 'cancelled' }
   /**

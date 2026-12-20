@@ -252,6 +252,38 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
     expect(screen.getByTestId('login-prompt')).toHaveTextContent("tap the site's own Login button");
   });
 
+  it('a login the app filled (autofill): the bar says the app filled it, and to tap Login', () => {
+    const clock = new FakeClock();
+    const s = step({ status: 'needs_user' });
+    show(
+      viewOf([
+        ...started([s]),
+        { type: 'needs_user', at: 1, runId: RUN, stepId: s.id, loginId: LOGIN, kind: 'login', inApp: false, attempt: 1, maxAttempts: 1, deadline: clock.now() + 300_000, loginHelp: 'tap_login' },
+      ]),
+      {},
+      clock,
+    );
+    const hint = screen.getByTestId('login-prompt');
+    expect(hint).toHaveTextContent("The app filled your saved login on the page. Type anything else the page asks for, such as the characters in a picture, then tap the site's own Login button.");
+    expect(hint).not.toHaveTextContent('Type your login');
+  });
+
+  it("a step of the bank's own login with nothing to fill (autofill or auto): the bar says to finish that step", () => {
+    const clock = new FakeClock();
+    const s = step({ status: 'needs_user' });
+    show(
+      viewOf([
+        ...started([s]),
+        { type: 'needs_user', at: 1, runId: RUN, stepId: s.id, loginId: LOGIN, kind: 'login', inApp: false, attempt: 1, maxAttempts: 1, deadline: clock.now() + 300_000, loginHelp: 'finish' },
+      ]),
+      {},
+      clock,
+    );
+    const hint = screen.getByTestId('login-prompt');
+    expect(hint).toHaveTextContent('Finish the step the site shows on the page, such as choosing where your OTP goes.');
+    expect(hint).not.toHaveTextContent('Type your login');
+  });
+
   it('Steps opens the per-login cards as a drawer above the page, and closes it again', () => {
     const odd = step({ id: 's-x', order: 1, kind: 'fd_detail' as never, target: null });
     show(viewOf(started([step({ status: 'running' }), odd])), { providerOf: (id) => (id === LOGIN ? 'PNB' : undefined) });
