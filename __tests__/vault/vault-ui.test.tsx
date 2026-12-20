@@ -23,6 +23,7 @@ import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import type { Db } from '@/lib/db/types';
 import { createVault, fromSecretRow, fromVaultKeysRow, toVaultKeysRow, unlockVault } from '@/lib/vault';
 import { pickableCategories, providersIn } from '@/lib/providers/registry';
+import { SETTINGS_BACK_HOOK } from '@/lib/native/settings-back';
 
 const POISON = {
   passphrase: 'POISON-passphrase-7Q2!',
@@ -321,7 +322,8 @@ describe('Settings > Vault', () => {
     expect(current).toHaveValue('');
     expect(document.activeElement).toBe(current);
     expect(within(form).getByLabelText('New passphrase')).toHaveValue(POISON.next);
-    expect(within(form).getByLabelText('Your sign-in password')).toHaveValue('');
+    // Only the box that was wrong is cleared.
+    expect(within(form).getByLabelText('Your sign-in password')).toHaveValue(PREVIEW_PASSWORD);
 
     // A save closes the form, says so, and puts focus back on the button.
     type('Current passphrase', POISON.passphrase, form);
@@ -361,10 +363,49 @@ describe('Settings > Vault', () => {
     expect(again.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
     await waitFor(() => expect(document.activeElement).toBe(again));
     expect(within(form).getByLabelText('Current passphrase')).not.toHaveAttribute('aria-invalid');
-    // Typing in the box takes its mark away.
+    // Only the box the failure is about needs fixing: the other boxes keep what was typed.
+    expect(within(form).getByLabelText('Current passphrase')).toHaveValue(POISON.passphrase);
+    expect(within(form).getByLabelText('Your sign-in password')).toHaveValue(PREVIEW_PASSWORD);
+    // Typing in the box takes its mark away, and Save works again.
     type('Type it again', POISON.next, form);
     expect(again).not.toHaveAttribute('aria-invalid');
     expect(within(form).queryByRole('alert')).toBeNull();
+    expect(within(form).getByRole('button', { name: 'Save new passphrase' })).toBeEnabled();
+  }, 60_000);
+
+  it('Android Back closes the open change form as Cancel does, and is left alone when it is closed', async () => {
+    const back = () => (window as unknown as Record<string, (() => string) | undefined>)[SETTINGS_BACK_HOOK];
+    await createVaultInUi();
+    // Closed: no hook, so Back goes to the page before, as on every Settings page.
+    expect(back()).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    const form = screen.getByRole('form', { name: 'Change the passphrase' });
+    type('Current passphrase', POISON.passphrase, form);
+    let answer: string | undefined;
+    act(() => {
+      answer = back()?.();
+    });
+    expect(answer).toBe('closed');
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' }));
+    expect(back()).toBeUndefined();
+    // Reopened, it starts empty.
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    expect(screen.getByLabelText('Current passphrase')).toHaveValue('');
+    // While a save runs Cancel is off, so Back does nothing: the form stays and the save finishes.
+    fake.configure({ latencyMs: 300 });
+    type('Current passphrase', POISON.passphrase);
+    type('New passphrase', POISON.next);
+    type('Type it again', POISON.next);
+    type('Your sign-in password', PREVIEW_PASSWORD);
+    fireEvent.click(screen.getByRole('button', { name: 'Save new passphrase' }));
+    await screen.findByRole('button', { name: 'Changing...' });
+    act(() => {
+      answer = back()?.();
+    });
+    expect(answer).toBe('closed');
+    expect(screen.getByRole('form', { name: 'Change the passphrase' })).toBeInTheDocument();
+    await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
   }, 60_000);
 
   it('a save that ends after the vault locked says nothing on the next unlock', async () => {

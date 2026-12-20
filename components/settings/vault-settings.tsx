@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound, Lock, LockOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,6 +8,7 @@ import { FormError, KeepUnlocked, SecretInput, shownByNotice, UnlockForm, vaultE
 import { useVault, VaultActionFailed, type VaultActionError } from '@/components/vault/vault-provider';
 import { t } from '@/lib/i18n';
 import { MIN_PASSPHRASE_CODE_POINTS } from '@/lib/vault';
+import { setSettingsBackHandler } from '@/lib/native/settings-back';
 
 const MIN = String(MIN_PASSPHRASE_CODE_POINTS);
 
@@ -94,34 +95,50 @@ function ChangeForm({ onClose }: { onClose: (saved: boolean) => void }) {
   const [loginPassword, setLoginPassword] = useState('');
   const [busy, setBusy] = useState(false);
   // A failure about one box shows under that box. Any other failure shows at the end of the form.
-  // `n` makes every failure a new value, so focus moves again after the same failure twice.
-  const [failure, setFailure] = useState<{ field: ChangeField | null; text: string; n: number } | null>(null);
+  // Each failure is a new object, so focus moves again after the same failure twice.
+  const [failure, setFailure] = useState<{ field: ChangeField | null; text: string } | null>(null);
   const errorId = `${base}-error`;
-  const refs = {
-    current: useRef<HTMLInputElement>(null),
-    new: useRef<HTMLInputElement>(null),
-    confirm: useRef<HTMLInputElement>(null),
-    login: useRef<HTMLInputElement>(null),
-  };
+  const currentRef = useRef<HTMLInputElement>(null);
+  const newRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+  const loginRef = useRef<HTMLInputElement>(null);
   // A save can end after the vault locked and this form went away. It must not close a form
   // opened after the next unlock, or say "Passphrase changed" there.
   const mounted = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
-    refs.current.current?.focus();
+    // Focus moves once, when the form opens.
+    currentRef.current?.focus();
     return () => {
       mounted.current = false;
     };
-    // The refs never change. Focus moves once, when the form opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // After a failure, focus goes to the box to fix, once it shows its message. Current passphrase
-  // is cleared on every failure, so a failure with no box sends focus there to type it again.
+  // Android Back while the form is open does what Cancel does. While a save runs, Cancel is off,
+  // so Back does nothing then, instead of leaving the page in the middle of the save. With the
+  // form closed there is no hook, and Back goes to the page before, as on every Settings page.
+  const busyRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  useLayoutEffect(() => {
+    busyRef.current = busy;
+    onCloseRef.current = onClose;
+  });
+  useEffect(
+    () =>
+      setSettingsBackHandler(() => {
+        if (!busyRef.current) onCloseRef.current(false);
+        return 'closed';
+      }),
+    [],
+  );
+
+  // After a failure, focus goes to the box to fix, once it shows its message. A failure with no box
+  // clears Current passphrase, so focus goes there to type it again.
   useEffect(() => {
-    if (failure) refs[failure.field ?? 'current'].current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!failure) return;
+    const box = { current: currentRef, new: newRef, confirm: confirmRef, login: loginRef }[failure.field ?? 'current'];
+    box.current?.focus();
   }, [failure]);
 
   const fieldError = (field: ChangeField) => (failure?.field === field ? failure.text : null);
@@ -141,12 +158,13 @@ function ChangeForm({ onClose }: { onClose: (saved: boolean) => void }) {
       if (mounted.current) onClose(true);
     } catch (err) {
       if (!mounted.current) return;
-      setCurrent('');
-      setLoginPassword('');
-      if (!shownByNotice(err)) {
-        const field = err instanceof VaultActionFailed ? (FAILURE_FIELD[err.code] ?? null) : null;
-        setFailure((f) => ({ field, text: vaultErrorText(err), n: (f?.n ?? 0) + 1 }));
-      }
+      const field = err instanceof VaultActionFailed ? (FAILURE_FIELD[err.code] ?? null) : null;
+      // Clear only what the failure is about, so fixing the marked box is enough to save again.
+      // A wrong current passphrase clears that box. A wrong sign-in password clears that box.
+      // A failure with no box (a save that failed) clears both, as before.
+      if (field === 'current' || field === null) setCurrent('');
+      if (field === 'login' || field === null) setLoginPassword('');
+      if (!shownByNotice(err)) setFailure({ field, text: vaultErrorText(err) });
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -177,7 +195,7 @@ function ChangeForm({ onClose }: { onClose: (saved: boolean) => void }) {
         disabled={busy}
         error={fieldError('current')}
         describedBy={general ? errorId : undefined}
-        inputRef={refs.current}
+        inputRef={currentRef}
       />
       <SecretInput
         id={`${base}-new`}
@@ -188,7 +206,7 @@ function ChangeForm({ onClose }: { onClose: (saved: boolean) => void }) {
         hint={t('vault.passphraseRule', { min: MIN })}
         disabled={busy}
         error={fieldError('new')}
-        inputRef={refs.new}
+        inputRef={newRef}
       />
       <SecretInput
         id={`${base}-confirm`}
@@ -198,7 +216,7 @@ function ChangeForm({ onClose }: { onClose: (saved: boolean) => void }) {
         autoComplete="new-password"
         disabled={busy}
         error={fieldError('confirm')}
-        inputRef={refs.confirm}
+        inputRef={confirmRef}
       />
       <SecretInput
         id={`${base}-login`}
@@ -209,7 +227,7 @@ function ChangeForm({ onClose }: { onClose: (saved: boolean) => void }) {
         hint={t('vault.loginPasswordHint')}
         disabled={busy}
         error={fieldError('login')}
-        inputRef={refs.login}
+        inputRef={loginRef}
       />
       <FormError id={errorId} text={general} />
       <div className="flex flex-wrap gap-3">
