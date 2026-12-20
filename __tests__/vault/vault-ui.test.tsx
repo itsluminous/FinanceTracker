@@ -268,16 +268,80 @@ describe('Settings > Vault', () => {
     type('Passphrase', POISON.passphrase);
     fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
     await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
     type('Current passphrase', POISON.passphrase);
     type('New passphrase', POISON.next);
     type('Type it again', POISON.next);
     type('Your sign-in password', PREVIEW_PASSWORD);
-    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save new passphrase' }));
     await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
     const record = fromVaultKeysRow((fake.snapshot().vault_keys ?? [])[0] as never);
     await expect(unlockVault(session.user!.id, record, POISON.next)).resolves.toBeDefined();
     await expect(unlockVault(session.user!.id, record, POISON.passphrase)).rejects.toThrow();
   }, 60_000);
+
+  it('keeps the change boxes hidden until Change passphrase, and moves focus in and back out', async () => {
+    await createVaultInUi();
+    // kupraki's report: after unlock the page showed every change box at once.
+    expect(screen.queryByLabelText('Current passphrase')).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+      return screen.getByRole('form', { name: 'Change the passphrase' });
+    };
+
+    // Cancel closes the form, clears it, and puts focus back on the button.
+    let form = open();
+    expect(document.activeElement).toBe(within(form).getByLabelText('Current passphrase'));
+    expect(screen.queryByRole('button', { name: 'Change passphrase' })).toBeNull();
+    type('Current passphrase', POISON.passphrase, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' }));
+    form = open();
+    expect(within(form).getByLabelText('Current passphrase')).toHaveValue('');
+
+    // Escape closes it the same way.
+    fireEvent.keyDown(within(form).getByLabelText('New passphrase'), { key: 'Escape' });
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' }));
+
+    // A wrong current passphrase: the message sits under that box, the box is marked, and focus goes there.
+    form = open();
+    type('Current passphrase', 'POISON-wrong-but-long-1', form);
+    type('New passphrase', POISON.next, form);
+    type('Type it again', POISON.next, form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    const alert = await within(form).findByRole('alert', {}, { timeout: 20_000 });
+    expect(alert).toHaveTextContent('That passphrase is not right. Try again.');
+    const current = within(form).getByLabelText('Current passphrase');
+    expect(current).toHaveAttribute('aria-invalid', 'true');
+    expect(current.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+    expect(current).toHaveValue('');
+    expect(document.activeElement).toBe(current);
+    expect(within(form).getByLabelText('New passphrase')).toHaveValue(POISON.next);
+    expect(within(form).getByLabelText('Your sign-in password')).toHaveValue('');
+
+    // A save closes the form, says so, and puts focus back on the button.
+    type('Current passphrase', POISON.passphrase, form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' })));
+
+    // Locking drops the open form and the saved message. The next unlock starts closed.
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Lock now' }));
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    type('Passphrase', POISON.next);
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(screen.queryByText('Passphrase changed. Your saved logins still work.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change passphrase' })).toBeInTheDocument();
+  }, 90_000);
 });
 
 describe('vault auto-lock (wall clock)', () => {

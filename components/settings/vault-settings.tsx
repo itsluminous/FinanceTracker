@@ -68,7 +68,12 @@ function SetupForm() {
   );
 }
 
-function ChangeForm() {
+/**
+ * The change form, shown only after the person taps Change passphrase. Focus starts in Current
+ * passphrase. Cancel or Escape closes it, and a save closes it. The page puts focus back on the
+ * button that opened it.
+ */
+function ChangeForm({ onClose }: { onClose: (saved: boolean) => void }) {
   const vault = useVault();
   const base = useId();
   const [current, setCurrent] = useState('');
@@ -76,36 +81,62 @@ function ChangeForm() {
   const [confirm, setConfirm] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
-  const messageId = `${base}-message`;
+  // A wrong current passphrase is shown under its own box. Any other failure shows at the end.
+  const [wrongCurrent, setWrongCurrent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = `${base}-error`;
+  const currentRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    currentRef.current?.focus();
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
-    setMessage(null);
+    setWrongCurrent(false);
+    setError(null);
     try {
       await vault.changePassphrase(current, next, confirm, loginPassword);
-      setCurrent('');
-      setNext('');
-      setConfirm('');
-      setLoginPassword('');
-      setMessage({ text: t('vault.changed'), error: false });
+      onClose(true);
     } catch (err) {
       setCurrent('');
       setLoginPassword('');
-      if (!shownByNotice(err)) setMessage({ text: vaultErrorText(err), error: true });
+      if (err instanceof VaultActionFailed && err.code === 'wrong_passphrase') setWrongCurrent(true);
+      else if (!shownByNotice(err)) setError(vaultErrorText(err));
+      // Current passphrase was cleared, so the save button is off. Focus goes to the box to type in again.
+      currentRef.current?.focus();
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4" aria-labelledby={`${base}-title`}>
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !busy) {
+          e.preventDefault();
+          onClose(false);
+        }
+      }}
+      className="space-y-4 rounded-lg border border-border bg-muted/40 p-4"
+      aria-labelledby={`${base}-title`}
+    >
       <h2 id={`${base}-title`} className="text-base font-semibold">
         {t('vault.changeTitle')}
       </h2>
-      <SecretInput id={`${base}-current`} label={t('vault.currentPassphrase')} value={current} onChange={setCurrent} autoComplete="current-password" disabled={busy} />
+      <SecretInput
+        id={`${base}-current`}
+        label={t('vault.currentPassphrase')}
+        value={current}
+        onChange={setCurrent}
+        autoComplete="current-password"
+        disabled={busy}
+        error={wrongCurrent ? t('vault.error.wrongPassphrase') : null}
+        inputRef={currentRef}
+      />
       <SecretInput
         id={`${base}-new`}
         label={t('vault.newPassphrase')}
@@ -124,16 +155,17 @@ function ChangeForm() {
         autoComplete="off"
         hint={t('vault.loginPasswordHint')}
         disabled={busy}
-        describedBy={message ? messageId : undefined}
+        describedBy={error ? errorId : undefined}
       />
-      {message?.error ? <FormError id={messageId} text={message.text} /> : null}
-      {/* Always mounted, so "Passphrase changed" is read out. */}
-      <p id={message && !message.error ? messageId : undefined} role="status" className="text-sm font-medium text-brand empty:hidden">
-        {message && !message.error ? message.text : null}
-      </p>
-      <Button type="submit" variant="outline" disabled={busy || !current || !next || !confirm || !loginPassword}>
-        {busy ? t('vault.changing') : t('vault.change')}
-      </Button>
+      <FormError id={errorId} text={error} />
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={busy || !current || !next || !confirm || !loginPassword}>
+          {busy ? t('vault.changing') : t('vault.saveNew')}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={busy}>
+          {t('common.cancel')}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -187,6 +219,35 @@ export function VaultSettings() {
   const status = vault.status;
   // The dialog shows only while the vault is locked, so it never acts on a vault that changed state.
   const resetOpen = resetWanted && status === 'locked';
+  // The change form stays hidden until the person asks for it. It and its saved message belong to
+  // one unlock: when the vault locks, both go, so the next unlock starts with the form closed.
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const [shownFor, setShownFor] = useState(status);
+  if (shownFor !== status) {
+    setShownFor(status);
+    if (status !== 'unlocked') {
+      setChangeOpen(false);
+      setChanged(false);
+    }
+  }
+  const changeRef = useRef<HTMLButtonElement>(null);
+  const focusChange = useRef(false);
+  const openChange = () => {
+    setChanged(false);
+    setChangeOpen(true);
+  };
+  const closeChange = (saved: boolean) => {
+    setChangeOpen(false);
+    setChanged(saved);
+    focusChange.current = true;
+  };
+  // Cancel, Escape or a save removes the form. Focus goes back to the button that opened it.
+  useEffect(() => {
+    if (changeOpen || !focusChange.current) return;
+    focusChange.current = false;
+    changeRef.current?.focus();
+  }, [changeOpen]);
   // Unlock, create, lock now and start over each remove the control that had focus. Focus
   // then goes to the status line, so a keyboard or screen reader user keeps their place.
   const statusRef = useRef<HTMLDivElement>(null);
@@ -241,12 +302,24 @@ export function VaultSettings() {
         <>
           <section className="space-y-2">
             <p className="text-sm text-muted-foreground">{vault.keepUnlocked ? t('vault.autoLockLong') : t('vault.autoLockShort')}</p>
-            <Button variant="outline" onClick={vault.lock}>
-              <Lock className="mr-2 h-4 w-4" aria-hidden="true" />
-              {t('vault.lockNow')}
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button variant="outline" onClick={vault.lock}>
+                <Lock className="mr-2 h-4 w-4" aria-hidden="true" />
+                {t('vault.lockNow')}
+              </Button>
+              {changeOpen ? null : (
+                <Button ref={changeRef} variant="outline" onClick={openChange}>
+                  <KeyRound className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t('vault.change')}
+                </Button>
+              )}
+            </div>
+            {/* Always mounted, so "Passphrase changed" is read out. */}
+            <p role="status" className="text-sm font-medium text-brand empty:hidden">
+              {changed ? t('vault.changed') : null}
+            </p>
           </section>
-          <ChangeForm />
+          {changeOpen ? <ChangeForm onClose={closeChange} /> : null}
         </>
       )}
     </div>
