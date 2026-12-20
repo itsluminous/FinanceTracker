@@ -27,9 +27,11 @@ import {
   categoryById,
   defaultLoginMode,
   loginCategory,
+  offeredLoginModes,
   pickableCategories,
   providerById,
   providersIn,
+  type LoginMode,
   type ProviderEntry,
   type ProviderYield,
   type SecretField,
@@ -155,6 +157,45 @@ function SecretFields({
   );
 }
 
+const MODE_NAME: Record<LoginMode, MessageKey> = {
+  user_types: 'accounts.loginMode.user_types',
+  autofill: 'accounts.loginMode.autofill',
+  auto: 'accounts.loginMode.auto',
+};
+const MODE_BODY: Record<LoginMode, MessageKey> = {
+  user_types: 'accounts.loginMode.user_typesBody',
+  autofill: 'accounts.loginMode.autofillBody',
+  auto: 'accounts.loginMode.autoBody',
+};
+
+/** The mode a new login is saved at: the one picked, if this provider offers it, else the default. */
+function chosenMode(provider: ProviderEntry, picked: LoginMode | null): LoginMode {
+  return picked !== null && offeredLoginModes(provider).includes(picked) ? picked : defaultLoginMode(provider);
+}
+
+/** "How the app logs in" in the Add dialog, for a provider whose reader can fill (HDFC, PNB). */
+function AddLoginMode({ provider, mode, onChange, disabled, idBase }: { provider: ProviderEntry; mode: LoginMode; onChange: (m: LoginMode) => void; disabled: boolean; idBase: string }) {
+  const offered = offeredLoginModes(provider);
+  if (offered.length < 2) return null;
+  return (
+    <fieldset className="space-y-2" disabled={disabled}>
+      <legend className="text-sm font-medium">{t('accounts.loginMode.title')}</legend>
+      <div className="grid gap-2">
+        {offered.map((m) => (
+          <label key={m} className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-border p-2.5 has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+            <input type="radio" name={`${idBase}-mode`} value={m} checked={mode === m} onChange={() => onChange(m)} aria-label={t(MODE_NAME[m])} aria-describedby={`${idBase}-mode-${m}`} className="mt-0.5 h-4 w-4 accent-[hsl(var(--brand))]" />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{t(MODE_NAME[m])}</span>
+              <span id={`${idBase}-mode-${m}`} className="mt-0.5 block text-xs text-foreground">{t(MODE_BODY[m])}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {provider.id === 'hdfc' ? <p className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
+    </fieldset>
+  );
+}
+
 function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; memberId: string; onSaved: () => void; onReturnFocus: () => void }) {
   const vault = useVault();
   const { db, user } = useSession();
@@ -163,6 +204,8 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
   const [providerId, setProviderId] = useState<string | null>(null);
   const [label, setLabel] = useState('');
   const [values, setValues] = useState<Partial<Record<SecretField, string>>>({});
+  /** How the app will log in, chosen here as in BankrollTracker's login card; starts at filling where offered. */
+  const [mode, setMode] = useState<LoginMode | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const categories = pickableCategories();
@@ -172,11 +215,14 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
     setCategoryId(id);
     setProviderId(null);
     setValues({});
+    setMode(null);
   };
   const pickProvider = (id: string) => {
     setProviderId(id);
     setValues({});
-    setLabel(providerById(id)?.displayName ?? '');
+    const picked = providerById(id);
+    setLabel(picked?.displayName ?? '');
+    setMode(picked ? defaultLoginMode(picked) : null);
   };
 
   const submit = async (e: FormEvent) => {
@@ -211,7 +257,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
       // starts it at typing without a cap.
       const hold = capHoldFor(user.id, provider.id, Date.now());
       const capAtTyping = hold && hold.promptAt !== null ? { promptAt: hold.promptAt, blockedUntil: hold.until } : undefined;
-      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: hold ? 'user_types' : defaultLoginMode(provider), capAtTyping, secrets });
+      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: hold ? 'user_types' : chosenMode(provider, mode), capAtTyping, secrets });
       if (!saved.ok) {
         setError(dbErrorText(saved.error));
         return;
@@ -273,6 +319,7 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
                   </p>
                 </div>
                 <SecretFields provider={provider} values={values} onChange={(f, v) => setValues((old) => ({ ...old, [f]: v }))} keepHint={false} disabled={busy} idBase={base} />
+                <AddLoginMode provider={provider} mode={chosenMode(provider, mode)} onChange={setMode} disabled={busy} idBase={base} />
                 <p className="text-xs text-muted-foreground">{t('accounts.encryptedNote')}</p>
             </form>
           ) : null}

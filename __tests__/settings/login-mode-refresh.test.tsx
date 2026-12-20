@@ -27,6 +27,7 @@ import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import type { Db } from '@/lib/db/types';
 import { fromVaultKeysRow, unlockVault } from '@/lib/vault';
 import { capHoldFor, DELETED_CAP_KEY } from '@/lib/refresh-ui/deleted-cap-hold';
+import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
 import { capAfterSecurityPrompt, FakeClock, MemoryRefreshStore, MemoryResultSink, type SecretRef, type SecretResolver } from '@/lib/refresh';
 import { hdfcAdapter } from '@/lib/refresh/adapters/hdfc';
 import type { FakeHost } from '@/lib/refresh/testing/fake-host';
@@ -64,6 +65,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  // Unmount first: an open sheet lives in a portal, and clearing the body under it breaks React's own removal.
+  cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
@@ -81,7 +84,7 @@ const type = (label: string | RegExp, value: string, root: HTMLElement = documen
   fireEvent.change(within(root).getByLabelText(label), { target: { value } });
 
 /** Sets up the vault and saves one HDFC login with made-up values, as a person does in Settings. */
-async function addHdfcLoginInSettings(): Promise<string> {
+async function addHdfcLoginInSettings(pick?: string): Promise<string> {
   const { unmount } = render(<Shell page="vault" />);
   await screen.findByRole('form', { name: 'Set up the vault' });
   type('New passphrase', PASSPHRASE);
@@ -103,6 +106,10 @@ async function addHdfcLoginInSettings(): Promise<string> {
   type('Name', 'Savings', dialog);
   type('Customer ID', SENTINEL.username, dialog);
   type('Password', SENTINEL.password, dialog);
+  // The Add dialog offers the three modes, as BankrollTracker's login card does, starting at filling.
+  const modes = within(dialog).getByRole('group', { name: 'How the app logs in' });
+  expect(within(modes).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
+  if (pick) fireEvent.click(within(modes).getByRole('radio', { name: pick }));
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
   await screen.findByText('All details saved.');
   const login = (fake.snapshot().provider_logins ?? [])[0];
@@ -120,7 +127,17 @@ interface Rig {
 }
 
 /** productionRefreshDeps over the same fake, as AppRefresh wires it, with the synthetic HDFC pages. */
-function refreshRig(): Rig {
+/** The engine's store as in the app for login policies (the cap goes to provider_logins via appPolicyStore); runs stay in memory. */
+class AppPolicyMemoryStore extends MemoryRefreshStore {
+  override getLoginPolicy(loginId: string) {
+    return appPolicyStore(session.db as Db).getLoginPolicy(loginId);
+  }
+  override setLoginPolicy(policy: Parameters<MemoryRefreshStore['setLoginPolicy']>[0]) {
+    return appPolicyStore(session.db as Db).setLoginPolicy(policy);
+  }
+}
+
+function refreshRig(o: { landing?: 'dashboard' | 'reset-modal'; store?: MemoryRefreshStore; personTypes?: boolean } = {}): Rig {
   const clock = new FakeClock(Date.UTC(2026, 11, 20, 4, 0, 0));
   const r: Rig = { clock, deps: undefined as unknown as RefreshDeps, hosts: [], unlockCalls: 0, resolved: [] };
   const db = session.db as Db;
@@ -141,9 +158,9 @@ function refreshRig(): Rig {
         },
       };
       const ids = (fake.snapshot().provider_logins ?? []).map((l) => l.id as string);
-      const h = hdfcHost(clock, { secrets: tracked, proceedHere: false, otp: false, landing: 'dashboard' }, ids);
+      const h = hdfcHost(clock, { secrets: tracked, proceedHere: false, otp: false, landing: o.landing ?? 'dashboard' }, ids);
       // The person at the bank page: taps Login, but never types the login (the app's job, or nobody's).
-      hdfcPerson(clock, h, { typesCredentials: false, tapsSignIn: true, typesOtp: false });
+      hdfcPerson(clock, h, { typesCredentials: o.personTypes ?? false, tapsSignIn: true, typesOtp: false });
       r.hosts.push(h);
       return h;
     },
@@ -158,7 +175,7 @@ function refreshRig(): Rig {
   };
   r.deps = {
     ...productionRefreshDeps({ client: db, userId: session.user!.id, platform, getUnlockedVault: vaultUnlocker(db, unlock) }),
-    store: new MemoryRefreshStore(),
+    store: o.store ?? new MemoryRefreshStore(),
     sink: new MemoryResultSink(),
     clock,
     refreshLogs: null,
@@ -202,6 +219,13 @@ async function runToEnd(r: Rig, hook: H, onTick: () => void): Promise<void> {
   throw new Error('too many steps');
 }
 
+/** Opens the login card's sheet with Change (option D) and returns its options. */
+async function openModeSheet(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: /^Change how the app logs in to / }));
+  return screen.findByRole('radiogroup', { name: /^How the app logs in to / });
+}
+const lineOf = (id: string) => screen.getByTestId(`login-mode-line-${id}`);
+
 const fillsOf = (hosts: FakeHost[]) => hosts.flatMap((h) => h.log.filter((a): a is { op: 'fill'; url: string; selector: string; value: string } => a.op === 'fill'));
 
 describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDFC', () => {
@@ -209,7 +233,8 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     const id = await addHdfcLoginInSettings();
     // The app writes the mode on insert; the database default (user_types) is left as it is.
     expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('autofill');
-    const group = await screen.findByRole('radiogroup', { name: /^How the app logs in to / });
+    expect(lineOf(id)).toHaveTextContent('Logs in: Fill my login, I tap Login');
+    const group = await openModeSheet();
     expect(within(group).getAllByRole('radio').map((x) => (x as HTMLInputElement).value)).toEqual(['user_types', 'autofill', 'auto']);
     expect(within(group).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
 
@@ -239,7 +264,7 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
 
   it('switched to "I type the login" in Settings: the run asks for nothing, fills nothing and waits on the page (v0.0.1\'s behaviour, now chosen)', async () => {
     const id = await addHdfcLoginInSettings();
-    fireEvent.click(within(await screen.findByRole('radiogroup', { name: /^How the app logs in to / })).getByRole('radio', { name: 'I type the login' }));
+    fireEvent.click(within(await openModeSheet()).getByRole('radio', { name: 'I type the login' }));
     await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types'));
     const r = refreshRig();
     const { result } = renderHook(() => useRefreshController(r.deps));
@@ -258,6 +283,35 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(sawFilledHint).toBe(false);
     const step = viewOf(result)?.summary?.steps.find((s) => s.loginId === id && s.kind === 'login');
     expect(step).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });
+  }, 120_000);
+
+  it('as in BankrollTracker: a "Fully automatic" login whose login hits HDFC\'s password-reset prompt runs as "I type the login" next time, and its card says so', async () => {
+    const id = await addHdfcLoginInSettings('Fully automatic');
+    expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('auto');
+    expect(lineOf(id)).toHaveTextContent('Logs in: Fully automatic');
+    const store = new AppPolicyMemoryStore();
+
+    const first = refreshRig({ landing: 'reset-modal', store });
+    const one = renderHook(() => useRefreshController(first.deps));
+    await runToEnd(first, one.result, () => {});
+    expect(first.unlockCalls).toBe(1);
+    expect(viewOf(one.result)?.summary?.steps.find((x) => x.loginId === id && x.kind === 'login')).toMatchObject({ status: 'failed', errorCode: 'security_prompt' });
+    one.unmount();
+    // The cap is on the login's own row, so every device sees the switch.
+    expect((fake.snapshot().provider_logins ?? [])[0]).toMatchObject({ login_mode: 'auto', login_mode_cap: 'user_types' });
+
+    cleanup();
+    render(<Shell page="accounts" />);
+    await vi.waitFor(() => expect(lineOf(id)).toHaveTextContent('Logs in: I type the login Paused'));
+    expect(screen.getByTestId(`login-mode-${id}`)).toHaveTextContent('Switched to "I type the login" after a security prompt on 20 Dec 2026.');
+
+    const second = refreshRig({ store, personTypes: true });
+    const two = renderHook(() => useRefreshController(second.deps));
+    await runToEnd(second, two.result, () => {});
+    expect(second.unlockCalls).toBe(0);
+    expect(second.resolved).toEqual([]);
+    expect(fillsOf(second.hosts)).toEqual([]);
+    expect(viewOf(two.result)?.summary?.steps.find((x) => x.loginId === id && x.kind === 'login')).toMatchObject({ status: 'done' });
   }, 120_000);
 
   it('a capped login deleted and added again inside its cool-off starts at "I type the login" (R3-S1)', async () => {
@@ -296,10 +350,12 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(again.login_mode_cap).toBe('user_types');
     expect(again.login_cap_reason).toBe('security_prompt');
     expect(Date.parse(String(again.login_cap_blocked_until))).toBeGreaterThan(now + 6 * 24 * 3600_000);
-    const card = await screen.findByTestId(`login-mode-${again.id}`);
-    await within(card).findByTestId(`login-mode-cap-${again.id}`);
-    fireEvent.click(within(card).getByRole('radio', { name: 'Fill my login, I tap Login' }));
-    expect(within(card).getByRole('status')).toHaveTextContent('Fill my login, I tap Login is paused.');
+    await screen.findByTestId(`login-mode-${again.id}`);
+    await vi.waitFor(() => expect(lineOf(String(again.id))).toHaveTextContent('Logs in: I type the login Paused'));
+    const sheet = await openModeSheet();
+    await screen.findByTestId(`login-mode-cap-${again.id}`);
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Fill my login, I tap Login' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Fill my login, I tap Login is paused.');
     await new Promise((r) => setTimeout(r, 30));
     expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types');
   }, 120_000);

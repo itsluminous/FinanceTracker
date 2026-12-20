@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { FormError } from '@/components/vault/vault-forms';
 import { setProviderLoginMode } from '@/lib/db/provider-logins';
@@ -34,7 +36,10 @@ function errorText(code: DbErrorCode): string {
 
 /**
  * How the refresh logs in to one login: the person types it, the app fills it and the person taps
- * Login, or the app also taps Login. A new login starts at filling where the provider offers it
+ * Login, or the app also taps Login (kupraki's pick, option D: the card says "Logs in: <mode>" and
+ * Change opens a sheet with the three options, as BankrollTracker's card offers them). The card
+ * shows the mode the next run will use, so after a bank's security prompt it reads "I type the
+ * login" with a Paused chip, the switch BankrollTracker makes after a failed automatic login. A new login starts at filling where the provider offers it
  * (kupraki's answer; Settings writes it on insert, see defaultLoginMode). Only a
  * provider whose reader runs in the Android app offers a choice, up to the most its reader allows.
  * The choice is the most the engine may do: a cap set after the bank's security prompt still
@@ -72,6 +77,7 @@ export function LoginModeControl({
   const groupRef = useRef<HTMLDivElement>(null);
   /** Counts refusals, so the same refusal twice is a new node in the live region and is read again. */
   const [statusKey, setStatusKey] = useState(0);
+  const [open, setOpen] = useState(false);
   /** The newest choice made while a save was in flight: saved when that save settles (the last choice wins). */
   const queued = useRef<LoginMode | null>(null);
   /** Set when the focused button in the cap notice is about to go away: focus moves after the commit. */
@@ -83,6 +89,7 @@ export function LoginModeControl({
   const shownRef = useRef<LoginMode>(mode);
   const checking = useRef(false);
   const noticeRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   /** The mode the person had chosen before this card was shown: still choosable while paused (the cap still applies). */
   const chosenBefore = useRef<LoginMode>(offered.includes(mode) ? mode : offered[offered.length - 1]);
 
@@ -118,8 +125,9 @@ export function LoginModeControl({
     focusAfterCommit.current = null;
     // Only when focus was dropped with the button that went: a person who moved on during the read,
     // even within this card, is not moved (the radios save on arrow keys).
+    // The sheet takes focus itself when the focused button goes (Radix's focus trap): that is dropped too.
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    if (active && active !== document.body && active !== sheetRef.current) return;
     if (want === 'choice') groupRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
     else noticeRef.current?.focus();
   }, [capped, focusTick]);
@@ -260,8 +268,49 @@ export function LoginModeControl({
   const errorId = `${base}-error`;
   const described = [capped ? noticeId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
 
+  // What the next run uses: the saved choice, lowered by a cap after a security prompt.
+  const runs: LoginMode = capped && cap !== null && rank(cap) < rank(shown) ? cap : shown;
+  const lowered = runs !== shown;
+
   return (
     <div className="space-y-2 border-t border-border pt-3" data-testid={`login-mode-${loginId}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm" data-testid={`login-mode-line-${loginId}`}>
+          <span className="text-muted-foreground">{t('accounts.loginMode.logsIn')}</span> <span className="font-medium">{t(NAME[runs])}</span>
+          {capped ? (
+            <>
+              {' '}
+              <Badge variant="secondary" className="align-middle font-normal">{t('accounts.loginMode.pausedChip')}</Badge>
+            </>
+          ) : null}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={t('accounts.loginMode.changeAria', { login: loginName })}>
+          {t('accounts.loginMode.change')}
+        </Button>
+      </div>
+      {capped ? (
+        <p className="text-xs text-muted-foreground">
+          {known && policy?.lastSecurityPromptAt != null ? t('accounts.loginMode.cardPaused', { date: day(policy.lastSecurityPromptAt) }) : t('accounts.loginMode.cardPausedNoDate')}
+          {lowered && coolOffEnd !== null ? ` ${t('accounts.loginMode.cardCoolOff', { date: day(coolOffEnd) })}` : ''}
+        </p>
+      ) : null}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          ref={sheetRef}
+          className="max-h-[90vh] overflow-y-auto"
+          // Open on the checked radio, as Tab into the group would. Radix's default is the first one.
+          onOpenAutoFocus={(e) => {
+            const checked = groupRef.current?.querySelector<HTMLInputElement>('input:checked');
+            if (!checked) return;
+            e.preventDefault();
+            checked.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('accounts.loginMode.groupName', { login: loginName })}</DialogTitle>
+            <DialogDescription>{t('accounts.loginMode.sheetBody')}</DialogDescription>
+          </DialogHeader>
+    <div className="space-y-2">
       {/* The group's label: the visible title, with the login's name for a screen reader only. */}
       <p id={titleId} className="text-sm font-medium">
         <span aria-hidden>{t('accounts.loginMode.title')}</span>
@@ -274,7 +323,7 @@ export function LoginModeControl({
         aria-labelledby={titleId}
         aria-describedby={described}
         aria-busy={pending !== null || undefined}
-        className="grid gap-2 sm:grid-cols-3"
+        className="grid gap-2"
       >
         {offered.map((m) => {
           const id = `${base}-${m}`;
@@ -327,6 +376,14 @@ export function LoginModeControl({
         {status ? <span key={statusKey}>{status}</span> : null}
       </p>
       <FormError id={errorId} text={error} />
+    </div>
+          <DialogFooter>
+            <Button type="button" onClick={() => setOpen(false)}>
+              {t('accounts.loginMode.done')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

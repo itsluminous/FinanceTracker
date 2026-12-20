@@ -30,6 +30,13 @@ beforeEach(async () => {
 });
 
 const db = () => fake as unknown as Db;
+/** Renders the card's control and opens its sheet with Change, where the options are (option D). */
+function renderOpen(ui: React.ReactElement) {
+  const r = render(ui);
+  const change = screen.queryByRole('button', { name: /^Change how the app logs in to / });
+  if (change) fireEvent.click(change);
+  return r;
+}
 const hdfc = providerById('hdfc') as ProviderEntry;
 const row = () => (fake.snapshot().provider_logins ?? []).find((l) => l.id === loginId)!;
 /** Edits the fake's stored state (snapshot() returns a copy). */
@@ -52,7 +59,7 @@ describe('which providers offer a choice', () => {
 
   it('shows nothing for a provider with no choice', () => {
     const planned = PROVIDERS.find((p) => p.reader === 'planned')!;
-    const { container } = render(<LoginModeControl db={db()} loginId={loginId} loginName="Planned, Savings" mode="user_types" provider={planned} />);
+    const { container } = renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="Planned, Savings" mode="user_types" provider={planned} />);
     expect(container).toBeEmptyDOMElement();
   });
 });
@@ -60,9 +67,9 @@ describe('which providers offer a choice', () => {
 describe('saving', () => {
   it('a failed save keeps the saved choice checked and says so', async () => {
     edit((st) => (st.offline = true));
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
     const group = screen.getByRole('radiogroup', { name: 'How the app logs in to HDFC Bank, Savings' });
-    fireEvent.click(within(group).getByRole('radio', { name: 'Fill my login and log in' }));
+    fireEvent.click(within(group).getByRole('radio', { name: 'Fully automatic' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(t('accounts.error.network'));
     expect(within(group).getByRole('radio', { name: 'I type the login' })).toBeChecked();
@@ -72,25 +79,25 @@ describe('saving', () => {
   });
 
   it('a saved choice is announced, and the chosen option stays checked, enabled and focused while it saves', async () => {
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
-    const radio = screen.getByRole('radio', { name: 'Fill my login and log in' });
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    const radio = screen.getByRole('radio', { name: 'Fully automatic' });
     radio.focus();
     fireEvent.click(radio);
     expect(radio).toBeChecked();
     expect(radio).toBeEnabled();
     expect(document.activeElement).toBe(radio);
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved: Fill my login and log in.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved: Fully automatic.');
     expect(row().login_mode).toBe('auto');
     expect(document.activeElement).toBe(radio);
   });
 
   it('a second choice made while the first saves wins (R2-A3, R2-C5)', async () => {
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
     fake.configure({ latencyMs: 60 });
     fireEvent.click(screen.getByRole('radio', { name: 'Fill my login, I tap Login' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Fill my login and log in' }));
-    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toBeChecked();
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved: Fill my login and log in.'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Fully automatic' }));
+    expect(screen.getByRole('radio', { name: 'Fully automatic' })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved: Fully automatic.'));
     expect(row().login_mode).toBe('auto');
     // Back to typing before the save returns: typing is what is saved, not the step in between.
     fireEvent.click(screen.getByRole('radio', { name: 'Fill my login, I tap Login' }));
@@ -101,7 +108,7 @@ describe('saving', () => {
   });
 
   it('a queued choice whose save fails: the card shows and says what the database holds (R3-C1)', async () => {
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
     fake.configure({ latencyMs: 30 });
     // The second update of provider_logins fails as if offline.
     let updates = 0;
@@ -118,7 +125,7 @@ describe('saving', () => {
       return b;
     };
     fireEvent.click(screen.getByRole('radio', { name: 'Fill my login, I tap Login' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Fill my login and log in' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Fully automatic' }));
     expect((await screen.findByRole('alert')).textContent).toBe(t('accounts.error.network'));
     edit((st) => (st.offline = false));
     expect(row().login_mode).toBe('autofill');
@@ -130,14 +137,19 @@ describe('saving', () => {
   });
 
   it('the group is named once, by the visible title (R2-A7)', () => {
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
     const group = screen.getByRole('radiogroup', { name: 'How the app logs in to HDFC Bank, Savings' });
     expect(group).toHaveAttribute('aria-labelledby');
     expect(group).not.toHaveAttribute('aria-label');
   });
 
+  it('the sheet opens with focus on the checked option, not the first one', () => {
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} />);
+    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toHaveFocus();
+  });
+
   it('the whole option card is the tap target', () => {
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} />);
     const radio = screen.getByRole('radio', { name: 'Fill my login, I tap Login' });
     expect(radio.closest('label')).toHaveClass('min-h-11');
   });
@@ -156,30 +168,30 @@ describe('after a security prompt capped the login', () => {
 
   it('after choosing typing under a cap, the earlier choice reads as available and the higher one does not (R4-A1)', async () => {
     cap(NOW - 8 * DAY, NOW - DAY);
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     await screen.findByTestId(`login-mode-cap-${loginId}`);
     fireEvent.click(screen.getByRole('radio', { name: 'I type the login' }));
     await waitFor(() => expect(row().login_mode).toBe('user_types'));
     expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).not.toHaveAttribute('aria-disabled');
-    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('radio', { name: 'Fully automatic' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('the same refusal twice is a new node in the live region, so it is read again (R4-A3)', async () => {
     cap(NOW - 8 * DAY, NOW - DAY);
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} now={() => NOW} />);
     await screen.findByTestId(`login-mode-cap-${loginId}`);
-    const auto = screen.getByRole('radio', { name: 'Fill my login and log in' });
+    const auto = screen.getByRole('radio', { name: 'Fully automatic' });
     fireEvent.click(auto);
     const first = screen.getByRole('status').firstElementChild;
     fireEvent.click(auto);
     const second = screen.getByRole('status').firstElementChild;
-    expect(second).toHaveTextContent('Fill my login and log in is paused. Your choice is unchanged.');
+    expect(second).toHaveTextContent('Fully automatic is paused. Your choice is unchanged.');
     expect(second).not.toBe(first);
   });
 
   it('a raise the store accepts but that leaves a cap on the re-read does not say filling is allowed (R3-C5)', async () => {
     cap(NOW - 8 * DAY, NOW - DAY);
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const raiseButton = await screen.findByRole('button', { name: 'Allow filling my login again for HDFC Bank, Savings' });
     // The bank prompts again while the raise is saved: the next read sees a new cap.
     const store = appPolicyStore(db());
@@ -196,7 +208,7 @@ describe('after a security prompt capped the login', () => {
 
   it('a Check again that ends after the person moved to a radio in the same card leaves focus there (R5-A1)', async () => {
     edit((st) => (st.offline = true));
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const again = await screen.findByRole('button', { name: 'Check again for HDFC Bank, Savings' });
     edit((st) => (st.offline = false));
     fake.configure({ latencyMs: 30 });
@@ -210,26 +222,22 @@ describe('after a security prompt capped the login', () => {
 
   it('a Check again that ends after the person moved on does not pull focus back (R4-A2)', async () => {
     edit((st) => (st.offline = true));
-    const { container } = render(
-      <>
-        <LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />
-        <button type="button">Elsewhere</button>
-      </>,
-    );
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const again = await screen.findByRole('button', { name: 'Check again for HDFC Bank, Savings' });
     edit((st) => (st.offline = false));
     fake.configure({ latencyMs: 30 });
     again.focus();
     fireEvent.click(again);
-    const elsewhere = within(container).getByRole('button', { name: 'Elsewhere' });
-    elsewhere.focus();
+    // The sheet is modal, so "moved on" is another control in the sheet.
+    const done = screen.getByRole('button', { name: 'Done' });
+    done.focus();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Checked. Filling your login is not paused.'));
-    expect(document.activeElement).toBe(elsewhere);
+    expect(document.activeElement).toBe(done);
   });
 
   it('pauses the faster options and names the day the cool-off ends', async () => {
     cap(NOW - DAY, NOW + 6 * DAY);
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const notice = await screen.findByTestId(`login-mode-cap-${loginId}`);
     expect(notice).toHaveTextContent('The bank showed a security prompt on 19 Dec 2026');
     expect(notice).toHaveTextContent('You can allow filling your login again from 26 Dec 2026.');
@@ -241,11 +249,11 @@ describe('after a security prompt capped the login', () => {
     // Each paused option says so where it is, and the group points to the notice.
     expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toHaveAccessibleDescription(/^Paused\./);
     expect(screen.getByRole('radiogroup')).toHaveAccessibleDescription(/security prompt on 19 Dec 2026/);
-    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('radio', { name: 'Fully automatic' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('radio', { name: 'I type the login' })).not.toHaveAttribute('aria-disabled');
     // A paused option saves nothing when chosen, and says so (R3-A6); typing still saves.
-    fireEvent.click(screen.getByRole('radio', { name: 'Fill my login and log in' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Fill my login and log in is paused. Your choice is unchanged.');
+    fireEvent.click(screen.getByRole('radio', { name: 'Fully automatic' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Fully automatic is paused. Your choice is unchanged.');
     await new Promise((r) => setTimeout(r, 20));
     expect(row().login_mode).toBe('autofill');
     expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
@@ -261,7 +269,7 @@ describe('after a security prompt capped the login', () => {
   it('Check again that finds a real cap still in its cool-off says so and keeps focus in the notice (R3-C6, R3-A1)', async () => {
     cap(NOW - DAY, NOW + 6 * DAY);
     edit((st) => (st.offline = true));
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const again = await screen.findByRole('button', { name: 'Check again for HDFC Bank, Savings' });
     edit((st) => (st.offline = false));
     again.focus();
@@ -273,7 +281,7 @@ describe('after a security prompt capped the login', () => {
 
   it('two taps on Check again run one check: no false "could not check" (R3-C3)', async () => {
     edit((st) => (st.offline = true));
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const again = await screen.findByRole('button', { name: 'Check again for HDFC Bank, Savings' });
     edit((st) => (st.offline = false));
     fireEvent.click(again);
@@ -285,7 +293,7 @@ describe('after a security prompt capped the login', () => {
 
   it('once the cool-off is over, the raise button lifts the cap, says so, and puts focus on the choice', async () => {
     cap(NOW - 8 * DAY, NOW - DAY);
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const raise = await screen.findByRole('button', { name: 'Allow filling my login again for HDFC Bank, Savings' });
     raise.focus();
     fireEvent.click(raise);
@@ -295,14 +303,14 @@ describe('after a security prompt capped the login', () => {
     expect(row().login_mode_cap).toBeNull();
     const chosen = screen.getByRole('radio', { name: 'Fill my login, I tap Login' });
     expect(chosen).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: 'Fully automatic' })).toBeEnabled();
     expect(screen.getByRole('status')).toHaveTextContent('Filling your login is allowed again. The app will use: Fill my login, I tap Login.');
     await waitFor(() => expect(document.activeElement).toBe(chosen));
   });
 
   it('a raise refused while the database cannot be reached shows no made-up date and says the check failed (R2-C1)', async () => {
     cap(NOW - 8 * DAY, NOW - DAY);
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const raise = await screen.findByRole('button', { name: 'Allow filling my login again for HDFC Bank, Savings' });
     edit((st) => (st.offline = true));
     fireEvent.click(raise);
@@ -312,7 +320,7 @@ describe('after a security prompt capped the login', () => {
 
   it('a cap the app could not read shows no made-up cool-off date, only Check again', async () => {
     edit((st) => (st.offline = true));
-    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const notice = await screen.findByTestId(`login-mode-cap-${loginId}`);
     expect(notice).toHaveTextContent("the app could not check this login's setting");
     expect(notice).not.toHaveTextContent(/from \d/);
