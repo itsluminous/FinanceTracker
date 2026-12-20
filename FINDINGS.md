@@ -2,55 +2,54 @@
 
 ## Outcome
 
-Fixed on branch `pf-refresh-autofill` (local commits, not pushed). Each HDFC or PNB login in Settings > Accounts now has "How the app logs in". With "Fill my login, I tap Login", Refresh asks for the vault passphrase, fills the saved login on the bank page and waits for the person to tap Login. Shown with made-up data in the dev preview (LIVE) and in Vitest (LIVE). On a real device, unproven (no emulator).
+The fix is on branch `pf-refresh-autofill` (local commits up to 179c043, plus a docs and migration commit, none pushed). Settings > Accounts now saves a new HDFC or PNB login at "Fill my login, I tap Login", as kupraki chose: Refresh asks for the vault passphrase, fills the saved login and waits for the person to tap Login. LIVE in the dev preview and in Vitest with made-up data. On a real device, unproven (no emulator).
+
+Open: kupraki picks how the fill choice shows on the login card, from four mockups in [login-fill-mockups.html](login-fill-mockups.html).
 
 ## Cause
 
-- Every login gets `login_mode = 'user_types'` from the column default, [supabase/DB_Setup.sql:98](supabase/DB_Setup.sql). No screen or code path at origin/main 80961f8 writes the column, so every login stays at "I type the login" (LIVE, code read and falsifier).
-- [hooks/use-refresh-controller.ts](hooks/use-refresh-controller.ts) at main: with every login at user_types, `needsVault` is false, so no unlock prompt appears and the `noCredentials` resolver is used (LIVE).
-- [lib/refresh/engine.ts:455](lib/refresh/engine.ts): the effective mode is user_types, so the engine fills nothing, shows "Type your login…" and ends the step with `login_timeout` after 5 minutes. This matches kupraki's report (LIVE in test, INFERRED for the APK).
-- [lib/refresh-ui/vault-resolver.ts:51](lib/refresh-ui/vault-resolver.ts) also refuses to decrypt a user_types login (LIVE).
-- Ruled out: R8 stripping or a missing plugin (the release bundle has the fill code, [v001-apk-bundle-check.txt](v001-apk-bundle-check.txt)); the HDFC adapter (its tests pass 30/30, [baseline-hdfc-engine.log](baseline-hdfc-engine.log)). The dev preview hid the bug because its fake database had no column default (LIVE).
+- Every login gets `login_mode = 'user_types'` from the column default ([supabase/DB_Setup.sql:98](supabase/DB_Setup.sql)), and nothing at origin/main 80961f8 writes the column (LIVE, code read and falsifier).
+- With every login at user_types, Refresh asks for no vault and the engine fills nothing, then ends the step with `login_timeout`, as kupraki saw (LIVE in test, INFERRED for the APK).
+- Ruled out: R8 stripping ([v001-apk-bundle-check.txt](v001-apk-bundle-check.txt)) and the HDFC adapter ([baseline-hdfc-engine.log](baseline-hdfc-engine.log)) (LIVE).
 
 ## Confidence and falsifier
 
-Confidence: HIGH. Falsifier RAN: `__tests__/settings/login-mode-refresh.test.tsx` drives Settings > Accounts and Refresh against the fake backend and a stand-in HDFC page with SENTINEL values.
+HIGH. The falsifier drives Settings and Refresh against the fake backend: red at main ([falsifier-red.log](falsifier-red.log)), green with the fix ([falsifier-green.log](falsifier-green.log)) (LIVE). A capped login asks for no passphrase: [capped-red.log](capped-red.log), [capped-green.log](capped-green.log) (LIVE).
 
-- Red at main ([falsifier-red.log](falsifier-red.log)), 2 of 2 failed: the fake stored no mode at all (`expected undefined to be 'user_types'`), and Settings has no "How the app logs in" control.
-- Green with the fix ([falsifier-green.log](falsifier-green.log)): at the default mode, 0 vault unlocks, nothing filled, step `login_timeout`, as kupraki saw. After choosing "Fill my login, I tap Login": 1 unlock, both fields filled, login and read steps done.
-- A capped login asks for no passphrase: red with the old controller ([capped-red.log](capped-red.log)), green with the fix ([capped-green.log](capped-green.log)).
+## kupraki's answers
 
-If the APK had stripped the fill code, the falsifier would pass while the device still failed. The bundle check rules that out.
+- "all logins should autofill. This is the point of having vault": new HDFC and PNB logins start at filling (LIVE in code, fea9c32).
+- "Show mockup options first": no more app code; four options were drawn instead.
 
-## Recommendation
+## Saved logins and the data
 
-Merge the fix. In Settings > Accounts, kupraki chooses "Fill my login, I tap Login" for the HDFC login, then runs Refresh on the phone to confirm the native fill. All ci.yml lanes pass ([code-review.md](code-review.md), Checks after the fixes).
+- Every login saved before this release is at user_types, since nothing could change it (INFERRED from the code; the live database was not read).
+- Moving existing HDFC and PNB logins to filling is a data migration, not a schema change: [20261224000000_logins_fill_by_default.sql](20261224000000_logins_fill_by_default.sql), with [verify_20261224_logins_fill_by_default.sql](verify_20261224_logins_fill_by_default.sql) and [ROLLBACK_20261224_logins_fill_by_default.md](ROLLBACK_20261224_logins_fill_by_default.md). The column default stays user_types. A capped login keeps its cap, because the cap trigger runs only when the cap columns change (LIVE, schema read).
+- Nothing was run against the live database or any database. Static checks pass, 197 tests ([sql-static.log](sql-static.log), LIVE). Applying it needs kupraki's go-ahead.
 
-## Decisions to evaluate
+## Mockups
 
-Full list in [DECISIONS.md](DECISIONS.md). The main ones:
+[login-fill-mockups.html](login-fill-mockups.html): one self-contained file, phone and desktop, light and dark, app tokens, made-up data. Each option shows the HDFC pause after its password-reset prompt and the PNB CAPTCHA.
 
-- New logins still start at "I type the login"; filling is opt-in per login.
-- HDFC and PNB offer all three modes; HDFC's card explains its password-reset risk.
-- Refresh asks for the vault only when the mode it will really use fills something, so a capped login skips the prompt.
-- The run bar's login hint now matches the mode.
-- No schema, RLS, migration or dependency change: the fix writes the existing `login_mode` column.
+- A, always fills, no choice: [mockup-option-a-always-fills.png](mockup-option-a-always-fills.png).
+- B, one "Type the login myself" switch: [mockup-option-b-switch.png](mockup-option-b-switch.png).
+- C, the three option cards as built, filling first: [mockup-option-c-option-cards-2.png](mockup-option-c-option-cards-2.png).
+- D, recommended, a "Logs in:" line with Change opening a sheet: [mockup-option-d-line-and-sheet-2.png](mockup-option-d-line-and-sheet-2.png).
 
-## Open questions
+## Review
 
-- Should new HDFC logins start at a filling mode instead of typing? Default taken: keep "I type the login".
-- No Android emulator was available (`no_emulator_binary`). Default taken: prove the chain in the browser dev preview and in Vitest; leave the device check to kupraki.
+Six rounds of three reviewers. No round came back clean; R3 had one blocker, fixed. The Project Agent stopped reviews at round 6, past the cap, because the screen is changing. R6's 16 findings (0 blocking) are open, listed in [code-review.md](code-review.md). The focus fix from R2 is INFERRED: jsdom cannot tell the old code from the new.
 
-## Evidence
+## Checks
 
-- Before: [before-accounts-card-no-mode-choice.png](before-accounts-card-no-mode-choice.png), [before-refresh-waits-no-fill.png](before-refresh-waits-no-fill.png), [before-refresh-waits-take2.mp4](before-refresh-waits-take2.mp4).
-- After: [after-accounts-mode-card-saved.png](after-accounts-mode-card-saved.png), [after-refresh-asks-unlock-and-fills.mp4](after-refresh-asks-unlock-and-fills.mp4), [after-refresh-asks-vault-passphrase.png](after-refresh-asks-vault-passphrase.png), [after-login-hint-tap-login.png](after-login-hint-tap-login.png), [after-refresh-finished.png](after-refresh-finished.png).
-- Tests: [hint-red.log](hint-red.log) / [hint-green.log](hint-green.log), [devguard-red.log](devguard-red.log) / [devguard-green.log](devguard-green.log), [control.log](control.log).
-- CI lanes: [ci-lint.log](ci-lint.log), [ci-typecheck.log](ci-typecheck.log), [ci-publish-script.log](ci-publish-script.log), [ci-test.log](ci-test.log), [ci-build.log](ci-build.log), [ci-check-export.log](ci-check-export.log), [ci-cap-sync.log](ci-cap-sync.log), [ci-gradle.log](ci-gradle.log), [ci-check-apk.log](ci-check-apk.log).
-- Review: [code-review.md](code-review.md). Method: [method-and-environment.md](method-and-environment.md).
+On 179c043 every ci.yml lane exited 0, each judged by its own log: lint, typecheck, publish script 40 passed, `npm test` 2533 passed in 137 files, build and check-export, cap sync, Gradle, check-apk (LIVE, `ci-*.log`).
 
 ## Residuals
 
-- The native fill on a device is unproven; the browser stand-in uses the same engine but not the Android WebView plugin.
-- A cap stored with a reason other than a security prompt shows as "could not check" with Check again (INFERRED: no such reason is written today).
-- Deferred review nits CR-15, CR-17, CR-19 and CR-21 ([code-review.md](code-review.md)).
+- Native fill on a device is unproven.
+- R3-S1 and R6-S1: the hold after deleting a capped login is device-side, and a second login of the same bank starts uncapped. A full fix needs a schema change.
+- R3-S5 (refusal reads as host_error) and R3-S3 (the Add dialog does not say the app will fill) are deferred to the mockup pick.
+
+## Scratch files
+
+scratch-*.png, mockups-option-a.png, mockup-option-c-option-cards.png and mockup-option-d-line-and-sheet.png are scratch or superseded shots. Ignore them; the -2 files above replace the last two.

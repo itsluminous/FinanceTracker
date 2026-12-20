@@ -1,46 +1,57 @@
-# Code review: Refresh fills the saved login when the login asks for it
+# Code review: Refresh fills the saved login
 
-Reviewer: an adversarial subagent pipeline with three lenses (correctness, security, accessibility), run on the full uncommitted diff (16 files, +880/−12). It found no blocker. The refresh-autofill worker then fixed or deferred each finding below and re-ran every ci.yml step.
+Each round used three fresh reviewer subagents (correctness, security, accessibility) on the diff since the previous round. After each round the refresh-autofill worker fixed, deferred or rejected every finding and re-ran the ci.yml lanes. Counts are total / blocking / pre-existing.
 
-## Should-fix
+## Rounds
 
-| ID | Finding | Disposition |
-|---|---|---|
-| CR-1 | `/dev/refresh-from-settings` had no preview guard, so plain `npm run dev` would list and decrypt real logins against real Supabase. | **Fixed.** The page shows only "Start the app with npm run dev:preview…" unless `BACKEND_KIND === 'preview'`. New test `__tests__/dev-preview/refresh-from-settings-guard.test.tsx`, red without the check (`devguard-red.log`), green with it (`devguard-green.log`). |
-| CR-2 | In auto mode, or in autofill before the fill, the login hint said "Type your login…". | **Fixed.** `needs_user` now carries `loginHelp`: `tap_login` right after the app filled the form, `finish` for any other login page outside user_types. user_types keeps the old hint. |
-| CR-3 | PNB autofill asks the person for the CAPTCHA on the page, which the hint did not mention. | **Fixed in the copy.** The `tap_login` hint says "Type anything else the page asks for, such as the characters in a picture, then tap the site's own Login button." PNB keeps all three modes (DECISIONS.md). |
-| CR-4 | `needsVault` used the saved mode, so a login capped after a security prompt still asked for the passphrase. | **Fixed.** The controller asks for the vault only if `effectiveLoginMode(saved, adapter max, cap)` is not user_types. New test in `login-mode-refresh.test.tsx`: 1 unlock with the old controller (`capped-red.log`), 0 with the fix (`capped-green.log`). |
-| CR-5 | A cap read that failed showed a made-up cool-off date, and the raise button then said cool_off. | **Fixed.** A cap with no security prompt on record shows "…or the app could not check this login's setting" and a Check again button, never a date. Test added. |
-| CR-6 | `disabled = busy` dropped focus during a save, and the choice jumped back until the save ended. | **Fixed.** Radios stay enabled. The new choice shows at once and reverts if the save fails. The test checks focus and checked state during the save. |
-| CR-7 | The raise button announced nothing and left focus on a removed node. | **Fixed.** A status line says filling is allowed again, and focus moves to the checked radio. Tested. |
-| CR-8 | Paused options were not explained where they are. | **Fixed.** Each paused option's description starts "Paused.", and the group's `aria-describedby` points to the notice. Tested. |
-| CR-9 | Only the 16 px radio was a tap target. | **Fixed.** Each option is a `<label>` card, `min-h-11`, with a focus ring, as in accounts-settings. |
-| CR-10 | The selected card's description was about 3.9:1 contrast. | **Fixed.** Descriptions use `text-foreground`. |
-| CR-11 | Every card's group and button had the same accessible name. | **Fixed.** "How the app logs in to HDFC Bank, Savings", and the same for the raise and Check again buttons. |
-| CR-12 | Weak tests: a loose `/offline\|could not save/i`, no capped-run test, a stale comment. | **Fixed:** exact alert text, the capped-run test, the comment. **Not added:** a separate engine test per mode. The auto path is covered by the existing HDFC engine tests (30/30, INFERRED as sufficient). |
+| Round | Diff reviewed | Findings | Outcome |
+|---|---|---|---|
+| R1 | the uncommitted fix, on b83ade0 | 23 / 0 / 1 to 2 | Fixed in cd100b2 and 4556271 (detail below) |
+| R2 | b83ade0..cd100b2 | 21 / 0 / 2 | Fixed in fea9c32, except R2-S2 (rejected) and half of R2-C6 (deferred) |
+| R3 | cd100b2..fea9c32 | 22 / 1 / 5 | Blocker R3-C1 fixed in 183dd1e; R3-C4, R3-S2, R3-S3, R3-S5 deferred |
+| R4 | fea9c32..183dd1e | 18 / 0 / 5 | Fixed in df9da9a; R4-C5 and R4-A6 accepted as they are |
+| R5 | 183dd1e..df9da9a | 20 / 0 / 3 | All fixed in 179c043 |
+| R6 | df9da9a..179c043 | 16 / 0 / 5 | Past the five-round cap. Recorded, not acted on |
 
-## Nits
+Rounds to pass: no round came back clean. The Project Agent stopped the reviews at the cap on 20 Dec 2026 because the login-mode screen is being redesigned (see [DECISIONS.md](DECISIONS.md)), so the open findings below go to the redesign rather than another round.
 
-| ID | Finding | Disposition |
-|---|---|---|
-| CR-13 | The cap test depended on the time zone. | **Fixed.** NOW is local noon; the file passes under `TZ=America/Los_Angeles`. |
-| CR-14 | `lib/db/refresh.ts` cast `login_mode` without checking it. | **Fixed.** An unknown value reads as user_types. |
-| CR-15 | The login hint is not in a live region. | **Deferred.** It sits in the run bar beside "Needs you: log in on the page", which the run screen already shows; changing announcements there is outside this fix. |
-| CR-16 | "for 7 days" and "faster login" were unclear. | **Fixed.** "for at least 7 days, until you allow filling again"; button "Allow filling my login again". |
-| CR-17 | No `onSaved` callback to the parent. | **Deferred.** Nothing else on the page reads the mode; the card is keyed by the saved mode, so a reload shows it. |
-| CR-18 | Status and error not tied to the group. | **Fixed.** The error id joins the group's `aria-describedby`; the status line is `role=status`. |
-| CR-19 | Mode lists duplicated; `needsUser` has 9 positional parameters. | **Deferred.** A refactor outside the bug. |
-| CR-20 | The fake's merged-row check applied to every table. | **Fixed.** Only provider_logins checks the merged row. |
-| CR-21 | Stale closure in the dev page's seed button. | **Deferred.** Dev-only; the seed works from a fresh load, which is how the page is used. |
-| CR-22 | `evidence-work/` is not in .gitignore. | **Handled.** It is not staged or committed. |
-| CR-23 | New logins still start at user_types. | **Kept, open question for kupraki** (FINDINGS.md). |
+## Round 1 detail
 
-## Rejected
+Fixed: CR-1 (dev page preview guard), CR-2 and CR-3 (mode-aware login hint, PNB CAPTCHA wording), CR-4 (a capped login asks for no passphrase), CR-5 (an unreadable cap is not shown as a cool-off), CR-6 to CR-11 (focus, announcements, paused options, tap targets, contrast, accessible names), CR-12 in part, CR-13, CR-14, CR-16, CR-18, CR-20. CR-22 handled (`evidence-work/` stays untracked). CR-15 was later closed by R2-A6 and R3-A7. CR-23 (new logins start at typing) was answered by kupraki: every login fills by default.
 
-- The hard-coded HDFC note: intended, since only HDFC has the documented password-reset reaction.
-- `allow-same-origin` on the dev stand-in iframe: the iframe runs no script.
-- Part of a nit on the fake's defaults: they match `supabase/DB_Setup.sql`.
+Rejected: the hard-coded HDFC note (only HDFC has the password-reset reaction), `allow-same-origin` on the script-free dev iframe, and part of a nit on the fake's defaults (they match `supabase/DB_Setup.sql`).
 
-## Checks after the fixes
+## Rejected or deferred in R2 to R5
 
-lint 0, typecheck 0, publish script 40 passed, `npm test` 135 files / 2502 tests passed, build + `out/index.html` + check-export 0, cap sync 0, Gradle `assembleDebug testDebugUnitTest lintDebug assembleRelease` BUILD SUCCESSFUL, check-apk 0. Each lane was judged by its own log and exit code.
+- R2-S2: its proposed fix was rejected because it conflicts with R2-C3.
+- R2-C6, second half, and R3-C4 and R3-S2 with it: a LocalPolicyStore that cannot be read stays unvouched for up to 7 days. Deferred.
+- The R2 focus fix is INFERRED: jsdom cannot tell the old code from the new.
+- R3-S3: the Add dialog does not say the app will fill. Deferred to the mockup pick.
+- R3-S5: the refusal is a plain Error, so the step reads as host_error. Deferred.
+- R3-S1: deleting and re-adding a capped login now keeps the hold, on this device only.
+- R4-C5 and R4-A6: accepted as they are.
+
+## R6 findings, open and not acted on
+
+- S1, should-fix, pre-existing: a second login of the same bank added while a capped login exists gets no cap.
+- S2 and C1, should-fix: promptAt is not clamped when written but is refused when read if it is in the future, so the hold is lost and becomes '*'.
+- C2: line 98 of the hold store uses `?? {}` where it should use `read()`.
+- C3, should-fix: policyToKeep is untested; no test for capUnchecked or the '*' insert.
+- S3 and C4, nit: stricterPolicy can mix sources and give an unbounded end.
+- S4, nit: the insert sends login_cap_blocked_until up to 30 days ahead.
+- S5 and C5, nit: this file lacked the residuals entry (added below).
+- C6, nit: one reset-test assertion is not awaited.
+- C7, nit, pre-existing: the fake database does not model the cap trigger.
+- A1 to A4, nits: the resetCapNotKept text merges three causes; the capNotKept wording; the busy Delete dialog cannot be left on a stalled connection, has no try/finally and its X does not show as unavailable; ResetDialog still uses `disabled={busy}`.
+
+## Residuals
+
+- R3-S1 and R5-S7: the hold after deleting a capped login lives on the device. Another device, cleared site data or a clock set ahead loses it. A full fix needs a schema change.
+- R6-S1: a second login of the same bank, added while the capped one exists, starts uncapped.
+- Test rig: a NotFoundError from React's removeChild shows in some jsdom runs after a dialog closes. It does not fail any test.
+
+## Checks on 179c043
+
+Every lane exited 0, each judged by its own log and exit code: lint, typecheck, publish script (40 passed), `npm test` (137 files passed, 14 skipped, 2533 tests passed), build with `out/index.html`, check-export, cap sync, Gradle (`exit=0`), check-apk. Logs: `ci-*.log`.
+
+After 179c043 only docs and the migration files changed. `npx vitest run __tests__/sql`: 8 files, 197 tests passed, including the new static checks on the migration ([sql-static.log](sql-static.log)).
