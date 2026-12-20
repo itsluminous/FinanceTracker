@@ -172,7 +172,8 @@ describe('dev preview stays out of builds', () => {
     const importers = sourceFiles
       .filter(({ text }) => /dev-preview\/(fake-|preview-data)/.test(text))
       .map((f) => f.file)
-      .filter((file) => !file.startsWith('lib/dev-preview/'));
+      // Tests beside the code use the fake too; they are never built into the app.
+      .filter((file) => !file.startsWith('lib/dev-preview/') && !isTestCode(file));
     expect(importers.sort()).toEqual([
       'app/dev/preview/page.dev.tsx',
       'app/dev/refresh-preview/refresh-preview.dev.tsx',
