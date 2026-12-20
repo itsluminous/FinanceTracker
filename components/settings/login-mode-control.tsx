@@ -70,6 +70,9 @@ export function LoginModeControl({
   const [policy, setPolicy] = useState<LoginPolicy | null>(null);
   const gen = useRef(0);
   const groupRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** Counts refusals, so the same refusal twice is a new node in the live region and is read again. */
+  const [statusKey, setStatusKey] = useState(0);
   /** The newest choice made while a save was in flight: saved when that save settles (the last choice wins). */
   const queued = useRef<LoginMode | null>(null);
   /** Set when the focused button in the cap notice is about to go away: focus moves after the commit. */
@@ -114,6 +117,10 @@ export function LoginModeControl({
     if (!want) return;
     if (want === 'choice' && capped) return;
     focusAfterCommit.current = null;
+    // Only when focus is still in this control, or was dropped with the button: a person who moved
+    // on during the read is not pulled back (the radios save on arrow keys).
+    const active = document.activeElement;
+    if (active && active !== document.body && !rootRef.current?.contains(active)) return;
     if (want === 'choice') groupRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
     else noticeRef.current?.focus();
   }, [capped, focusTick]);
@@ -121,6 +128,8 @@ export function LoginModeControl({
   if (offered.length < 2) return null;
 
   const isPaused = (m: LoginMode) => capped && rank(m) > rank(cap);
+  /** A paused option choose() refuses: all but the one chosen before, which is shown and read as available. */
+  const isRefused = (m: LoginMode) => isPaused(m) && m !== chosenBefore.current;
   const current: LoginMode = queued.current ?? pending ?? saved;
   // A saved mode the provider no longer offers reads as its highest offer, as the engine lowers it.
   const shown: LoginMode = offered.includes(current) ? current : offered[offered.length - 1];
@@ -136,8 +145,9 @@ export function LoginModeControl({
     if (!offered.includes(next)) return;
     // A paused option is refused, except the one the person had chosen before: going back to it
     // after reading the options with the arrow keys is no raise, as the cap still applies.
-    if (isPaused(next) && next !== chosenBefore.current) {
+    if (isRefused(next)) {
       setError(null);
+      setStatusKey((n) => n + 1);
       setStatus(t('accounts.loginMode.pausedRefused', { mode: t(NAME[next]) }));
       return;
     }
@@ -193,9 +203,13 @@ export function LoginModeControl({
       // gone, otherwise to the notice, which says what is left.
       focusAfterCommit.current = 'choice';
       const fresh = await readPolicy();
-      if (fresh === 'superseded') return;
-      if (r.ok && fresh !== 'failed' && (fresh === null || fresh.modeCap === null)) {
-        setStatus(t('accounts.loginMode.raised', { mode: t(NAME[shownRef.current]) }));
+      if (fresh === 'superseded') {
+        focusAfterCommit.current = null;
+        return;
+      }
+      if (fresh !== 'failed' && (fresh === null || fresh.modeCap === null)) {
+        // No cap now. A refused raise can see this too, when its own read failed but this one did not.
+        setStatus(r.ok ? t('accounts.loginMode.raised', { mode: t(NAME[shownRef.current]) }) : t('accounts.loginMode.checkedClear'));
         return;
       }
       focusAfterCommit.current = 'notice';
@@ -219,7 +233,10 @@ export function LoginModeControl({
     focusAfterCommit.current = 'choice';
     try {
       const fresh = await readPolicy();
-      if (fresh === 'superseded') return;
+      if (fresh === 'superseded') {
+        focusAfterCommit.current = null;
+        return;
+      }
       if (unvouchedCap(fresh)) {
         focusAfterCommit.current = null;
         setError(t('accounts.loginMode.checkFailed'));
@@ -245,7 +262,7 @@ export function LoginModeControl({
   const described = [capped ? noticeId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
 
   return (
-    <div className="space-y-2 border-t border-border pt-3" data-testid={`login-mode-${loginId}`}>
+    <div ref={rootRef} className="space-y-2 border-t border-border pt-3" data-testid={`login-mode-${loginId}`}>
       {/* The group's label: the visible title, with the login's name for a screen reader only. */}
       <p id={titleId} className="text-sm font-medium">
         <span aria-hidden>{t('accounts.loginMode.title')}</span>
@@ -263,6 +280,7 @@ export function LoginModeControl({
         {offered.map((m) => {
           const id = `${base}-${m}`;
           const paused = isPaused(m);
+          const refused = isRefused(m);
           return (
             <label
               key={m}
@@ -270,9 +288,9 @@ export function LoginModeControl({
               className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md border border-border p-2.5 has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-aria-disabled:cursor-not-allowed has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
             >
               {/* Paused, not disabled: a disabled checked radio takes the whole group out of the Tab order. choose() refuses it. */}
-              <RadioGroupItem id={id} value={m} aria-disabled={paused || undefined} aria-labelledby={`${id}-name`} aria-describedby={`${id}-body`} className="mt-0.5 aria-disabled:opacity-50" />
+              <RadioGroupItem id={id} value={m} aria-disabled={refused || undefined} aria-labelledby={`${id}-name`} aria-describedby={`${id}-body`} className="mt-0.5 aria-disabled:opacity-50" />
               <span className="min-w-0">
-                <span id={`${id}-name`} className={paused && shown !== m ? 'block text-sm font-medium text-muted-foreground' : 'block text-sm font-medium'}>
+                <span id={`${id}-name`} className={refused && shown !== m ? 'block text-sm font-medium text-muted-foreground' : 'block text-sm font-medium'}>
                   {t(NAME[m])}
                 </span>
                 <span id={`${id}-body`} className="mt-0.5 block text-xs text-foreground">
@@ -287,7 +305,7 @@ export function LoginModeControl({
       </div>
       {provider.id === 'hdfc' ? <p className="text-xs text-muted-foreground">{t('accounts.loginMode.hdfcNote')}</p> : null}
       {capped ? (
-        <div ref={noticeRef} tabIndex={-1} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
+        <div ref={noticeRef} tabIndex={-1} role="group" aria-labelledby={noticeId} className="space-y-2 rounded-md border border-border bg-muted/40 p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid={`login-mode-cap-${loginId}`}>
           <p id={noticeId}>
             {known && policy?.lastSecurityPromptAt != null
               ? t('accounts.loginMode.paused', { date: day(policy.lastSecurityPromptAt) })
@@ -298,7 +316,7 @@ export function LoginModeControl({
               {t('accounts.loginMode.checkAgain')}
             </Button>
           ) : coolOffEnd === null ? (
-            <Button key="raise" size="sm" variant="outline" onClick={() => void raise()} disabled={raising} aria-label={t('accounts.loginMode.raiseAria', { login: loginName })}>
+            <Button key="raise" size="sm" variant="outline" onClick={() => void raise()} aria-disabled={raising || undefined} aria-label={t('accounts.loginMode.raiseAria', { login: loginName })}>
               {t('accounts.loginMode.raise')}
             </Button>
           ) : (
@@ -307,7 +325,7 @@ export function LoginModeControl({
         </div>
       ) : null}
       <p role="status" className="text-xs text-muted-foreground empty:sr-only">
-        {status}
+        {status ? <span key={statusKey}>{status}</span> : null}
       </p>
       <FormError id={errorId} text={error} />
     </div>

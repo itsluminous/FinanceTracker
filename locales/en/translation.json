@@ -630,6 +630,7 @@
   "accounts.error.gone": "This login is gone. It may have been deleted on another device.",
   "accounts.error.saveFailed": "We could not save the login. Try again.",
   "accounts.error.deleteFailed": "We could not delete the login. Try again.",
+  "accounts.error.capNotKept": "This login is paused after a bank security prompt, and this device could not keep the pause, so the login was not deleted. Try again.",
   "accounts.error.encrypt": "We could not lock these details. Unlock the vault and try again.",
   "accounts.error.fieldMissing": "Type the {field}.",
   "accounts.error.fieldLong": "The {field} is too long.",

@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
 import { LoginModeControl } from '@/components/settings/login-mode-control';
 import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
 import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
@@ -153,6 +154,65 @@ describe('after a security prompt capped the login', () => {
     }));
   }
 
+  it('after choosing typing under a cap, the earlier choice reads as available and the higher one does not (R4-A1)', async () => {
+    cap(NOW - 8 * DAY, NOW - DAY);
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    await screen.findByTestId(`login-mode-cap-${loginId}`);
+    fireEvent.click(screen.getByRole('radio', { name: 'I type the login' }));
+    await waitFor(() => expect(row().login_mode).toBe('user_types'));
+    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('radio', { name: 'Fill my login and log in' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('the same refusal twice is a new node in the live region, so it is read again (R4-A3)', async () => {
+    cap(NOW - 8 * DAY, NOW - DAY);
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="user_types" provider={hdfc} now={() => NOW} />);
+    await screen.findByTestId(`login-mode-cap-${loginId}`);
+    const auto = screen.getByRole('radio', { name: 'Fill my login and log in' });
+    fireEvent.click(auto);
+    const first = screen.getByRole('status').firstElementChild;
+    fireEvent.click(auto);
+    const second = screen.getByRole('status').firstElementChild;
+    expect(second).toHaveTextContent('Fill my login and log in is paused. Your choice is unchanged.');
+    expect(second).not.toBe(first);
+  });
+
+  it('a raise the store accepts but that leaves a cap on the re-read does not say filling is allowed (R3-C5)', async () => {
+    cap(NOW - 8 * DAY, NOW - DAY);
+    render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
+    const raiseButton = await screen.findByRole('button', { name: 'Allow filling my login again for HDFC Bank, Savings' });
+    // The bank prompts again while the raise is saved: the next read sees a new cap.
+    const store = appPolicyStore(db());
+    const set = store.setLoginPolicy.bind(store);
+    vi.spyOn(store, 'setLoginPolicy').mockImplementationOnce(async (p) => {
+      await set(p);
+      cap(NOW - 60_000, NOW + 7 * DAY);
+    });
+    fireEvent.click(raiseButton);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Checked. Filling your login is still paused.'));
+    expect(screen.getByRole('status')).not.toHaveTextContent('allowed again');
+    vi.restoreAllMocks();
+  });
+
+  it('a Check again that ends after the person moved on does not pull focus back (R4-A2)', async () => {
+    edit((st) => (st.offline = true));
+    const { container } = render(
+      <>
+        <LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />
+        <button type="button">Elsewhere</button>
+      </>,
+    );
+    const again = await screen.findByRole('button', { name: 'Check again for HDFC Bank, Savings' });
+    edit((st) => (st.offline = false));
+    fake.configure({ latencyMs: 30 });
+    again.focus();
+    fireEvent.click(again);
+    const elsewhere = within(container).getByRole('button', { name: 'Elsewhere' });
+    elsewhere.focus();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Checked. Filling your login is not paused.'));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it('pauses the faster options and names the day the cool-off ends', async () => {
     cap(NOW - DAY, NOW + 6 * DAY);
     render(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
@@ -160,8 +220,9 @@ describe('after a security prompt capped the login', () => {
     expect(notice).toHaveTextContent('The bank showed a security prompt on 19 Dec 2026');
     expect(notice).toHaveTextContent('You can allow filling your login again from 26 Dec 2026.');
     expect(screen.queryByRole('button', { name: /Allow filling my login again/ })).toBeNull();
-    // Paused, but not disabled: a disabled checked radio takes its whole group out of the Tab order (R2-A2).
-    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toHaveAttribute('aria-disabled', 'true');
+    // The choice made before the cap is paused but still choosable, so it does not read as unavailable
+    // (R4-A1); no option is disabled, which would take the group out of the Tab order (R2-A2).
+    expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).not.toHaveAttribute('aria-disabled');
     expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).not.toBeDisabled();
     // Each paused option says so where it is, and the group points to the notice.
     expect(screen.getByRole('radio', { name: 'Fill my login, I tap Login' })).toHaveAccessibleDescription(/^Paused\./);

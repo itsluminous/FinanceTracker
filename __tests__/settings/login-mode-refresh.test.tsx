@@ -288,6 +288,15 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     type('Password', SENTINEL.password, dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
     await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(1));
+    const again = (fake.snapshot().provider_logins ?? [])[0];
+    expect(again.login_mode).toBe('user_types');
+    // The cap is on the new row too (R4-S1): Settings shows it paused and refuses filling in one tap.
+    await vi.waitFor(() => expect((fake.snapshot().provider_logins ?? [])[0].login_mode_cap).toBe('user_types'));
+    const card = await screen.findByTestId(`login-mode-${again.id}`);
+    await within(card).findByTestId(`login-mode-cap-${again.id}`);
+    fireEvent.click(within(card).getByRole('radio', { name: 'Fill my login, I tap Login' }));
+    expect(within(card).getByRole('status')).toHaveTextContent('Fill my login, I tap Login is paused.');
+    await new Promise((r) => setTimeout(r, 30));
     expect((fake.snapshot().provider_logins ?? [])[0].login_mode).toBe('user_types');
   }, 120_000);
 

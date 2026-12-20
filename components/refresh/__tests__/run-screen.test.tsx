@@ -270,6 +270,23 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
     expect(hint).not.toHaveTextContent('Type your login');
   });
 
+  it('the hint live region stays the same node when the hint changes, and holds no live region of its own (R3-A7, R4-C6)', () => {
+    const clock = new FakeClock();
+    const s = step({ status: 'running' });
+    const { props, rerender } = show(viewOf([...started([s])]), {}, clock);
+    const region = screen.getByTestId('run-hint');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toHaveTextContent('You can use the page too.');
+    const waiting = viewOf([
+      ...started([s]),
+      { type: 'needs_user', at: 1, runId: RUN, stepId: s.id, loginId: LOGIN, kind: 'login', inApp: false, attempt: 1, maxAttempts: 1, deadline: clock.now() + 300_000, loginHelp: 'tap_login' },
+    ]);
+    rerender(<RunScreen {...props} view={waiting} />);
+    expect(screen.getByTestId('run-hint')).toBe(region);
+    expect(region).toHaveTextContent('The app filled your saved login on the page.');
+    expect(region.querySelector('[role="status"], [role="alert"], [aria-live="polite"], [aria-live="assertive"]')).toBeNull();
+  });
+
   it("a step of the bank's own login with nothing to fill (autofill or auto): the bar says to finish that step", () => {
     const clock = new FakeClock();
     const s = step({ status: 'needs_user' });

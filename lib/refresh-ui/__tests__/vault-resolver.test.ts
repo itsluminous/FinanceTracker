@@ -57,6 +57,35 @@ describe('vaultCredentialResolver', () => {
     expect(secretReads).toBe(0);
   });
 
+  it('fails closed: an unknown mode, an unknown cap or a row with no cap column is refused, its ciphertext unread (R3-S4, R4-S4)', async () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ login_mode: 'fill_everything' }, 'unknown mode'],
+      [{ login_mode_cap: 'none' }, 'unknown cap'],
+      [{ login_mode_cap: undefined }, 'no cap column'],
+    ];
+    for (const [patch, what] of cases) {
+      const sb = await seeded('auto');
+      const row = sb.tables.provider_logins[0] as Record<string, unknown>;
+      Object.assign(row, patch);
+      if ('login_mode_cap' in patch && patch.login_mode_cap === undefined) delete row.login_mode_cap;
+      let secretReads = 0;
+      const from = (sb.client as unknown as { from: (t: string) => unknown }).from.bind(sb.client);
+      (sb.client as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+        if (t === 'provider_login_secrets') secretReads++;
+        return from(t);
+      };
+      const v = await unlock();
+      const decrypt = vi.spyOn(v, 'decryptField');
+      expect(await code(vaultCredentialResolver(sb.client, v).resolve(secretRef(ID, 'password'))), what).toMatch(/^Error:This login is typed by the person/);
+      expect(secretReads, what).toBe(0);
+      expect(decrypt, what).not.toHaveBeenCalled();
+    }
+    // The allowed values still resolve: a cap at filling on a login saved to fill and log in.
+    const ok = await seeded('auto');
+    (ok.tables.provider_logins[0] as Record<string, unknown>).login_mode_cap = 'autofill';
+    expect(await vaultCredentialResolver(ok.client, await unlock()).resolve(secretRef(ID, 'password'))).toBe(CREDS.password);
+  });
+
   it('returns each field of the asked login only', async () => {
     const r = vaultCredentialResolver((await seeded()).client, await unlock());
     expect(await r.resolve(secretRef(ID, 'username'))).toBe(CREDS.username);

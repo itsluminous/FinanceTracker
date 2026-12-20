@@ -36,7 +36,7 @@ import {
 } from '@/lib/providers/registry';
 import { PAGES } from '@/lib/routes';
 import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
-import { holdCapOnDelete, startModeFor } from '@/lib/refresh-ui/deleted-cap-hold';
+import { applyCapHold, capHoldFor, holdCapOnDelete } from '@/lib/refresh-ui/deleted-cap-hold';
 import { MAX_FIELD_BYTES, toSecretRow, type SecretRowColumns, type UnlockedVault } from '@/lib/vault';
 
 const LABEL_MAX = 100;
@@ -157,7 +157,7 @@ function SecretFields({
 
 function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; memberId: string; onSaved: () => void; onReturnFocus: () => void }) {
   const vault = useVault();
-  const { db } = useSession();
+  const { db, user } = useSession();
   const base = useId();
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [providerId, setProviderId] = useState<string | null>(null);
@@ -206,11 +206,15 @@ function AddDialog({ open, onOpenChange, memberId, onSaved, onReturnFocus }: { o
         setError(t('accounts.error.encrypt'));
         return;
       }
-      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: startModeFor(provider.id, defaultLoginMode(provider), Date.now()), secrets });
+      // A capped login of this bank deleted on this device in its cool-off: the new one starts at
+      // typing and carries the cap on its own row.
+      const hold = user ? capHoldFor(user.id, provider.id, Date.now()) : null;
+      const saved = await createProviderLogin(db, { id, memberId, provider: provider.id, label: label.trim(), loginMode: hold ? 'user_types' : defaultLoginMode(provider), secrets });
       if (!saved.ok) {
         setError(dbErrorText(saved.error));
         return;
       }
+      await applyCapHold(appPolicyStore(db), id, hold);
       onSaved();
       onOpenChange(false);
     } finally {
@@ -378,18 +382,23 @@ function EditDialog({ login, onOpenChange, onSaved, onReturnFocus }: { login: Pr
 }
 
 function DeleteDialog({ login, onOpenChange, onDeleted, onReturnFocus }: { login: ProviderLogin | null; onOpenChange: (o: boolean) => void; onDeleted: (id: string) => void; onReturnFocus: () => void }) {
-  const { db } = useSession();
+  const { db, user } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remove = async () => {
-    if (!db || !login) return;
+    if (!db || !login || !user) return;
     setBusy(true);
     setError(null);
-    // A cap on this login goes with its row: keep its cool-off on the device, so a login added
-    // again for the same bank starts at typing until it ends.
-    const policy = await appPolicyStore(db).getLoginPolicy(login.id).catch(() => null);
+    // A cap on this login goes with its row: keep its cool-off on the device first, so a login
+    // added again for the same bank starts capped. The store reads a failed database read as
+    // capped, so that is kept too. No delete when the device cannot keep it.
+    const policy = await appPolicyStore(db).getLoginPolicy(login.id);
+    if (!holdCapOnDelete(user.id, login.provider, policy, Date.now())) {
+      setBusy(false);
+      setError(t('accounts.error.capNotKept'));
+      return;
+    }
     const done = await deleteProviderLogin(db, login.id);
-    if (done.ok) holdCapOnDelete(login.provider, policy, Date.now());
     setBusy(false);
     if (!done.ok) {
       setError(t('accounts.error.deleteFailed'));

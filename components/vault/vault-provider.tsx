@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAppLockStatus } from '@/components/app-lock/app-lock-provider';
 import { getVaultKey, insertVaultKey, replaceVaultKey, resetVault as resetVaultRows } from '@/lib/db/vault-keys';
 import type { Db } from '@/lib/db/types';
+import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
+import { holdCapOnDelete } from '@/lib/refresh-ui/deleted-cap-hold';
 import {
   changePassphrase as rewrapPassphrase,
   createVault,
@@ -420,6 +422,8 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     const { db: client, userId: uid } = requireUser();
     lock();
     setNotice(null);
+    // Every login goes: keep each capped login's cool-off on the device first (R4-S3), as Delete does.
+    if (!(await holdCapsBeforeReset(client, uid))) throw new VaultActionFailed('reset_failed');
     const done = await resetVaultRows(client, uid);
     setLoginsEpoch((n) => n + 1);
     if (!done.ok) throw new VaultActionFailed('reset_failed');
@@ -461,4 +465,20 @@ export function VaultProvider({ db, userId, now, verifyPassword, children }: Vau
     [status, keepUnlocked, getVault, checkCurrent, lock, unlock, setup, changePassphrase, reset, reload, loginsEpoch, notice],
   );
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
+}
+
+/** Keeps the cool-off of each capped login before a reset deletes them all; false when one could not be kept or the logins could not be read. */
+async function holdCapsBeforeReset(client: Db, userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await client.from('provider_logins').select('id, provider').eq('user_id', userId);
+    if (error) return false;
+    const now = Date.now();
+    for (const row of (data ?? []) as { id: string; provider: string }[]) {
+      const policy = await appPolicyStore(client).getLoginPolicy(row.id);
+      if (!holdCapOnDelete(userId, row.provider, policy, now)) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
