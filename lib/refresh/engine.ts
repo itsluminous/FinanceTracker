@@ -1556,7 +1556,7 @@ export class RefreshEngine {
   private async doRead(ctx: StepCtx, target: TargetKind): Promise<HoldingRead[]> {
     const sections = ctx.adapter.sections?.[target];
     if (sections !== undefined) return cleanHoldings(await this.readSections(ctx, target, sections), target, MAX_SECTIONS_ROWS);
-    const goal: Goal = { kind: 'read', target: { kind: target } };
+    const goal: Goal = { kind: 'read', target: { kind: target, recordDate: ctx.run.run.recordDate } };
     if (ctx.adapter.groupReaders?.[target]) {
       if (!groupsDeclarationOk(ctx.adapter, target)) return fail('layout_changed');
       return cleanHoldings(await this.readGroups(ctx, goal, await this.driveRead(ctx, goal)), target);
@@ -1584,7 +1584,7 @@ export class RefreshEngine {
     if (!sectionsDeclarationOk(ctx.adapter, target)) return fail('layout_changed');
     const all: HoldingRead[] = [];
     for (const section of sections) {
-      const goal: Goal = { kind: 'read', target: { kind: target, section } };
+      const goal: Goal = { kind: 'read', target: { kind: target, section, recordDate: ctx.run.run.recordDate } };
       const r = await this.driveRead(ctx, goal);
       // Each part is checked as it is read, so a part in doubt stops the step before another page is opened.
       if (ctx.adapter.groupReaders?.[target]) all.push(...(await this.readGroups(ctx, goal, r)));

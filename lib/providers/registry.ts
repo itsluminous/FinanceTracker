@@ -89,7 +89,8 @@ export const PROVIDER_CATEGORIES: readonly ProviderCategory[] = [
   { id: 'ppf', title: 'providers.category.ppf', covers: ['ppf'], entry: 'login' },
   { id: 'bonds', title: 'providers.category.bonds', covers: ['bonds'], entry: 'login' },
   { id: 'us_stocks', title: 'providers.category.usStocks', covers: ['us_stocks'], entry: 'login' },
-  { id: 'property', title: 'providers.category.property', covers: ['real_estate', 'endowment_plans'], entry: 'manual' },
+  { id: 'endowment', title: 'providers.category.endowment', covers: ['endowment_plans'], entry: 'login' },
+  { id: 'property', title: 'providers.category.property', covers: ['real_estate'], entry: 'manual' },
   {
     id: 'other',
     title: 'providers.category.other',
@@ -113,6 +114,7 @@ const YIELDS: Record<string, readonly ProviderYield[]> = {
   gold: ['holding_value', 'units'],
   bonds: ['holding_value', 'maturity'],
   us_stocks: ['holding_value', 'units'],
+  endowment: ['holding_value'],
 };
 
 /**
@@ -371,6 +373,32 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   planned('wint_wealth', ['bonds'], 'Wint Wealth', [field(USERNAME, 'providers.field.emailOrPhone'), PASSWORD]),
   planned('indmoney', ['us_stocks', 'mutual_funds'], 'INDmoney', [field(USERNAME, 'providers.field.emailOrPhone'), PASSWORD]),
   planned('vested', ['us_stocks'], 'Vested', [field(USERNAME, 'providers.field.email'), PASSWORD]),
+  // Life insurers, for endowment plans.
+  // Tata AIA logs in with a mobile number or email, ABSLI with the registered mobile, each then with
+  // the life insured's date of birth and an OTP, all typed by the person on the insurer's page.
+  // The date of birth is never saved: there is no field for it.
+  {
+    // The Tata AIA Life customer portal (kupraki's capture, 2026-12-19). The mobile number, email or
+    // policy number and the date of birth on one form, then a 6-digit OTP, all typed by the person
+    // on the portal's page; no CAPTCHA. Every page loads from one origin. Its page configs, images
+    // and analytics come from other hosts, not page loads.
+    id: 'tata_aia',
+    categories: ['endowment'],
+    displayName: 'Tata AIA Life',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.emailOrPhone')],
+    origins: ['https://myinsurance.tataaia.com'],
+    loginUrl: 'https://myinsurance.tataaia.com/portfolio/login',
+    maintenancePages: [],
+    maxLoginMode: 'user_types',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 0,
+    needs: ['otp'],
+    yields: ['holding_value', 'units'],
+    statement: null,
+    reader: 'ported',
+  },
+  planned('aditya_birla_sun_life', ['endowment'], 'Aditya Birla Sun Life', [field(USERNAME, 'providers.field.registeredMobile')]),
 ];
 
 const BY_ID: ReadonlyMap<string, ProviderEntry> = new Map(PROVIDERS.map((p) => [p.id, p]));

@@ -28,6 +28,8 @@ export interface FixtureEntry {
   title?: string;
   /** What extractHoldings must return on this page, per target. */
   holdings?: Partial<Record<TargetKind, HoldingRead[]>>;
+  /** The record date passed with the read, for a reader whose value depends on the day. */
+  recordDate?: string;
 }
 
 export interface LoadedFixture extends FixtureEntry {
@@ -98,7 +100,7 @@ export function checkFixture(adapter: ProviderAdapter, f: LoadedFixture): string
   if ((c.notice ?? null) !== (f.notice ?? null)) problems.push(`notice: got ${c.notice ?? 'none'}, want ${f.notice ?? 'none'}`);
   if (!adapter.origins.includes(new URL(f.url).origin)) problems.push(`origin ${new URL(f.url).origin} not in adapter.origins`);
   for (const [target, want] of Object.entries(f.holdings ?? {}) as [TargetKind, HoldingRead[]][]) {
-    const got = adapter.extractHoldings(page, { kind: target });
+    const got = adapter.extractHoldings(page, f.recordDate ? { kind: target, recordDate: f.recordDate } : { kind: target });
     if (JSON.stringify(got) !== JSON.stringify(want)) {
       problems.push(`${target}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
     }

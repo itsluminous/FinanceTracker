@@ -46,6 +46,12 @@ also refuses a client ID shape (two or three capital letters, then four to six d
 `mfcentral/` holds hand-written pages only (`mfcentral/make-synthetic.py`), and `mfcentral-reader.test.ts` fails if a
 `real/` folder or `real.json` shows up there. Its local test reads `MFCENTRAL_CAPTURE_DIR=~/repo/mfcentral-capture` and
 also refuses any email address but `aaaa@aaaa.aaa`.
+`tata-aia/` holds pages written by its `make-synthetic.py` (made-up policy numbers `C0000000..`, premiums and dates) in the
+shape of kupraki's capture of 2026-12-19, its `expected.json`, and `policies.synthetic.json`. `absli/` holds only
+`policies.synthetic.json`. Those files are made-up endowment policies run through each insurer's
+word maps by `endowment-skeletons.test.ts`, which also fails if a `real/` folder or `real.json` shows up there. Their
+local tests read `TATAAIA_CAPTURE_DIR=~/repo/tataaia-capture` and `ABSLI_CAPTURE_DIR=~/repo/absli-capture`, and also
+refuse any email address but `aaaa@aaaa.aaa`.
 `.gitignore` refuses `__fixtures__/*/real/`, `real.json` and `*-capture/` folders.
 
 ## Before every commit

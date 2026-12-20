@@ -116,6 +116,12 @@ export interface ReadTarget {
    * while the list page itself is reached.
    */
   group?: string;
+  /**
+   * The run's record date (ISO YYYY-MM-DD, the device's local day), set by the engine on every
+   * read, for a reader whose value depends on the day (an endowment plan's premiums paid so far).
+   * Absent when a saved page is read on its own: such a reader then refuses the read.
+   */
+  recordDate?: string;
 }
 
 /**
@@ -147,6 +153,11 @@ export const HOLDING_KINDS = {
   fund_gold: 'gold_etfs_funds',
   /** One silver ETF held at a broker, saved with gold as a precious metal (Groww, kupraki left the pick to the reader). */
   silver_etf: 'gold_etfs_funds',
+  /**
+   * One endowment policy at a life insurer: its value is the premiums paid so far (lib/refresh/endowment.ts),
+   * units the number of instalments paid and price the instalment premium.
+   */
+  endowment_policy: 'endowment_plans',
 } as const satisfies Record<string, CategoryKey>;
 export type HoldingKind = keyof typeof HOLDING_KINDS;
 
@@ -155,13 +166,13 @@ export type HoldingKind = keyof typeof HOLDING_KINDS;
  * of the same login was sold or matured, so the sink saves a 0 for it on that day (saveMyHoldings).
  * Other kinds keep their last value when a read does not show them.
  */
-export const CLOSED_WHEN_ABSENT: readonly HoldingKind[] = ['demat_share', 'demat_bond', 'gold_etf', 'gold_bond', 'fund_equity', 'fund_debt', 'fund_gold', 'silver_etf'];
+export const CLOSED_WHEN_ABSENT: readonly HoldingKind[] = ['demat_share', 'demat_bond', 'gold_etf', 'gold_bond', 'fund_equity', 'fund_debt', 'fund_gold', 'silver_etf', 'endowment_policy'];
 
 /** The holding kinds each target may return. */
 export const TARGET_HOLDING_KINDS: Readonly<Record<TargetKind, readonly HoldingKind[]>> = {
   balances: ['savings', 'current', 'account'],
   deposits: ['fixed_deposit'],
-  holdings: ['epf_account', 'nps_scheme', 'demat_share', 'demat_bond', 'gold_etf', 'gold_bond', 'fund_equity', 'fund_debt', 'fund_gold', 'silver_etf'],
+  holdings: ['epf_account', 'nps_scheme', 'demat_share', 'demat_bond', 'gold_etf', 'gold_bond', 'fund_equity', 'fund_debt', 'fund_gold', 'silver_etf', 'endowment_policy'],
 };
 
 export type StepStatus = 'pending' | 'running' | 'needs_user' | 'done' | 'failed' | 'skipped';

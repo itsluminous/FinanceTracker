@@ -1,0 +1,49 @@
+{
+  "about": "Made-up ABSLI policies in the shape a reader passes to policyHolding: the words a page could show, then the facts. No value here comes from a real plan.",
+  "today": "2026-12-19",
+  "policies": [
+    {
+      "name": "quarterly plan from a month end with a next due date",
+      "last4": "0091",
+      "frequency": "Quarterly",
+      "status": "In Force",
+      "startDate": "2024-11-30",
+      "instalmentPaise": 250000,
+      "payingTermYears": 12,
+      "nextDueDate": "2027-02-28",
+      "maturityDate": "2040-11-30",
+      "expect": { "ref": "pol-0091", "units": 9, "valuePaise": 2250000 }
+    },
+    {
+      "name": "monthly plan from the 29th with a paid count",
+      "last4": "0092",
+      "frequency": "Monthly",
+      "status": "Active",
+      "startDate": "2026-07-29",
+      "instalmentPaise": 99900,
+      "payingTermYears": 20,
+      "paidCount": 5,
+      "expect": { "ref": "pol-0092", "units": 5, "valuePaise": 499500 }
+    },
+    {
+      "name": "surrendered plan",
+      "last4": "0093",
+      "frequency": "Yearly",
+      "status": "Surrendered",
+      "startDate": "2020-06-01",
+      "instalmentPaise": 400000,
+      "payingTermYears": 10,
+      "expect": null
+    },
+    {
+      "name": "policy number that does not end in 4 digits",
+      "last4": "00AB",
+      "frequency": "Yearly",
+      "status": "In Force",
+      "startDate": "2020-06-01",
+      "instalmentPaise": 400000,
+      "payingTermYears": 10,
+      "expect": null
+    }
+  ]
+}

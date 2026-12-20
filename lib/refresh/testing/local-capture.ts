@@ -206,3 +206,51 @@ export function notesLeaks(text: string, kind: 'notes' | 'json' = 'notes'): stri
   }
   return [...out];
 }
+
+/**
+ * Whether text holds a written date with a digit 1 to 9 in it, the way a date of birth is jotted
+ * down: 12-03-1988, 12/03/88, 12_03_1988, 12 03 1988, 12.03.1988, 12–03–1988, 12031988,
+ * 19880312, 12th March 1988, 12Mar1988, 12.Mar.1988, March 12, 1988, 1988/03/12, 1988-3-12, or a
+ * dashed year-first date before 2025. Only a plausible day (1 to 31) and month (1 to 12, either
+ * order) count, and the two separators must match, so a clock time (10-42-07, 10.42, Dec 19
+ * 14:36), a version with a 0 in it (4.0.16, 10.0.0.12) and an ISO date followed by a time
+ * (2026-12-19_10-42) pass. A version whose parts look like a day, month and year (3.4.17) is
+ * flagged, and so are a clock time after a date stamp (2026-12-19_10-12-07) and a recent date
+ * written with a month word or slashes (19 Dec 2026, 2026/12/19): the check errs that way. Dashed
+ * dates from 2025 on (2026-12-19, 19-12-2026) pass, as do zeroed dates. Separators allow at most one space on each side, so no pattern backtracks on long
+ * runs of spaces. Local capture tests only.
+ */
+export function holdsDayMonthYear(text: string): boolean {
+  const months = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])';
+  const day = '(?:0?[1-9]|[12][0-9]|3[01])(?:st|nd|rd|th)?';
+  const sep = '(?: ?[-/._\u2013] ?| )';
+  const ok = (d: number, m: number) => (d >= 1 && d <= 31 && m >= 1 && m <= 12) || (m >= 1 && m <= 31 && d >= 1 && d <= 12);
+  const year = (y: string) => y.length === 2 || (y.length === 4 && /^(?:19|20)/.test(y));
+  // Day and month, then a year, in numbers. Not the month and day of a date already started
+  // (2026-12-19_10-42), and both separators the same.
+  // A lookahead, so matches may overlap: a rejected one (42 12 03) does not hide the next (12 03 1988).
+  const yr = '(?:19|20)[0-9]{2}[-/._\\u2013]';
+  const dmy = new RegExp(`(?<![0-9])(?<!${yr})(?<!${yr}[0-9]{1,2}[-/._\\u2013])(?=([0-9]{1,2})(${sep})([0-9]{1,2})\\2([0-9]{4}|[0-9]{2})(?![0-9]))`, 'g');
+  for (const m of text.matchAll(dmy)) if (ok(Number(m[1]), Number(m[3])) && year(m[4]) && !(m[4].length === 4 && Number(m[4]) >= 2025)) return true;
+  // Year first. Dashed only before 2025, as a capture's own timestamps are dashed and recent.
+  const ymd = /(?<![0-9])((?:19|20)[0-9]{2})([-/._\u2013])([0-9]{1,2})\2([0-9]{1,2})(?![0-9])/g;
+  for (const m of text.matchAll(ymd)) {
+    if (!ok(Number(m[4]), Number(m[3])) || Number(m[3]) > 12) continue;
+    if (m[2] !== '-' || Number(m[1]) < 2025) return true;
+  }
+  // Run together, also after letters (dob12031988, dob19880312), before 2025.
+  for (const m of text.matchAll(/(?<![0-9])([0-9]{8})(?![0-9])/g)) {
+    const t = m[1];
+    const [d1, m1, y1] = [Number(t.slice(0, 2)), Number(t.slice(2, 4)), Number(t.slice(4))];
+    const [y2, m2, d2] = [Number(t.slice(0, 4)), Number(t.slice(4, 6)), Number(t.slice(6))];
+    if (y1 >= 1900 && y1 < 2025 && d1 >= 1 && d1 <= 31 && m1 >= 1 && m1 <= 12) return true;
+    if (y2 >= 1900 && y2 < 2025 && d2 >= 1 && d2 <= 31 && m2 >= 1 && m2 <= 12) return true;
+  }
+  const forms = [
+    // Day, then a month word, then a year, with or without one separator between them.
+    `(?<![0-9])${day} ?(?:of )?[-/.\u2013]? ?${months}\\.? ?[-/.,\u2013]? ?[0-9]{2,4}(?![0-9:])`,
+    // A month word, then a day, then a year.
+    `(?<![a-z])${months}\\.? ${day} ?,? ?[0-9]{2,4}(?![0-9:])`,
+  ];
+  return forms.some((f) => new RegExp(f, 'i').test(text));
+}
