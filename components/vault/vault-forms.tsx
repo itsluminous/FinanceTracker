@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -55,6 +55,8 @@ export function SecretInput({
   hint,
   disabled,
   describedBy,
+  error,
+  inputRef,
 }: {
   id: string;
   label: string;
@@ -64,22 +66,30 @@ export function SecretInput({
   hint?: string;
   disabled?: boolean;
   describedBy?: string;
+  /** A message about this box, shown right under it and read out. Marks the box invalid. */
+  error?: string | null;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const hintId = `${id}-hint`;
-  const described = [hint ? hintId : null, describedBy ?? null].filter(Boolean).join(' ') || undefined;
+  const errorId = `${id}-error`;
+  const described = [error ? errorId : null, hint ? hintId : null, describedBy ?? null].filter(Boolean).join(' ') || undefined;
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input
+        ref={inputRef}
         id={id}
         type="password"
         autoComplete={autoComplete}
         spellCheck={false}
         value={value}
         readOnly={disabled}
+        aria-invalid={error ? true : undefined}
         aria-describedby={described}
+        className={error ? 'border-2 border-destructive-text' : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
+      <FormError id={errorId} text={error ?? null} />
       {hint ? (
         <p id={hintId} className="text-xs text-muted-foreground">
           {hint}

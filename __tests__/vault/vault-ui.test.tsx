@@ -23,6 +23,7 @@ import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import type { Db } from '@/lib/db/types';
 import { createVault, fromSecretRow, fromVaultKeysRow, toVaultKeysRow, unlockVault } from '@/lib/vault';
 import { pickableCategories, providersIn } from '@/lib/providers/registry';
+import { SETTINGS_BACK_HOOK } from '@/lib/native/settings-back';
 
 const POISON = {
   passphrase: 'POISON-passphrase-7Q2!',
@@ -268,15 +269,164 @@ describe('Settings > Vault', () => {
     type('Passphrase', POISON.passphrase);
     fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
     await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
     type('Current passphrase', POISON.passphrase);
     type('New passphrase', POISON.next);
     type('Type it again', POISON.next);
     type('Your sign-in password', PREVIEW_PASSWORD);
-    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save new passphrase' }));
     await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
     const record = fromVaultKeysRow((fake.snapshot().vault_keys ?? [])[0] as never);
     await expect(unlockVault(session.user!.id, record, POISON.next)).resolves.toBeDefined();
     await expect(unlockVault(session.user!.id, record, POISON.passphrase)).rejects.toThrow();
+  }, 60_000);
+
+  it('keeps the change boxes hidden until Change passphrase, and moves focus in and back out', async () => {
+    await createVaultInUi();
+    // The bug: after unlock the page showed every change box at once.
+    expect(screen.queryByLabelText('Current passphrase')).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+      return screen.getByRole('form', { name: 'Change the passphrase' });
+    };
+
+    // Cancel closes the form, clears it, and puts focus back on the button.
+    let form = open();
+    expect(document.activeElement).toBe(within(form).getByLabelText('Current passphrase'));
+    expect(screen.queryByRole('button', { name: 'Change passphrase' })).toBeNull();
+    type('Current passphrase', POISON.passphrase, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' }));
+    form = open();
+    expect(within(form).getByLabelText('Current passphrase')).toHaveValue('');
+
+    // Escape closes it the same way.
+    fireEvent.keyDown(within(form).getByLabelText('New passphrase'), { key: 'Escape' });
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' }));
+
+    // A wrong current passphrase: the message sits under that box, the box is marked, and focus goes there.
+    form = open();
+    type('Current passphrase', 'POISON-wrong-but-long-1', form);
+    type('New passphrase', POISON.next, form);
+    type('Type it again', POISON.next, form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    const alert = await within(form).findByRole('alert', {}, { timeout: 20_000 });
+    expect(alert).toHaveTextContent('That passphrase is not right. Try again.');
+    const current = within(form).getByLabelText('Current passphrase');
+    expect(current).toHaveAttribute('aria-invalid', 'true');
+    expect(current.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+    expect(current).toHaveValue('');
+    expect(document.activeElement).toBe(current);
+    expect(within(form).getByLabelText('New passphrase')).toHaveValue(POISON.next);
+    // Only the box that was wrong is cleared.
+    expect(within(form).getByLabelText('Your sign-in password')).toHaveValue(PREVIEW_PASSWORD);
+
+    // A save closes the form, says so, and puts focus back on the button.
+    type('Current passphrase', POISON.passphrase, form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' })));
+    expect(screen.getByText('Passphrase changed. Your saved logins still work.')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: 'Change passphrase' })).toHaveAccessibleDescription('Passphrase changed. Your saved logins still work.');
+
+    // Locking drops the open form and the saved message. The next unlock starts closed.
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Lock now' }));
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    type('Passphrase', POISON.next);
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(screen.queryByText('Passphrase changed. Your saved logins still work.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change passphrase' })).toBeInTheDocument();
+  }, 90_000);
+
+  it('shows each change failure under the box it is about, and moves focus there', async () => {
+    await createVaultInUi();
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    const form = screen.getByRole('form', { name: 'Change the passphrase' });
+    type('Current passphrase', POISON.passphrase, form);
+    type('New passphrase', POISON.next, form);
+    type('Type it again', POISON.next + 'x', form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    const alert = await within(form).findByRole('alert');
+    expect(alert).toHaveTextContent('The two passphrases are not the same.');
+    const again = within(form).getByLabelText('Type it again');
+    expect(again).toHaveAttribute('aria-invalid', 'true');
+    expect(again.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect(within(form).getByLabelText('Current passphrase')).not.toHaveAttribute('aria-invalid');
+    // Only the box the failure is about needs fixing: the other boxes keep what was typed.
+    expect(within(form).getByLabelText('Current passphrase')).toHaveValue(POISON.passphrase);
+    expect(within(form).getByLabelText('Your sign-in password')).toHaveValue(PREVIEW_PASSWORD);
+    // Typing in the box takes its mark away, and Save works again.
+    type('Type it again', POISON.next, form);
+    expect(again).not.toHaveAttribute('aria-invalid');
+    expect(within(form).queryByRole('alert')).toBeNull();
+    expect(within(form).getByRole('button', { name: 'Save new passphrase' })).toBeEnabled();
+  }, 60_000);
+
+  it('Android Back closes the open change form as Cancel does, and is left alone when it is closed', async () => {
+    const back = () => (window as unknown as Record<string, (() => string) | undefined>)[SETTINGS_BACK_HOOK];
+    await createVaultInUi();
+    // Closed: no hook, so Back goes to the page before, as on every Settings page.
+    expect(back()).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    const form = screen.getByRole('form', { name: 'Change the passphrase' });
+    type('Current passphrase', POISON.passphrase, form);
+    let answer: string | undefined;
+    act(() => {
+      answer = back()?.();
+    });
+    expect(answer).toBe('closed');
+    expect(screen.queryByRole('form', { name: 'Change the passphrase' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change passphrase' }));
+    expect(back()).toBeUndefined();
+    // Reopened, it starts empty.
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    expect(screen.getByLabelText('Current passphrase')).toHaveValue('');
+    // While a save runs Cancel is off, so Back does nothing: the form stays and the save finishes.
+    fake.configure({ latencyMs: 300 });
+    type('Current passphrase', POISON.passphrase);
+    type('New passphrase', POISON.next);
+    type('Type it again', POISON.next);
+    type('Your sign-in password', PREVIEW_PASSWORD);
+    fireEvent.click(screen.getByRole('button', { name: 'Save new passphrase' }));
+    await screen.findByRole('button', { name: 'Changing...' });
+    act(() => {
+      answer = back()?.();
+    });
+    expect(answer).toBe('closed');
+    expect(screen.getByRole('form', { name: 'Change the passphrase' })).toBeInTheDocument();
+    await screen.findByText('Passphrase changed. Your saved logins still work.', {}, { timeout: 20_000 });
+  }, 60_000);
+
+  it('a save that ends after the vault locked says nothing on the next unlock', async () => {
+    await createVaultInUi();
+    fireEvent.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    const form = screen.getByRole('form', { name: 'Change the passphrase' });
+    type('Current passphrase', POISON.passphrase, form);
+    type('New passphrase', POISON.next, form);
+    type('Type it again', POISON.next, form);
+    type('Your sign-in password', PREVIEW_PASSWORD, form);
+    const before = JSON.stringify(fake.snapshot().vault_keys);
+    fireEvent.click(within(form).getByRole('button', { name: 'Save new passphrase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lock now' }));
+    await screen.findByRole('form', { name: 'Unlock the vault' });
+    // The save still lands, as it did before this change.
+    await waitFor(() => expect(JSON.stringify(fake.snapshot().vault_keys)).not.toBe(before), { timeout: 20_000 });
+    type('Passphrase', POISON.next);
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByRole('button', { name: 'Lock now' }, { timeout: 10_000 });
+    expect(screen.queryByText('Passphrase changed. Your saved logins still work.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change passphrase' })).not.toHaveAttribute('aria-describedby');
   }, 60_000);
 });
 

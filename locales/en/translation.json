@@ -549,6 +549,7 @@
   "vault.autoLockShort": "It locks after 2 minutes without use, or as soon as you leave the app.",
   "vault.changeTitle": "Change the passphrase",
   "vault.change": "Change passphrase",
+  "vault.saveNew": "Save new passphrase",
   "vault.changing": "Changing...",
   "vault.changed": "Passphrase changed. Your saved logins still work.",
   "vault.error.signedOut": "You are signed out. Sign in again.",
