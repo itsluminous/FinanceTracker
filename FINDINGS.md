@@ -35,8 +35,8 @@ HIGH. The falsifier drives Settings and Refresh against the fake backend: red at
 
 - Every login saved before this release is at user_types (INFERRED from the code; the live database was not read).
 - [20261224000000_logins_fill_by_default.sql](20261224000000_logins_fill_by_default.sql) moves existing HDFC and PNB logins to filling, with [verify_20261224_logins_fill_by_default.sql](verify_20261224_logins_fill_by_default.sql) and [ROLLBACK_20261224_logins_fill_by_default.md](ROLLBACK_20261224_logins_fill_by_default.md). Data only; a capped login keeps its cap (LIVE, schema read; static checks).
-- It must run just before the release is deployed. It stops with an error, changing nothing, once any HDFC or PNB login fills, so a login saved with the new app first stops it (LIVE in static test).
-- Not run against any database. Applying it needs kupraki's go-ahead.
+- Applied by kupraki in the Supabase SQL editor, then its check script: all 7 rows true, "all checks" true (LIVE, kupraki's pasted output in [DECISIONS.md](DECISIONS.md)). The refresh-autofill worker ran no SQL.
+- The rows match the check script at f1fe3ba; the current one adds two rows not in that run (INFERRED from the names).
 
 ## Decisions to evaluate
 
@@ -44,7 +44,7 @@ Full list in [DECISIONS.md](DECISIONS.md). The main ones: the Add dialog starts 
 
 ## Open questions
 
-- May the migration be applied, just before the release? Default taken: not applied anywhere.
+- Push to main is kupraki's call, on its own card. Nothing is pushed.
 
 ## Review
 
