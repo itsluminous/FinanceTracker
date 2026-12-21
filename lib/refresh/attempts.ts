@@ -20,8 +20,47 @@ import type { ErrorCode, LoginTarget } from './types';
 export const REFUSAL_CODES = ['login_rejected', 'captcha_wrong', 'locked'] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
-/** Why a login is not tried again. `attempts_used`: the submits the app allows itself are used up. */
-export type BlockCause = RefusalCode | 'attempts_used';
+/**
+ * Why a login is not tried again. `attempts_used`: the submits the app allows itself are used up.
+ * `login_failed`: the last login of it failed, any provider and any cause (failedLoginBlock).
+ */
+export type BlockCause = LedgerCause | 'login_failed';
+
+/** The causes the attempt record of a bank that locks after a few tries gives (attemptState). */
+export type LedgerCause = RefusalCode | 'attempts_used';
+
+/**
+ * Login step outcomes that do not stop the next try: the person stopped the run, the vault was
+ * locked so nothing was typed, or the provider has no reader. Every other failed login does.
+ */
+const NOT_A_FAILURE: readonly ErrorCode[] = ['cancelled', 'vault_locked', 'no_adapter'];
+
+/**
+ * Any provider, as in BankrollTracker's refusal block but for every failure (kupraki, 21 Dec 2026):
+ * a login whose newest ended login step failed is not run again, by "Retry failed only" or "Full
+ * refresh", until the user clears it with clearLoginBlock. A run that skips it stores its login
+ * step as skipped login_blocked, which keeps it blocked, also on other devices. A login done since,
+ * or the step the user cleared at (settledStepId), ends the block. Reads the history only: a login
+ * with no refresh for HISTORY_DAYS has its failure age out of the history (recorded residual).
+ */
+export function failedLoginBlock(loginId: string, policy: LoginPolicy | null, history: readonly RefreshStep[]): boolean {
+  const settled = policy?.loginAttempts?.settledStepId ?? null;
+  for (const s of history) {
+    if (s.loginId !== loginId) continue;
+    if (s.id === settled) return false;
+    if (s.status === 'done') {
+      // Another device's clock may be ahead: its login never ends a block here by itself.
+      if (laterDate.has(s)) continue;
+      return false;
+    }
+    if (s.status === 'skipped' && s.errorCode === 'login_blocked') return true;
+    if (s.status === 'failed' && !(s.errorCode !== null && NOT_A_FAILURE.includes(s.errorCode))) return true;
+  }
+  return false;
+}
+
+/** A login step that blocks the next run under failedLoginBlock. */
+export const blocksNextRun = (code: ErrorCode | null): boolean => !(code !== null && NOT_A_FAILURE.includes(code));
 
 /** Login step outcomes that show the bank accepted the password (the next page was the OTP page). */
 const ACCEPTED_CODES: readonly ErrorCode[] = ['otp_timeout', 'otp_wrong'];
@@ -139,7 +178,7 @@ export interface AttemptState {
   /** Password submits counted since the bank last accepted the password or the user cleared the login. */
   refused: number;
   /** Set when no password may be submitted for this login now. */
-  blocked: BlockCause | null;
+  blocked: LedgerCause | null;
   /** This device's record, to be written back with each change. */
   ledger: LoginAttempts;
   /** History login steps this device did not run, counted at the step maximum. */
@@ -179,7 +218,7 @@ export function attemptState(
   }
   const known = new Set(ledger.stepIds);
   let refused = ledger.refusedSubmits;
-  let cause: BlockCause | null = ledger.refusedWith;
+  let cause: LedgerCause | null = ledger.refusedWith;
   let blockedSeen = false;
   const unknownStepIds: string[] = [];
   for (const s of history) {
@@ -223,17 +262,19 @@ export async function loginBlocks(
   engineCaptchaMax: number,
 ): Promise<LoginBlock[]> {
   const byBank = new Map(adapters.map((a) => [a.provider, a]));
-  const relevant = logins.filter((l) => {
-    const a = byBank.get(l.provider);
-    return a && attemptLimitOf(a) !== null;
-  });
+  const relevant = logins.filter((l) => byBank.has(l.provider));
   if (relevant.length === 0) return [];
   const history = await loginStepHistory(store, recordDate);
   const out: LoginBlock[] = [];
   for (const login of relevant) {
     const adapter = byBank.get(login.provider) as ProviderAdapter;
-    const st = attemptState(adapter, login.id, await store.getLoginPolicy(login.id), history, engineCaptchaMax);
+    const limited = attemptLimitOf(adapter) !== null;
+    // The policy is read only when it can matter: a bank that locks, or a failure in the history.
+    if (!limited && !failedLoginBlock(login.id, null, history)) continue;
+    const policy = await store.getLoginPolicy(login.id);
+    const st = limited ? attemptState(adapter, login.id, policy, history, engineCaptchaMax) : null;
     if (st?.blocked) out.push({ loginId: login.id, loginLabel: login.label, providerName: adapter.displayName, cause: st.blocked, limit: st.limit });
+    else if (failedLoginBlock(login.id, policy, history)) out.push({ loginId: login.id, loginLabel: login.label, providerName: adapter.displayName, cause: 'login_failed', limit: attemptLimitOf(adapter) ?? 0 });
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import { exampleAdapter } from '../adapters/example';
+import { clearLoginBlock } from '../attempts';
 import { COOL_OFF_MS, raiseLoginModeCap } from '../policy';
 import { blockNetwork } from '../testing/network-guard';
 import { rig, stepCodes } from '../testing/rig';
@@ -50,6 +51,9 @@ describe('RefreshEngine: security prompt (HDFC reset-password modal)', () => {
   it('reopens the login as user_types on the retry and lets the user finish it on the bank page', async () => {
     const first = rig({ scenario: { captcha: false, otp: false, landing: '/app/welcome' } });
     const failed = await first.run();
+    // The failed login is skipped until the person clears it (kupraki, 21 Dec 2026).
+    expect(failed.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
+    await clearLoginBlock(first.store, 'login-1', '2026-12-05', first.clock.now());
     const retry = rig({ scenario: { captcha: false, otp: false }, store: first.store, clock: first.clock });
     // The user types the login on the bank page a minute later.
     void retry.clock.sleep(60_000).then(() => retry.host.userNavigate(`${D}/app/home`));
@@ -90,6 +94,7 @@ describe('RefreshEngine: security prompt (HDFC reset-password modal)', () => {
 
     first.clock.advance(tPrompt + 6 * DAY - first.clock.now());
     expect((await raiseLoginModeCap(first.store, 'login-1', first.clock.now())).ok).toBe(false);
+    await clearLoginBlock(first.store, 'login-1', '2026-12-05', first.clock.now());
     const day6 = rig({ scenario: { captcha: false, otp: false }, store: first.store, clock: first.clock });
     void day6.clock.sleep(10_000).then(() => day6.host.userNavigate(`${D}/app/home`));
     await day6.run();

@@ -193,8 +193,9 @@ export const ERROR_CODES = [
   'session_open',
   'login_failed',
   /**
-   * Not run: the bank refused this login before (or the app used the password tries it allows
-   * itself on a bank that locks after a few), so the password is not submitted again until the user clears it.
+   * Not run: this login's last login failed (any provider, any cause but a cancelled run, a locked
+   * vault or no reader), the bank refused it, or the app used the password tries it allows itself on
+   * a bank that locks after a few, so the password is not submitted again until the user clears it.
    */
   'login_blocked',
   'save_failed',

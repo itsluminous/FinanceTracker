@@ -436,6 +436,10 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
 
     const second = refreshRig({ store, personTypes: true });
     const two = renderHook(() => useRefreshController(second.deps));
+    // The failed login is skipped until the person clears it (kupraki, 21 Dec 2026).
+    await act(() => two.result.current.open());
+    expect(two.result.current.blocks.map((b) => [b.loginId, b.cause])).toEqual([[id, 'login_failed']]);
+    expect(await act(() => two.result.current.clearBlock(id))).toBe(true);
     await runToEnd(second, two.result, () => {});
     expect(second.unlockCalls).toBe(0);
     expect(second.resolved).toEqual([]);

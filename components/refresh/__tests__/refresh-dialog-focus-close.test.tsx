@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import * as React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { exampleLogin, SENTINEL } from '@/lib/refresh/testing/scenario';
 import { pump, testDeps, type TestDeps } from '@/lib/refresh-ui/testing/test-deps';
 import { useRefreshController } from '@/hooks/use-refresh-controller';
@@ -41,6 +41,13 @@ const press = (el: HTMLElement) =>
     fireEvent.click(el);
     await new Promise((r) => setTimeout(r, 0));
   });
+
+/** Any failed login is skipped until the person clears it (kupraki, 21 Dec 2026): clear it on screen. */
+async function clearBlockOnScreen(loginId: string): Promise<void> {
+  const block = screen.getByTestId(`block-${loginId}`);
+  fireEvent.click(within(block).getByRole('button', { name: 'I checked. Try this login again' }));
+  await press(within(block).getByRole('button', { name: 'Try this login again' }));
+}
 
 const settleUi = () =>
   act(async () => {
@@ -131,6 +138,7 @@ describe('RefreshDialog: closing the summary', () => {
     await pump(deps.clock, () => !!screen.queryByTestId('summary'));
     expect(screen.getByTestId('summary')).toHaveTextContent('1 failed');
     // Retry the failed login; it times out again, so this run saves nothing.
+    await clearBlockOnScreen('login-2');
     await press(screen.getByRole('button', { name: 'Retry failed only' }));
     await pump(deps.clock, () => !!screen.queryByLabelText('OTP'));
     await pump(deps.clock, () => !!screen.queryByTestId('summary'));
@@ -151,6 +159,7 @@ describe('RefreshDialog: closing the summary', () => {
     await pump(deps.clock, () => !!screen.queryByTestId('summary'));
     // The vault locked meanwhile: the retry stops before it runs, back at the start choice.
     deps.getUnlockedVault = async () => null;
+    await clearBlockOnScreen('login-2');
     await press(screen.getByRole('button', { name: 'Retry failed only' }));
     await settleUi();
     expect(screen.getByTestId('vault-locked')).toBeInTheDocument();

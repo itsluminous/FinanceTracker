@@ -55,15 +55,24 @@ class DeviceStore implements RefreshStore {
 }
 
 describe('password submits across runs (PNB, limit 3: at most 2 since PNB last accepted the password)', () => {
-  it('a third run after 1 + 1 refused submits is blocked and submits nothing', async () => {
+  it('a wrong CAPTCHA then a CAPTCHA timeout: the next run is blocked as a failed login and submits nothing', async () => {
     const r = pnbRig({ answers: [{ value: 'AAAA' }, { never: true }, { value: 'BBBB' }] });
     const first = await r.run();
+    expect(first.blockedLogins).toEqual([{ loginId: LOGIN, loginLabel: 'PNB - Example', providerName: 'Punjab National Bank', cause: 'login_failed', limit: 3 }]);
     const second = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
-    expect(second.steps[0]).toMatchObject({ errorCode: 'captcha_wrong' });
-    expect(second.blockedLogins).toEqual([{ loginId: LOGIN, loginLabel: 'PNB - Example', providerName: 'Punjab National Bank', cause: 'captcha_wrong', limit: 3 }]);
-    const third = await r.run({ mode: 'retry_failed', parentRunId: second.runId });
-    expect(third.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
-    expect(loginSubmits(r.host)).toBe(2);
+    expect(second.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
+    expect(second.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
+    expect(loginSubmits(r.host)).toBe(1);
+  });
+
+  it('after a clear, the submits counted before it are settled: one more wrong CAPTCHA does not block as attempts used', async () => {
+    const r = pnbRig({ answers: [{ value: 'AAAA' }, { never: true }, { value: 'BBBB' }, { value: SENTINEL.captcha }, { value: SENTINEL.otp }] });
+    const first = await r.run();
+    // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
+    await clearLoginBlock(r.store, LOGIN, '2026-12-05', r.clock.now());
+    const second = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
+    expect(second.steps[0]).toMatchObject({ status: 'done' });
+    expect(loginSubmits(r.host)).toBe(3);
   });
 
   it('the cause is kept for each refusal code in the summary', async () => {
@@ -75,11 +84,13 @@ describe('password submits across runs (PNB, limit 3: at most 2 since PNB last a
     expect(captcha.blockedLogins.map((b) => b.cause)).toEqual(['captcha_wrong']);
   });
 
-  it('a CAPTCHA timeout with no submit stays retryable with both tries', async () => {
+  it('a CAPTCHA timeout with no submit: blocked until cleared, then retried with both tries', async () => {
     const r = pnbRig({ answers: [{ never: true }, { value: SENTINEL.captcha }, { value: SENTINEL.otp }] });
     const first = await r.run();
     expect(first.steps[0]).toMatchObject({ errorCode: 'captcha_timeout' });
-    expect(first.blockedLogins).toEqual([]);
+    expect(first.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
+    // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
+    await clearLoginBlock(r.store, LOGIN, '2026-12-05', r.clock.now());
     const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
     expect(retry.steps[0]).toMatchObject({ status: 'done' });
     expect(r.prompter.requests[1]).toMatchObject({ kind: 'captcha', attempt: 1, maxAttempts: 2 });
@@ -90,7 +101,11 @@ describe('password submits across runs (PNB, limit 3: at most 2 since PNB last a
     const r = pnbRig({ answers: [{ value: 'AAAA' }, { value: SENTINEL.captcha }, { never: true }, { value: 'BBBB' }, { value: SENTINEL.captcha }, { value: SENTINEL.otp }] });
     const first = await r.run();
     expect(first.steps[0]).toMatchObject({ errorCode: 'otp_timeout' });
-    expect(first.blockedLogins).toEqual([]);
+    // The bank accepted the password: no count is left, but the login failed, so it is blocked.
+    expect(first.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
+    expect((await r.store.getLoginPolicy(LOGIN))?.loginAttempts).toMatchObject({ refusedSubmits: 0, refusedWith: null });
+    // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
+    await clearLoginBlock(r.store, LOGIN, '2026-12-05', r.clock.now());
     const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
     expect(retry.steps[0]).toMatchObject({ status: 'done' });
     expect(r.prompter.requests.slice(3).map((q) => [q.kind, q.attempt, q.maxAttempts])).toEqual([
@@ -102,15 +117,14 @@ describe('password submits across runs (PNB, limit 3: at most 2 since PNB last a
     expect(policy?.loginAttempts).toMatchObject({ refusedSubmits: 0, refusedWith: null });
   });
 
-  it('a refresh on the next day keeps the count (full refresh, no parent run)', async () => {
+  it('a refresh on the next day still skips the failed login (full refresh, no parent run)', async () => {
     const clock = new FakeClock();
     const store = new MemoryRefreshStore();
     const r = pnbRig({ clock, store, answers: [{ value: 'AAAA' }, { never: true }, { value: 'BBBB' }] });
     await r.run({ recordDate: '2026-12-05' });
     const next = await r.run({ recordDate: '2026-12-06', mode: 'full' });
-    expect(next.steps[0]).toMatchObject({ errorCode: 'captcha_wrong' });
-    expect(r.prompter.requests[2]).toMatchObject({ attempt: 1, maxAttempts: 1 });
-    expect(loginSubmits(r.host)).toBe(2);
+    expect(next.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
+    expect(loginSubmits(r.host)).toBe(1);
   });
 });
 
@@ -194,6 +208,8 @@ describe('review round 1 (code-review.md)', () => {
     });
     const first = await r.run();
     expect(first.steps[0]).toMatchObject({ errorCode: 'captcha_timeout' });
+    // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
+    await clearLoginBlock(r.store, LOGIN, '2026-12-05', r.clock.now());
     const retryRun = r.run({ mode: 'retry_failed', parentRunId: first.runId });
     // When the retry's CAPTCHA prompt opens, the person submits the login page to the OTP page.
     const watch = setInterval(() => {
@@ -309,8 +325,8 @@ describe('review round 5 (code-review.md)', () => {
     const ac = new AbortController();
     ac.abort();
     const y = await a.run({ mode: 'full', signal: ac.signal });
-    expect(y.steps[0]).toMatchObject({ status: 'skipped' });
-    expect(y.steps[0].errorCode).not.toBe('login_blocked');
+    // The failed login blocks this run too (any failed login), so it is stored skipped as blocked.
+    expect(y.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
     const b = pnbRig({ store: new DeviceStore(runs), answers: [{ value: SENTINEL.captcha }, { value: SENTINEL.otp }] });
     const onB = await b.run({ mode: 'full' });
     expect(onB.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
@@ -503,16 +519,20 @@ describe('clearing a block ("I checked, try this login again")', () => {
 });
 
 describe('what stays as it was', () => {
-  it('a bank with no attempt-lock limit still retries a refused login (example bank)', async () => {
+  it('a bank with no attempt-lock limit does not retry a refused login either (example bank)', async () => {
     const r = rig({ scenario: { password: 'WRONG-PASS' }, answers: [] });
     const first = await r.run();
     expect(first.steps[0]).toMatchObject({ errorCode: 'login_rejected' });
-    expect(first.blockedLogins).toEqual([]);
+    expect(first.blockedLogins.map((b) => [b.cause, b.limit])).toEqual([['login_failed', 0]]);
     const fillsBefore = r.host.log.filter((a) => a.op === 'fill').length;
     const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
-    expect(retry.steps[0]).toMatchObject({ errorCode: 'login_rejected' });
+    expect(retry.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
+    expect(r.host.log.filter((a) => a.op === 'fill').length).toBe(fillsBefore);
+    // Cleared on purpose: the next run logs in again.
+    await clearLoginBlock(r.store, r.logins[0].id, '2026-12-05', r.clock.now());
+    const again = await r.run({ mode: 'full' });
+    expect(again.steps[0]).toMatchObject({ errorCode: 'login_rejected' });
     expect(r.host.log.filter((a) => a.op === 'fill').length).toBeGreaterThan(fillsBefore);
-    expect(await r.store.getLoginPolicy(r.logins[0].id)).toBeNull();
   });
 
   it('a security prompt cap keeps the login password-submit record; the prompt is not taken as the bank accepting the password', async () => {
@@ -587,6 +607,8 @@ describe('a bank page that is not on screen (Android refresh wiring)', () => {
     expect(first.steps[0]).toMatchObject({ status: 'failed', errorCode: 'host_error' });
     expect(passwordFills(r.host)).toBe(0);
     expect((await r.store.getLoginPolicy(LOGIN))?.loginAttempts ?? { refusedSubmits: 0 }).toMatchObject({ refusedSubmits: 0 });
+    // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
+    await clearLoginBlock(r.store, LOGIN, '2026-12-05', r.clock.now());
     const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
     expect(retry.steps[0]).toMatchObject({ status: 'done' });
     // Both CAPTCHA tries are still there: the hidden attempt spent none.

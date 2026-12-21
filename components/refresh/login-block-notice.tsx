@@ -64,7 +64,7 @@ export function LoginBlockNotice({ block, where, onClear, canClear }: LoginBlock
         )}
         {canClear && confirming && (
           <div className="space-y-2 rounded-md border bg-background p-3 text-foreground" role="group" aria-label={t('refresh.block.check')}>
-            <p className="text-sm">{t('refresh.block.confirmText', vars)}</p>
+            <p className="text-sm">{t(block.limit >= 1 ? 'refresh.block.confirmText' : 'refresh.block.confirmTextAny', vars)}</p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" onClick={() => void clear()} disabled={busy}>
                 {t('refresh.block.confirm')}

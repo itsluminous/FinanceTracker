@@ -7,6 +7,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProviderAdapter } from '../adapter';
+import { clearLoginBlock, loginBlocks } from '../attempts';
 import { epfoAdapter } from '../adapters/epfo';
 import { FakeClock } from '../clock';
 import { SecretUnavailableError, type SecretResolver } from '../secrets';
@@ -279,5 +280,54 @@ describe('hand-over login (fill, then the person finishes on the page)', () => {
     expect(stepCodes(summary)[0]).toBe('login=failed(session_open)');
     expect(fills(r.host)).toEqual([]);
     expect(r.sink.saves).toEqual([]);
+  });
+});
+
+describe('a failed login is skipped next time until the person clears it (kupraki, 21 Dec 2026)', () => {
+  const blocksNow = (r: ReturnType<typeof rig>) => loginBlocks(r.store, [handOver], [epfoLogin('epfo-1', { loginMode: 'autofill' })], '2026-12-05', 3);
+
+  it('the person never finished: the next run types nothing and says why; after the clear it fills again', async () => {
+    const r = rig({ noPerson: true });
+    const first = await r.run();
+    expect(stepCodes(first)[0]).toBe('login=failed(login_timeout)');
+    expect(first.blockedLogins).toEqual([{ loginId: 'epfo-1', loginLabel: expect.any(String), providerName: 'EPFO', cause: 'login_failed', limit: 0 }]);
+    expect((await blocksNow(r)).map((b) => b.cause)).toEqual(['login_failed']);
+    const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
+    expect(stepCodes(retry)[0]).toBe('login=skipped(login_blocked)');
+    const full = await r.run({ mode: 'full' });
+    expect(stepCodes(full)[0]).toBe('login=skipped(login_blocked)');
+    expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
+    await clearLoginBlock(r.store, 'epfo-1', '2026-12-05', r.clock.now());
+    expect(await blocksNow(r)).toEqual([]);
+    person(r.clock, r.host);
+    const again = await r.run({ mode: 'full' });
+    expect(stepCodes(again)).toEqual(['login=done', 'read:holdings=done']);
+    expect(fills(r.host)).toEqual([SEL.username, SEL.password, SEL.username, SEL.password]);
+  });
+
+  it('a locked vault typed nothing: the next run is not blocked', async () => {
+    const locked: SecretResolver = { resolve: async () => Promise.reject(new SecretUnavailableError('vault_locked')) };
+    const r = rig({ secrets: locked, noPerson: true });
+    const first = await r.run();
+    expect(stepCodes(first)[0]).toBe('login=failed(vault_locked)');
+    expect(first.blockedLogins).toEqual([]);
+    expect(await blocksNow(r)).toEqual([]);
+  });
+
+  it('a run the person stopped is not a failed login: the next run is not blocked', async () => {
+    const r = rig({ noPerson: true });
+    const ac = new AbortController();
+    void r.clock.sleep(30_000).then(() => ac.abort());
+    const first = await r.run({ signal: ac.signal });
+    expect(stepCodes(first)[0]).toMatch(/cancelled/);
+    expect(first.blockedLogins).toEqual([]);
+    expect(await blocksNow(r)).toEqual([]);
+  });
+
+  it('a security prompt is a failed login too: capped at typing and skipped next time until cleared', async () => {
+    const r = rig({ landing: SECURITY_URL });
+    const first = await r.run();
+    expect(stepCodes(first)[0]).toBe('login=failed(security_prompt)');
+    expect(first.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
   });
 });

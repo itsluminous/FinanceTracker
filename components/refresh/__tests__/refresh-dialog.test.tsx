@@ -31,6 +31,13 @@ const press = (el: HTMLElement) =>
     await new Promise((r) => setTimeout(r, 0));
   });
 
+/** Any failed login is skipped until the person clears it (kupraki, 21 Dec 2026): clear it on screen. */
+async function clearBlockOnScreen(loginId: string): Promise<void> {
+  const block = screen.getByTestId(`block-${loginId}`);
+  fireEvent.click(within(block).getByRole('button', { name: 'I checked. Try this login again' }));
+  await press(within(block).getByRole('button', { name: 'Try this login again' }));
+}
+
 const settleUi = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 0));
@@ -168,6 +175,8 @@ describe('RefreshDialog', () => {
     openSteps();
     expect(screen.getByTestId('timed-out')).toHaveTextContent('Timed out after 5 minutes');
     fireEvent.click(screen.getByRole('button', { name: 'Back to summary' }));
+    expect(screen.queryByRole('button', { name: 'Retry failed only' })).toBeNull();
+    await clearBlockOnScreen('login-1');
     await press(screen.getByRole('button', { name: 'Retry failed only' }));
     await pump(deps.clock, () => has('Retrying what failed')());
   }, OTP_TIMEOUT_RUN_MS);
@@ -242,6 +251,7 @@ describe('RefreshDialog', () => {
     expect(offer).toHaveTextContent("Today's last refresh partly failed");
     expect(offer).toHaveTextContent('Example - Ravi · Log in (No OTP was entered within 5 minutes.)');
     expect(screen.getByRole('radio', { name: /Retry failed only/ })).toBeChecked();
+    await clearBlockOnScreen('login-1');
     fireEvent.click(screen.getByRole('radio', { name: /Full refresh/ }));
     expect(screen.getByRole('radio', { name: /Full refresh/ })).toBeChecked();
     await press(screen.getByRole('button', { name: 'Start' }));
@@ -296,6 +306,7 @@ describe('RefreshDialog', () => {
     await openAndStart(deps);
     await pump(deps.clock, () => !!screen.queryByTestId('summary'));
     deps.getUnlockedVault = async () => null;
+    await clearBlockOnScreen('login-1');
     await press(screen.getByRole('button', { name: 'Retry failed only' }));
     await settleUi();
     expect(screen.getByTestId('vault-locked')).toBeInTheDocument();

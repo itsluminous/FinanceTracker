@@ -59,17 +59,17 @@ describe.each(CASES)('PNB login refused as %s', (code, setup) => {
 });
 
 describe('PNB password submits are counted across a run and its retries', () => {
-  it('one refused submit then a CAPTCHA timeout leaves the retry one submit, never two (limit 3, so at most 2 in total)', async () => {
+  it('one refused submit then a CAPTCHA timeout: the retry is skipped as a failed login, so one submit in total', async () => {
     // Run 1: a wrong CAPTCHA (one password submit), then no answer for 5 minutes.
     const r = pnbRig({ answers: [{ value: 'AAAA' }, { never: true }, { value: 'BBBB' }, { value: 'CCCC' }] });
     const first = await r.run();
     expect(first.steps[0]).toMatchObject({ status: 'failed', errorCode: 'captcha_timeout' });
     expect(loginSubmits(r.host)).toBe(1);
 
+    // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
     const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
-    expect(retry.steps[0]).toMatchObject({ status: 'failed', errorCode: 'captcha_wrong' });
-    expect(loginSubmits(r.host)).toBe(2);
-    const retryPrompts = r.prompter.requests.slice(2);
-    expect(retryPrompts.map((q) => [q.attempt, q.maxAttempts])).toEqual([[1, 1]]);
+    expect(retry.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
+    expect(loginSubmits(r.host)).toBe(1);
+    expect(r.prompter.requests).toHaveLength(2);
   });
 });

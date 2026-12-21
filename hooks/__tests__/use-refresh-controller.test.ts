@@ -77,6 +77,9 @@ describe('useRefreshController', () => {
     await act(() => result.current.open());
     const s = result.current.state;
     expect(s.phase === 'ready' && s.offer?.runId).toBe(parentId);
+    // Any failed login is skipped until the person clears it (kupraki, 21 Dec 2026).
+    expect(result.current.blocks.map((b) => [b.loginId, b.cause])).toEqual([['login-2', 'login_failed']]);
+    expect(await act(() => result.current.clearBlock('login-2'))).toBe(true);
     kick(() => result.current.start('retry'));
     await pump(deps.clock, () => phase(result) === 'finished', answerFor(result, ['login-1', 'login-2']));
     const v = view(result)!;

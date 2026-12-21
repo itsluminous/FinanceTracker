@@ -9,7 +9,9 @@ import {
   attemptLimitOf,
   attemptState,
   basePolicy,
+  blocksNextRun,
   copyLedger,
+  failedLoginBlock,
   isRefusal,
   loginStepHistory,
   type AttemptState,
@@ -208,6 +210,11 @@ interface RunState {
   history: RefreshStep[];
   /** Password-submit counts of the logins in this run whose bank declares an attempt-lock limit. */
   attempts: Map<string, LoginAttemptRun>;
+  /**
+   * Logins of this run blocked because their last login failed (failedLoginBlock), and logins
+   * whose login failed in this run: the next run skips both until the user clears them.
+   */
+  failed: Map<string, { loginLabel: string; providerName: string; limit: number }>;
   /** Numbers the run's traced waits (diag_wait), so a wait's end is matched to its start. */
   waitSeq: number;
 }
@@ -347,14 +354,26 @@ export class RefreshEngine {
       if (a.blocked && a.blocked !== 'attempts_used') a.ledger.refusedWith ??= a.blocked;
       attempts.set(login.id, a);
     }
+    // Any provider: a login whose last login failed is skipped until the user clears it.
+    const failed = new Map<string, { loginLabel: string; providerName: string; limit: number }>();
+    for (const login of input.logins) {
+      const adapter = this.adapters.get(login.provider);
+      if (!inRun.has(login.id) || !adapter || attempts.get(login.id)?.blocked) continue;
+      // The policy (where a clear is recorded) is read only for a login the history says failed.
+      if (!failedLoginBlock(login.id, null, history)) continue;
+      const policy = await this.persist(() => this.store.getLoginPolicy(login.id));
+      if (failedLoginBlock(login.id, policy, history)) {
+        failed.set(login.id, { loginLabel: login.label, providerName: adapter.displayName, limit: attemptLimitOf(adapter) ?? 0 });
+      }
+    }
     // A blocked login's steps are stored already skipped, so the block is on record for other
     // devices even if this run is stopped, halted or cut off before it reaches that login.
     const blockedAt = this.clock.now();
     for (const s of steps) {
       const a = attempts.get(s.loginId);
-      if (!a?.blocked) continue;
+      if (!a?.blocked && !failed.has(s.loginId)) continue;
       // This device's own marker: known to its record, so it never reads as another device's block.
-      if (s.kind === 'login') a.ledger.stepIds = [...a.ledger.stepIds, s.id].slice(-MAX_LEDGER_STEPS);
+      if (s.kind === 'login' && a) a.ledger.stepIds = [...a.ledger.stepIds, s.id].slice(-MAX_LEDGER_STEPS);
       s.status = 'skipped';
       s.errorCode = s.kind === 'login' ? 'login_blocked' : 'login_failed';
       s.finishedAt = blockedAt;
@@ -374,6 +393,7 @@ export class RefreshEngine {
       halted: false,
       history,
       attempts,
+      failed,
       waitSeq: 0,
     };
     emit({
@@ -391,7 +411,7 @@ export class RefreshEngine {
       // The stores keep a new step's skip reason and finish time (Supabase: error_code and
       // finished_at on insert), so only this device's record of each blocked login is written.
       for (const [loginId, a] of attempts) {
-        if (a.blocked) await this.writeAttemptsTo(loginId, a);
+        if (a.blocked || failed.has(loginId)) await this.writeAttemptsTo(loginId, a);
       }
       try {
         for (const w of await this.host.windows(signal)) rs.knownWindows.add(w.id);
@@ -471,10 +491,10 @@ export class RefreshEngine {
     const policy = await this.persist(() => this.store.getLoginPolicy(login.id));
     const attempts = rs.attempts.get(login.id) ?? null;
     if (attempts && !attempts.blocked) await this.refreshAttempts(rs, login, adapter, attempts);
-    if (attempts?.blocked) {
+    if (attempts?.blocked || rs.failed.has(login.id)) {
       // Stored skipped at run start; kept here as a second guard. The bank refused this login before,
-      // or the tries the app allows itself are used: the password is not submitted again, whatever
-      // the run mode, until the user clears the login.
+      // the tries the app allows itself are used, or its last login failed: the password is not
+      // submitted again, whatever the run mode, until the user clears the login.
       await this.finishStep(rs, loginStep, 'skipped', 'login_blocked');
       for (const s of rest) await this.finishStep(rs, s, 'skipped', 'login_failed');
       return;
@@ -507,6 +527,9 @@ export class RefreshEngine {
       } else if (loginCode === 'login_blocked') {
         attempts.cause = 'attempts_used';
       }
+    }
+    if (loginCode !== null && blocksNextRun(loginCode) && !rs.failed.has(login.id)) {
+      rs.failed.set(login.id, { loginLabel: login.label, providerName: adapter.displayName, limit: attemptLimitOf(adapter) ?? 0 });
     }
     if (loginCode !== null) {
       const skipCode: ErrorCode =
@@ -2231,6 +2254,9 @@ export class RefreshEngine {
     for (const [loginId, a] of rs.attempts) {
       const cause = a.cause ?? (a.ledger.refusedSubmits >= a.limit - 1 ? 'attempts_used' : null);
       if (cause) out.push({ loginId, loginLabel: a.loginLabel, providerName: a.providerName, cause, limit: a.limit });
+    }
+    for (const [loginId, f] of rs.failed) {
+      if (!out.some((b) => b.loginId === loginId)) out.push({ loginId, ...f, cause: 'login_failed' });
     }
     return out;
   }
