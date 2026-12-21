@@ -18,12 +18,13 @@ import {
   type UserPrompter,
 } from '@/lib/refresh';
 import { exampleAdapter } from '@/lib/refresh/adapters/example';
+import type { SecretField } from '@/lib/refresh/secrets';
 import { recordDateOf } from '@/lib/refresh-ui/deps';
 import { FakeHost, fixedSecrets, type FakePage, type Transition } from '@/lib/refresh/testing/fake-host';
 
 /** The made-up values the example bank's fixture pages accept. Not real credentials. */
 export const PREVIEW_CODES = { otp: '908172', captcha: 'Q7XK' };
-export const PREVIEW_CREDS = { username: 'SENTINEL-USER-7f3a', password: 'SENTINEL-PASS-9c1e' };
+export const PREVIEW_CREDS: Record<SecretField, string> = { username: 'SENTINEL-USER-7f3a', password: 'SENTINEL-PASS-9c1e', login_password: 'SENTINEL-LOGIN-2b8d', date_of_birth: '01/01/2000' };
 const CREDS = PREVIEW_CREDS;
 const D = 'https://bank.example';
 

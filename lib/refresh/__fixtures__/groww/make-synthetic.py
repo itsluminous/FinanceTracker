@@ -175,33 +175,47 @@ def explore_page():
 
 def landing_page():
     return (head(TITLE_LANDING) + '<body><div id="__next"><header><div class="hdr12Logo">Groww</div>'
-            '<button type="button" class="mint-btn-default absolute-center"><span class="truncate">Log in/Sign up</span></button>'
+            '<div id="navNotLoggedInContent"><button type="button" class="mint-btn-default absolute-center"><span class="truncate">Log in/Sign up</span></button></div>'
             '</header><main><h1>All things finance, right here.</h1></main></div></body></html>')
 
 
 def login_page(step):
     if step == 'email':
         form = ('<div class="lils382Box"><div>Welcome to Groww</div><iframe title="Sign in with Google Button"></iframe>'
-                '<button type="button" class="mint-btn-default"><span class="truncate">Use other email ID</span></button></div>')
+                '<div class="login121OtherEmail cur-po"><button type="button" class="mint-btn-default"><span class="truncate">Use other email ID</span></button></div></div>')
     elif step == 'email-typed':
         form = ('<div class="lils382Box"><label for="login_email1">Your Email Address</label>'
-                '<input id="login_email1" type="text" maxlength="250"><button type="button" class="mint-btn-default">Next</button></div>')
+                '<input id="login_email1" type="text" maxlength="250"><button type="button" class="mint-btn-default"><span class="truncate">NEXT</span></button></div>')
     else:
         form = ('<div class="lils382Box"><input id="login_email2" type="text" disabled>'
                 '<label for="login_password1">Enter Password</label><input id="login_password1" type="password">'
-                '<button type="button" class="mint-btn-default">Submit</button></div>')
+                '<button type="button" class="mint-btn-default"><span class="truncate">SUBMIT</span></button></div>')
     return head(TITLE_LOGIN) + f'<body><div id="__next">{form}</div></body></html>'
+
+
+def numpad():
+    """Groww's own keypad, as captured: three columns of keys, a backspace and a done key (a tick)."""
+    def key(k, face):
+        return f'<div id="numpad98Id{k}" class="rip100ParentWrapper numpad98Button headingLarge">{face}</div>'
+    cols = [['1', '4', '7', 'backspace'], ['2', '5', '8', '0'], ['3', '6', '9', 'done']]
+    face = {'backspace': '<svg viewBox="0 0 24 24"></svg>', 'done': '<svg viewBox="0 0 24 24"></svg>'}
+    inner = ''.join('<div class="col s4">' + ''.join(key(k, face.get(k, k)) for k in col) + '</div>' for col in cols)
+    return f'<div class="otpInput88Numpad"><div class="row"><div class="col s12 backgroundPrimary borderPrimary">{inner}</div></div></div>'
+
+
+def boxes(n):
+    return '<div id="otpinput88parent">' + ''.join('<div class="otpinput88iteminvisible"><div class="otpInput88Circle"></div></div>' for _ in range(n)) + '</div>'
 
 
 def code_page(kind):
     if kind == 'otp':
         inner = ('<div class="bodyLargeHeavy">Verify Identity</div><div>Enter OTP sent to +00 *****00000</div>'
-                 '<div class="dro346OtpComponent"><div id="otpinput88parent"></div><div class="otpInput88Numpad"></div></div>'
+                 f'<div class="dro346OtpComponent"><div>{boxes(6)}{numpad()}</div></div>'
                  '<div>Resend OTP</div><div class="contentAccent dro346Logout">Logout</div>')
         title = 'Enter Device Register OTP - Groww'
     else:
         inner = ('<div class="bodyLargeHeavy">Enter your Groww PIN</div>'
-                 '<div class="tfaep54OtpComponent"></div><div>Forgot PIN?</div><div class="tfaep54Logout contentAccent">Logout</div>')
+                 f'<div class="tfaep54OtpComponent"><div>{boxes(4)}{numpad()}</div></div><div>Forgot PIN?</div><div class="tfaep54Logout contentAccent">Logout</div>')
         title = 'Enter PIN - Groww'
     return head(title) + f'<body><div id="__next">{inner}</div></body></html>'
 

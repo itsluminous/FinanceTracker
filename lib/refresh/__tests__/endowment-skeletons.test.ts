@@ -42,13 +42,13 @@ describe('the endowment reader files', () => {
     expect(ADAPTER_CODE[ABSLI_ENTRY.id]).toBeUndefined();
   });
 
-  it.each(INSURERS)('$dir is typed (or, for Tata AIA, its one field filled), under endowment plans, with one login field', ({ entry }) => {
-    // Tata AIA's login name is filled in autofill; the date of birth and OTP are never saved. ABSLI has no reader yet.
-    expect(entry.maxLoginMode).toBe(entry.id === 'tata_aia' ? 'autofill' : 'user_types');
+  it.each(INSURERS)('$dir is typed (or, for Tata AIA, fully automatic), under endowment plans, with its login fields', ({ entry }) => {
+    // Tata AIA runs every mode up to fully automatic; ABSLI has no reader yet.
+    expect(entry.maxLoginMode).toBe(entry.id === 'tata_aia' ? 'auto' : 'user_types');
     expect(entry.categories).toEqual(['endowment']);
     expect(categoryById('endowment')?.covers).toEqual(['endowment_plans']);
-    // Only the login name is a field. No date of birth, OTP or password is ever stored for these insurers.
-    expect(entry.secretFields).toHaveLength(1);
+    // Tata AIA's vault holds the login name and the date of birth. No OTP or password is ever stored for these insurers.
+    expect(entry.secretFields.map((f) => f.field)).toEqual(entry.id === 'tata_aia' ? ['username', 'date_of_birth'] : ['username']);
   });
 
   it.each(INSURERS)('$dir gives a holding the engine refuses when a read is in doubt', ({ unreadable }) => {

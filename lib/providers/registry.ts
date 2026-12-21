@@ -14,8 +14,13 @@
 import type { CategoryKey } from '@/lib/database.types';
 import type { MessageKey } from '@/lib/i18n';
 
-/** Every vault field name any provider uses. Each is an AAD field name and a provider_login_secrets.field value. */
-export const SECRET_FIELDS = ['username', 'password'] as const;
+/**
+ * Every vault field name any provider uses. Each is an AAD field name and a provider_login_secrets.field
+ * value (the table's check takes any lowercase name, so a new one needs no schema change).
+ * login_password is a site's sign-in password when `password` holds its PIN (Groww). date_of_birth is
+ * the date of birth a site asks with the login (Tata AIA), typed as the site's form wants it.
+ */
+export const SECRET_FIELDS = ['username', 'password', 'login_password', 'date_of_birth'] as const;
 export type SecretField = (typeof SECRET_FIELDS)[number];
 
 export type ProviderMethod = 'webview' | 'statement' | 'manual';
@@ -101,6 +106,8 @@ export const PROVIDER_CATEGORIES: readonly ProviderCategory[] = [
 
 const USERNAME: SecretFieldSpec = { field: 'username', label: 'providers.field.userId', input: 'text', autoComplete: 'off' };
 const PASSWORD: SecretFieldSpec = { field: 'password', label: 'providers.field.password', input: 'password', autoComplete: 'new-password' };
+const LOGIN_PASSWORD: SecretFieldSpec = { field: 'login_password', label: 'providers.field.password', input: 'password', autoComplete: 'new-password' };
+const DATE_OF_BIRTH: SecretFieldSpec = { field: 'date_of_birth', label: 'providers.field.dateOfBirth', input: 'text', autoComplete: 'off' };
 
 const field = (base: SecretFieldSpec, label: MessageKey): SecretFieldSpec => ({ ...base, label });
 
@@ -202,7 +209,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://yonoretail.sbi.bank.in'],
     loginUrl: 'https://yonoretail.sbi.bank.in/',
     maintenancePages: [],
-    maxLoginMode: 'autofill',
+    maxLoginMode: 'auto',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
@@ -231,7 +238,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   },
   {
     // Canara retail net banking (kupraki's capture, 2026-12-15). User ID and password (filled by the
-    // app in autofill), CAPTCHA, then an OTP. Every page loads from one origin. Its hidden
+    // app), CAPTCHA, then an OTP (both asked in the app in fully automatic). Every page loads from one origin. Its hidden
     // chat frame (cabprod.gupshup.io) and its fonts and images are not page loads.
     id: 'canara',
     categories: ['banks'],
@@ -241,7 +248,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://online.canarabank.bank.in'],
     loginUrl: 'https://online.canarabank.bank.in/',
     maintenancePages: [],
-    maxLoginMode: 'autofill',
+    maxLoginMode: 'auto',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
@@ -260,7 +267,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   {
     // Protean CRA's subscriber site (kupraki's capture, 2026-12-17). PRAN, password, CAPTCHA and a
     // checkbox; no OTP was asked. In autofill the app types the PRAN and password, the person the
-    // CAPTCHA and checkbox (adapters/protean.ts). Every page
+    // CAPTCHA and checkbox. Fully automatic asks the CAPTCHA in the app, ticks the checkbox and taps
+    // Submit (adapters/protean.ts). Every page
     // loads from one origin. Its chat, cookie banner, fonts and scripts come from other hosts but
     // are not page loads. The holdings are on Account Statement > Holding Statement.
     id: 'protean_cra',
@@ -271,7 +279,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://cra.nps-proteantech.in'],
     loginUrl: 'https://cra.nps-proteantech.in/CRA/',
     maintenancePages: [],
-    maxLoginMode: 'autofill',
+    maxLoginMode: 'auto',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['captcha'],
@@ -285,7 +293,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   {
     // The EPFO Member Passbook site (kupraki's pick, 2026-12-14). Its own login: UAN, password,
     // CAPTCHA, then an OTP in six boxes. In autofill the app types the UAN and password; the person
-    // types the CAPTCHA and OTP and taps Sign In (adapters/epfo.ts).
+    // types the CAPTCHA and OTP and taps Sign In. Fully automatic asks the CAPTCHA and the OTP in the
+    // app and does the rest (adapters/epfo.ts).
     id: 'epfo',
     categories: ['epf'],
     displayName: 'EPFO',
@@ -294,7 +303,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://passbook.epfindia.gov.in'],
     loginUrl: 'https://passbook.epfindia.gov.in/MemberPassBook/login',
     maintenancePages: [],
-    maxLoginMode: 'autofill',
+    maxLoginMode: 'auto',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
@@ -305,19 +314,20 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   // Brokers and platforms. Groww and Zerodha are kupraki's list.
   {
     // Groww's phone site (kupraki's capture, 2026-12-18, the Android WebView's own user agent). The
-    // email, a password, an OTP and the Groww PIN, all typed by the person on Groww's pages; no
-    // CAPTCHA. Every page loads from one origin, and the holdings come by XHR from it. The site
+    // email, the login password and the Groww PIN (filled by the app; the PIN on Groww's own keypad),
+    // and an OTP the person types in the app; no CAPTCHA. The vault's `password` row is the PIN, as
+    // before, and `login_password` is the sign-in password. Every page loads from one origin, and the holdings come by XHR from it. The site
     // shows stocks (with ETFs) and mutual funds only: bonds and US stocks stay typed by hand. Its
     // scripts and images come from Groww's asset hosts, not page loads.
     id: 'groww',
     categories: ['mutual_funds', 'stocks', 'gold', 'bonds', 'us_stocks'],
     displayName: 'Groww',
     method: 'webview',
-    secretFields: [field(USERNAME, 'providers.field.emailOrPhone'), field(PASSWORD, 'providers.field.pin')],
+    secretFields: [field(USERNAME, 'providers.field.email'), LOGIN_PASSWORD, field(PASSWORD, 'providers.field.pin')],
     origins: ['https://groww.in'],
     loginUrl: 'https://groww.in/',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'auto',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
@@ -328,7 +338,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   },
   {
     // Kite on the web (kupraki's capture, 2026-12-18). User ID and password (filled by the app in
-    // autofill), then the app code or an SMS or email OTP typed by the person; no CAPTCHA. Every page loads from one
+    // autofill and auto), then the app code or an SMS or email OTP (asked in the app in auto, typed
+    // on the page by the person otherwise); no CAPTCHA. Every page loads from one
     // origin, and the holdings come by XHR from it. Its fonts come from Google's font hosts, not page loads.
     id: 'zerodha',
     categories: ['stocks', 'mutual_funds', 'gold'],
@@ -338,7 +349,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://kite.zerodha.com'],
     loginUrl: 'https://kite.zerodha.com/',
     maintenancePages: [],
-    maxLoginMode: 'autofill',
+    maxLoginMode: 'auto',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
@@ -376,23 +387,22 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   planned('indmoney', ['us_stocks', 'mutual_funds'], 'INDmoney', [field(USERNAME, 'providers.field.emailOrPhone'), PASSWORD]),
   planned('vested', ['us_stocks'], 'Vested', [field(USERNAME, 'providers.field.email'), PASSWORD]),
   // Life insurers, for endowment plans.
-  // Tata AIA logs in with a mobile number or email, ABSLI with the registered mobile, each then with
-  // the life insured's date of birth and an OTP, all typed by the person on the insurer's page.
-  // The date of birth is never saved: there is no field for it.
+  // Tata AIA logs in with a mobile number or email and the life insured's date of birth (both saved
+  // in the vault), then an OTP. ABSLI logs in with the registered mobile, a date of birth and an OTP.
   {
     // The Tata AIA Life customer portal (kupraki's capture, 2026-12-19). The mobile number, email or
-    // policy number (filled by the app in autofill) and the date of birth on one form, then a 6-digit
-    // OTP, typed by the person; no CAPTCHA. Every page loads from one origin. Its page configs, images
+    // policy number and the date of birth on one form (both filled by the app), then a 6-digit OTP
+    // in six boxes; no CAPTCHA. Every page loads from one origin. Its page configs, images
     // and analytics come from other hosts, not page loads.
     id: 'tata_aia',
     categories: ['endowment'],
     displayName: 'Tata AIA Life',
     method: 'webview',
-    secretFields: [field(USERNAME, 'providers.field.emailOrPhone')],
+    secretFields: [field(USERNAME, 'providers.field.emailOrPhone'), DATE_OF_BIRTH],
     origins: ['https://myinsurance.tataaia.com'],
     loginUrl: 'https://myinsurance.tataaia.com/portfolio/login',
     maintenancePages: [],
-    maxLoginMode: 'autofill',
+    maxLoginMode: 'auto',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],

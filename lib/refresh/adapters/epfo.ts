@@ -15,12 +15,15 @@
  * session. The Passbook site's home shows every balance the reader needs in one place.
  *
  * Rules kept here, not in the engine:
- * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ * - Every login mode (registry maxLoginMode auto). In autofill (handsOverAfterFill) the app types
  *   the saved UAN and password into the visible fields once (EPFO's script encrypts the password
  *   from that field when Sign In is tapped). The person types the CAPTCHA, taps Sign In and types
- *   the OTP in its six boxes, which the engine's fill cannot drive; the app taps nothing until EPFO
- *   shows a logged-in page. Not fully automatic: no refused-password or wrong-CAPTCHA page has been
- *   seen, so the app could not tell a refusal from a slow answer.
+ *   the OTP in its six boxes; the app taps nothing until EPFO shows a logged-in page. In auto the
+ *   app types the UAN and password, asks the CAPTCHA in the app (its picture copied from the page),
+ *   taps Sign In, asks the OTP in the app, types it one digit per box and taps Verify. No
+ *   refused-password or wrong-CAPTCHA page has been seen: the sign-in form shown again after Sign In
+ *   is taken as a refusal, and any page the reader does not know stops the login (layout_changed),
+ *   so nothing is tapped twice.
  * - What is read: the home page's "Member Wise Balance" card. One holding per member ID (one per
  *   employer), worth the balance EPFO shows for it, and those balances must add up to the card's
  *   "Total Balance" (#bal-total2). Any doubt (a row that does not read, a sum that does not match,
@@ -62,6 +65,9 @@ const SEL = {
   // The OTP modal over the login page: "modal show" with aria-modal while it is up, aria-hidden before.
   otpModal: '[id="loginotpmodal"]',
   otpForm: 'form[id="loginotpform"]',
+  // The OTP's six one-digit boxes (the 2nd to 6th enabled by EPFO's script as each is typed) and Verify.
+  otpBoxes: 'form[id="loginotpform"] div.otp-field > input',
+  otpVerify: 'form[id="loginotpform"] button[name="login-otp-verification"]',
   // Logged-in pages: the header's Logout link and its Home nav link. Both are href="#": EPFO's script
   // loads /MemberPassBook/logout, or /MemberPassBook/<data-name>?token=<the page's token>.
   logout: 'a[id="logout"]',
@@ -90,9 +96,10 @@ const NOT_HIDDEN = [
  * only on logged-in pages (Home, Logout), where EPFO showed no dialog in the capture, so any dialog
  * there (a forced password change, a notice) stops the click.
  */
-const BLOCKERS: readonly string[] = ['.modal.show', '[role="dialog"]:not(dialog)', '[role="alertdialog"]:not(dialog)', '[aria-modal="true"]:not(dialog)', 'dialog[open]'].map(
-  (d) => `${d}${NOT_HIDDEN}`,
-);
+const DIALOGS = ['.modal.show', '[role="dialog"]:not(dialog)', '[role="alertdialog"]:not(dialog)', '[aria-modal="true"]:not(dialog)', 'dialog[open]'];
+const BLOCKERS: readonly string[] = DIALOGS.map((d) => `${d}${NOT_HIDDEN}`);
+/** The same, with the OTP modal let through: only for typing the OTP into it and tapping its Verify. */
+const OTP_BLOCKERS: readonly string[] = DIALOGS.map((d) => `${d}:not([id="loginotpmodal"]):not([id="loginotpmodal"] *)${NOT_HIDDEN}`);
 
 /** A forced password change or an automation warning (never seen; worded from EPFO's other pages). */
 const SECURITY_TEXT = /(reset|change|update) your password|password (has )?expired|unusual activity|suspicious/i;
@@ -264,9 +271,15 @@ export const epfoAdapter: ProviderAdapter = {
     return form;
   },
 
-  // Six one-digit boxes: no single field the engine could fill. The person types the OTP.
-  otpForm(): CodeForm | null {
-    return null;
+  // Six one-digit boxes, typed one digit each in auto, then Verify. Anything else is no form.
+  otpForm(page: ParsedPage, c: Classification): CodeForm | null {
+    if (c.view !== 'otp') return null;
+    const doc = page.doc;
+    const boxes = Array.from(doc.querySelectorAll(SEL.otpBoxes));
+    if (boxes.length !== 6 || !boxes.every((b) => b.parentElement === boxes[0].parentElement && b.getAttribute('type') === 'number' && b.getAttribute('maxlength') === '1')) return null;
+    if (doc.querySelectorAll(SEL.otpVerify).length !== 1) return null;
+    const each = boxes.map((_, i) => `${SEL.otpBoxes}:nth-of-type(${i + 1})`);
+    return { input: each[0], boxes: each, submit: SEL.otpVerify, blockers: OTP_BLOCKERS };
   },
 
   // The CAPTCHA is in the login form, not on a page of its own.

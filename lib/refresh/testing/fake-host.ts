@@ -5,9 +5,9 @@
  */
 import type { Clock } from '../clock';
 import { abortError } from '../clock';
-import { ProviderMaintenanceError, PageChangedError, TargetRefusedError, type ActGuard, type RefreshHost, type WaitCondition } from '../host';
+import { KeypadInterruptedError, ProviderMaintenanceError, PageChangedError, TargetRefusedError, type ActGuard, type RefreshHost, type WaitCondition } from '../host';
 import { isRendered, isTargetActionable } from '../dom';
-import { isSecretRef, REDACTED, type SecretRef, type SecretResolver } from '../secrets';
+import { isSecretRef, REDACTED, type SecretField, type SecretRef, type SecretResolver } from '../secrets';
 import type { CapturedImage, PageSnapshot, WindowInfo } from '../types';
 
 export interface FakePage {
@@ -40,6 +40,11 @@ export interface FakeHostConfig {
    * Customer ID field's focus). Fills with no rule change nothing.
    */
   fills?: Record<string, Record<string, Transition>>;
+  /**
+   * URL to the transition run once a keypad entry (typeKeys) is in: its `decide` sees the entered
+   * value under the key 'keypad'. Entries with no rule change nothing.
+   */
+  keypads?: Record<string, Transition>;
   /** URL to final URL, for server redirects on navigate. */
   redirects?: Record<string, string>;
   /**
@@ -72,6 +77,8 @@ export type LoggedAction =
   | { op: 'snapshot'; url: string }
   | { op: 'fill'; url: string; selector: string; value: string }
   | { op: 'click'; url: string; selector: string }
+  /** A keypad entry: how many keys were tapped, never which. */
+  | { op: 'typeKeys'; url: string; count: number; value: string }
   | { op: 'navigate'; url: string }
   | { op: 'focusWindow'; windowId: string }
   | { op: 'captureRect'; url: string; selector: string }
@@ -160,6 +167,32 @@ export class FakeHost implements RefreshHost {
     this.typed.set(`${w.id}|${selector}`, plain);
     this.log.push({ op: 'fill', url: w.url, selector, value: isSecretRef(value) ? REDACTED : '[value]' });
     const rule = this.cfg.fills?.[w.url]?.[selector];
+    const outcome = rule ? ('decide' in rule ? rule.decide(w.fields) : rule) : null;
+    if (outcome) this.apply(w, outcome);
+  }
+
+  async typeKeys(keys: readonly string[], value: string | SecretRef, guard: ActGuard, signal?: AbortSignal): Promise<void> {
+    check(signal);
+    refuseIfMaintenance(this.focused());
+    if (keys.length !== 10) throw new TargetRefusedError('NOT_FOUND');
+    for (const k of keys) this.requireElement(this.focused(), k);
+    const plain = isSecretRef(value) ? await this.cfg.secrets.resolve(value, signal) : value;
+    if (!/^[0-9]+$/.test(plain)) throw new TargetRefusedError('NOT_FOUND');
+    const w = this.focused();
+    for (let i = 0; i < plain.length; i++) {
+      try {
+        this.checkGuard(w, guard, keys[Number(plain[i])]);
+        this.requireElement(w, keys[Number(plain[i])]);
+      } catch (e) {
+        if (i === 0) throw e;
+        throw new KeypadInterruptedError();
+      }
+      this.lockLog.push({ op: 'click', selector: 'keypad', locked: this.pageLocked });
+    }
+    w.fields.set('keypad', plain);
+    this.typed.set(`${w.id}|keypad`, plain);
+    this.log.push({ op: 'typeKeys', url: w.url, count: plain.length, value: isSecretRef(value) ? REDACTED : '[value]' });
+    const rule = this.cfg.keypads?.[w.url];
     const outcome = rule ? ('decide' in rule ? rule.decide(w.fields) : rule) : null;
     if (outcome) this.apply(w, outcome);
   }
@@ -392,6 +425,12 @@ export class FakeHost implements RefreshHost {
     return this.focused().fields.get(selector);
   }
 
+  /** The page key the focused window shows: its URL, or the page it changed to in place (morph). */
+  get contentKey(): string {
+    const w = this.focused();
+    return w.content ?? w.url;
+  }
+
   get currentUrl(): string {
     return this.focused().url;
   }
@@ -508,12 +547,12 @@ function refuseIfMaintenance(w: FakeWindow): void {
 }
 
 /** A SecretResolver over fixed test values. */
-export function fixedSecrets(values: Record<string, { username: string; password: string }>): SecretResolver {
+export function fixedSecrets(values: Record<string, Partial<Record<SecretField, string>>>): SecretResolver {
   return {
     async resolve(ref) {
-      const v = values[ref.loginId];
-      if (!v) throw new Error('no secret for login');
-      return v[ref.field];
+      const v = values[ref.loginId]?.[ref.field];
+      if (v === undefined) throw new Error('no secret for login');
+      return v;
     },
   };
 }

@@ -11,10 +11,15 @@
  *   Monitoring notice on top: the reader taps its Cancel) --> Account Statement > Holding Statement
  *   --> /CRA/SOTAccountDetails.do (every tier on one page) --> Logout --> /CRA/Log-Off.do.
  *
- * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ * - Every login mode (registry maxLoginMode auto). In autofill (handsOverAfterFill) the app types
  *   the saved PRAN and password into the PRAN form once (Protean's script reads the password from
  *   that field before the post); the person types the CAPTCHA, ticks the checkbox and taps Submit.
- *   Not fully automatic: the engine cannot tick a checkbox, and no refused-password page has been seen.
+ *   In auto the app ticks the checkbox (one tap per page load, which the snapshot cannot show
+ *   afterwards), types the PRAN and password, asks the 4-character CAPTCHA in the app (its picture
+ *   copied from the PRAN form) and taps Submit. No refused-password or wrong-CAPTCHA page has been
+ *   seen: the sign-in form shown again after Submit is taken as a refusal, and a page the reader
+ *   does not know stops the login. Every login control is the PRAN form's own: the page holds the
+ *   same CAPTCHA picture and Submit in its other, hidden forms.
  * - The menu's links are script calls with one-time ID and getName values. The reader clicks the
  *   menu item and never builds a URL. recoverUrl is null.
  * - Protean sends the same HTML to a phone and a desktop: one layout.
@@ -296,9 +301,11 @@ const SEL = {
   // one holding passwordId1, so the user ID is the one in that form.
   username: 'form[name="logonPwdForm"]:has(input[id="passwordId1"]) input[name="userID"]',
   password: 'form[name="logonPwdForm"] input[id="passwordId1"]',
-  captchaInput: 'form[name="logonPwdForm"] input[id="captchaVal"]',
-  captchaImage: 'td[id="captcha"] img.captch_img',
-  loginSubmit: 'form[name="logonPwdForm"] input.submitbutton[type="submit"]',
+  captchaInput: 'form[name="logonPwdForm"]:has(input[id="passwordId1"]) input[id="captchaVal"]',
+  captchaImage: 'form[name="logonPwdForm"]:has(input[id="passwordId1"]) td[id="captcha"] img.captch_img',
+  loginSubmit: 'form[name="logonPwdForm"]:has(input[id="passwordId1"]) input.submitbutton[type="submit"]',
+  // The PRAN form's terms checkbox, ticked before Submit (auto only).
+  terms: 'form[name="logonPwdForm"]:has(input[id="passwordId1"]) input[type="checkbox"][name="terms"]',
   // Logged-in pages: the header's Logout (a script link whose path is /Log-Off) and the menu.
   logout: 'td.welcome-txt a[href*="/Log-Off"]',
   menuTop: '[id="myslidemenu"] ul.nav > li:nth-of-type(3) > a',
@@ -381,7 +388,7 @@ const UNREADABLE: HoldingRead = { ...npsHoldings([{ tier: 1, key: 'unreadable', 
 export const proteanAdapter: ProviderAdapter = {
   provider: ENTRY.id,
   pathWords: ['CRA', 'LogonPwd.do', 'LogonPwdSuccess.do', 'LogonHome.do', 'SOTAccountDetails.do', 'Log-Off.do'],
-  actionLabels: ['Close the location notice', 'Holding statement', 'Log out'],
+  actionLabels: ['Close the location notice', 'Holding statement', 'Log out', 'Tick the terms box'],
   displayName: ENTRY.displayName,
   targets: ['holdings'],
   origins: ENTRY.origins,
@@ -416,8 +423,14 @@ export const proteanAdapter: ProviderAdapter = {
       case 'unknown':
         return { type: 'blocked', reason: 'unknown_page' };
       // During a read this is the login page again (an ended session lands on /CRA/): session_lost.
-      case 'login':
+      case 'login': {
+        // In auto the terms box is ticked first, once on this page (the snapshot cannot show a tick).
+        const terms = doc.querySelectorAll(SEL.terms);
+        if (goal.kind === 'login' && goal.mode === 'auto' && terms.length === 1 && isActionable(terms[0]) && !terms[0].hasAttribute('checked') && !(goal.tapped ?? []).includes(SEL.terms)) {
+          return { type: 'click', selector: SEL.terms, label: 'Tick the terms box' };
+        }
         return { type: 'needs_user', kind: 'login' };
+      }
     }
     if (goal.kind === 'login') return { type: 'ready' };
     // The Location Monitoring notice after login is closed with its Cancel, never "I Agree".
@@ -453,9 +466,11 @@ export const proteanAdapter: ProviderAdapter = {
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login') return null;
     const doc = page.doc;
-    if (!doc.querySelector(SEL.username) || !doc.querySelector(SEL.password) || !doc.querySelector(SEL.loginSubmit)) return null;
+    if (!doc.querySelector(SEL.username) || !doc.querySelector(SEL.password) || doc.querySelectorAll(SEL.loginSubmit).length !== 1) return null;
     const form: LoginForm = { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
-    if (doc.querySelector(SEL.captchaInput) && doc.querySelector(SEL.captchaImage)) form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage, length: 4 };
+    if (doc.querySelectorAll(SEL.captchaInput).length === 1 && doc.querySelectorAll(SEL.captchaImage).length === 1) {
+      form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage, length: 4 };
+    }
     return form;
   },
 

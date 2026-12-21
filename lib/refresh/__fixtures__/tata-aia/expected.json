@@ -13,6 +13,7 @@
       "url": "https://myinsurance.tataaia.com/portfolio/login",
       "view": "login",
       "layout": "mobile",
+      "notice": "bad_credentials",
       "title": "Tata AIA Life Insurance"
     },
     {

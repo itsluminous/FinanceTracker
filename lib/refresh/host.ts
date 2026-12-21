@@ -88,6 +88,15 @@ export class PageDialogError extends Error {
  * be taken, at the moment of acting: nothing was typed or tapped, and a SecretRef was not typed.
  * The engine takes back a password submit it counted for that fill.
  */
+/** A keypad entry (typeKeys) stopped after its first key: part of the value may be on the page. Carries no value. */
+export class KeypadInterruptedError extends Error {
+  constructor() {
+    super('The keypad entry stopped part way.');
+    this.name = 'KeypadInterruptedError';
+    Object.setPrototypeOf(this, KeypadInterruptedError.prototype);
+  }
+}
+
 export class PageLockError extends Error {
   /** The native code behind it (NOT_LOCKED, or why the lock could not be taken), for diagnosis. Never a value. */
   constructor(readonly code = 'NOT_LOCKED') {
@@ -141,6 +150,18 @@ export type WaitCondition =
 export interface RefreshHost {
   snapshot(signal?: AbortSignal): Promise<PageSnapshot>;
   fill(selector: string, value: string | SecretRef, guard: ActGuard, signal?: AbortSignal): Promise<void>;
+  /**
+   * Types `value` on the page's own number keypad: for each character c (a digit), a click on
+   * keys[c], with `guard` checked before each, as `click` does. keys holds ten selectors, digit 0
+   * to 9. Like `fill`, a SecretRef is resolved here, just before the first key, and the value and
+   * the keys it maps to are never returned, logged or kept. Keys that are not ten distinct
+   * selectors refuse before the lock is taken. A value that is not 1 to 12 digits, or a first key
+   * the page refuses, refuses before any key reaches the page (TargetRefusedError or the page's
+   * own refusal). The engine checks every key is on the page before it calls. A refusal after
+   * the first key (the page changed mid-way) is a KeypadInterruptedError, never PageChangedError,
+   * so the engine does not type the value again on a page that already holds part of it.
+   */
+  typeKeys(keys: readonly string[], value: string | SecretRef, guard: ActGuard, signal?: AbortSignal): Promise<void>;
   click(selector: string, guard: ActGuard, signal?: AbortSignal): Promise<void>;
   navigate(url: string, guard: ActGuard | null, signal?: AbortSignal): Promise<void>;
   /** Resolves true when the condition holds, false on timeout. */

@@ -20,9 +20,9 @@ const stock = (isin: string, symbol: string): ZerodhaInstrument => ({ isin, symb
 const fund = (fundCategory: string, isin = FUND): ZerodhaInstrument => ({ isin, symbol: '', fundCategory, section: 'funds' });
 
 describe('the Zerodha reader file', () => {
-  it('is read with the person typing every login field, from Kite only', () => {
+  it('runs every login mode up to fully automatic, from Kite only', () => {
     expect(ZERODHA_ENTRY.reader).toBe('ported');
-    expect(ZERODHA_ENTRY.maxLoginMode).toBe('autofill');
+    expect(ZERODHA_ENTRY.maxLoginMode).toBe('auto');
     expect(ZERODHA_ENTRY.origins).toEqual(['https://kite.zerodha.com']);
     expect(ADAPTER_CODE.zerodha.provider).toBe('zerodha');
   });

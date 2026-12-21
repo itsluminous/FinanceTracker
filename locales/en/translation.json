@@ -516,6 +516,7 @@
   "providers.field.registeredMobile": "Registered mobile number",
   "providers.field.clientId": "Client ID",
   "providers.field.pin": "PIN",
+  "providers.field.dateOfBirth": "Date of birth (DD/MM/YYYY)",
   "providers.yield.bankBalance": "account balances",
   "providers.yield.fixedDeposit": "fixed deposits",
   "providers.yield.holdingValue": "holding values",

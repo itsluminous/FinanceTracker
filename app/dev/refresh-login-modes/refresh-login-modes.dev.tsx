@@ -2,12 +2,17 @@
 
 /**
  * Dev preview only (imported by page.dev.tsx, which `next build` never sees). Refresh over the dev
- * preview's fake Supabase, as AppRefresh wires it in the Android app, for one provider whose login
- * the app hands over after the fill: the login, its saved mode, the vault, its unlock prompt and the
- * resolver that decrypts each saved field are the app's own, and so is the provider's adapter. The
- * provider page is the engine's fake host over that provider's hand-written fixtures. Every value
- * is made up. "Finish on the page (as you)" stands in for what the person does there: the CAPTCHA,
- * the OTP, the date of birth and the site's own Login, none of which the app types or taps.
+ * preview's fake Supabase, as AppRefresh wires it in the Android app, for one provider in the login
+ * mode picked on the page: the login, its saved mode, the vault, its unlock prompt and the resolver
+ * that decrypts each saved field are the app's own, and so are the provider's adapter and the
+ * Refresh dialog that asks each CAPTCHA and OTP. The provider page is the engine's fake host over
+ * that provider's hand-written fixtures, and its answers (a page drawn after a tap) are scripted
+ * here. Every value is made up.
+ * - Fill my login, I tap Login: "Finish on the page (as you)" stands in for what the person does on
+ *   the page, none of which the app types or taps.
+ * - Fully automatic: the app types every saved field and taps each sign-in button itself, and asks
+ *   the CAPTCHA and OTP in the app. "Site answer" picks how the stand-in site answers Login: it
+ *   accepts, it refuses, or it shows a page the reader does not know.
  */
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/components/auth-handler';
@@ -26,6 +31,8 @@ import { toSecretRow } from '@/lib/vault';
 import { MemoryRefreshStore, MemoryResultSink, systemClock, type LoginTarget, type ProviderAdapter } from '@/lib/refresh';
 import { epfoAdapter, EPFO_SEL } from '@/lib/refresh/adapters/epfo';
 import { zerodhaAdapter, ZERODHA_SEL } from '@/lib/refresh/adapters/zerodha';
+import { tataAiaAdapter, TATA_AIA_SEL } from '@/lib/refresh/adapters/tata-aia';
+import { growwAdapter, GROWW_SEL } from '@/lib/refresh/adapters/groww';
 import { FakeHost, type FakePage, type Transition } from '@/lib/refresh/testing/fake-host';
 import type { BankPageProps, RefreshDeps, RefreshPlatform } from '@/lib/refresh-ui/deps';
 import { vaultUnlocker } from '@/lib/refresh-ui/vault-resolver';
@@ -34,20 +41,38 @@ import { rt } from '@/lib/refresh-ui/i18n';
 import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
 import { SHAPE_URLS, type ShapeId } from './urls';
 
+/** How the stand-in site answers the app's Login tap (fully automatic only). */
+type SiteAnswer = 'accepts' | 'refuses' | 'unknown';
+type Rules = Record<string, Record<string, Transition>>;
+
 interface Shape {
   adapter: ProviderAdapter;
-  /** What the person does on the page, in words (no values). */
+  /** What the person does on the page in "Fill my login, I tap Login", in words (no values). */
   personDoes: string;
   /** The login page's URL: "Finish on the page" shows only there. */
   login: string;
   /** What the person's own steps on the page end in (the fake host's userNavigate and userClick). */
   finish: (host: FakeHost) => void;
-  clicks: Record<string, Record<string, Transition>>;
+  /** The site's answers to taps, by how it answers Login. */
+  clicks: (answer: SiteAnswer) => Rules;
+  /** The site's answers to the app's typing (a button enabled once a field holds a value). */
+  fills?: Rules;
+  /** The answers a site can give: shapes that offer only one give no choice. */
+  answers: readonly SiteAnswer[];
   /** The selectors the app may fill, to mark them filled in the frame. */
   fields: string[];
+  /** Steps that stay the person's in fully automatic, shown as a button on that page (no values). */
+  steps?: Array<{ url: string; label: string; act: (host: FakeHost) => void }>;
+  /** Page variants drawn from the fixtures (a button enabled), by page key. */
+  variants?: (pages: Record<string, FakePage>) => Record<string, FakePage>;
 }
 
 const DISCLOSURE_OK = 'dialog.risk-disclosure-modal-modal button.button-blue';
+const EPFO_BOX = (i: number) => `${EPFO_SEL.otpBoxes}:nth-of-type(${i + 1})`;
+const TATA_BOX = (i: number) => `${TATA_AIA_SEL.otpBox}:nth-of-type(${i + 1})`;
+const BOXES = (box: (i: number) => string) => Array.from({ length: 6 }, (_, i) => box(i));
+const KEY_DONE = (step: string) => `${step} div.otpInput88Numpad div[id="numpad98Iddone"]`;
+const variant = (page: FakePage | undefined, edit: (html: string) => string): FakePage => ({ html: edit(page?.html ?? ''), title: page?.title });
 
 const SHAPES: Record<ShapeId, Shape> = {
   epfo: {
@@ -55,8 +80,21 @@ const SHAPES: Record<ShapeId, Shape> = {
     personDoes: 'type the CAPTCHA, tap Sign In, then type the OTP in its six boxes',
     login: SHAPE_URLS.epfo.login,
     finish: (host) => host.userNavigate(SHAPE_URLS.epfo.home),
-    clicks: { [SHAPE_URLS.epfo.home]: { [EPFO_SEL.logout]: { goto: SHAPE_URLS.epfo.loggedOut } } },
-    fields: [EPFO_SEL.username, EPFO_SEL.password],
+    clicks: (answer) => ({
+      [SHAPE_URLS.epfo.home]: { [EPFO_SEL.logout]: { goto: SHAPE_URLS.epfo.loggedOut } },
+      [SHAPE_URLS.epfo.login]: {
+        [EPFO_SEL.loginSubmit]: answer === 'accepts' ? { morph: 'epfo:otp' } : answer === 'refuses' ? { goto: SHAPE_URLS.epfo.loggedOut } : { goto: SHAPE_URLS.epfo.unknown },
+        [EPFO_SEL.otpVerify]: { goto: SHAPE_URLS.epfo.home },
+      },
+    }),
+    // EPFO opens the boxes one by one as each is typed, then Verify once all six hold a digit.
+    fills: { [SHAPE_URLS.epfo.login]: { [EPFO_BOX(0)]: { morph: 'epfo:otp-open' }, [EPFO_BOX(5)]: { morph: 'epfo:otp-ready' } } },
+    answers: ['accepts', 'refuses', 'unknown'],
+    fields: [EPFO_SEL.username, EPFO_SEL.password, EPFO_SEL.captchaInput, ...BOXES(EPFO_BOX)],
+    variants: (p) => ({
+      'epfo:otp-open': variant(p['epfo:otp'], (h) => h.replace(/ disabled=""/g, '')),
+      'epfo:otp-ready': variant(p['epfo:otp'], (h) => h.replace(/ disabled=""/g, '').replace(' disabled="disabled"', '')),
+    }),
   },
   zerodha: {
     adapter: zerodhaAdapter,
@@ -66,9 +104,10 @@ const SHAPES: Record<ShapeId, Shape> = {
       host.userNavigate(SHAPE_URLS.zerodha.dashboard);
       setTimeout(() => host.userClick(DISCLOSURE_OK), 1500);
     },
-    clicks: (() => {
+    clicks: () => {
       const u = SHAPE_URLS.zerodha;
       return {
+        [u.login]: { [ZERODHA_SEL.loginSubmit]: { morph: 'kite:twofa' }, [ZERODHA_SEL.twofaSubmit]: { goto: u.dashboard } },
         [u.dashboard]: {
           [ZERODHA_SEL.menuButton]: { morph: 'kite:dashboard-menu' },
           [ZERODHA_SEL.menuHoldings]: { goto: u.equity },
@@ -78,15 +117,71 @@ const SHAPES: Record<ShapeId, Shape> = {
         [u.equity]: { [ZERODHA_SEL.allTab]: { goto: u.all }, [ZERODHA_SEL.menuButton]: { morph: 'kite:all-menu' }, [ZERODHA_SEL.menuLogout]: { goto: u.loggedOut } },
         [u.all]: { [ZERODHA_SEL.menuButton]: { morph: 'kite:all-menu' }, [ZERODHA_SEL.menuLogout]: { goto: u.loggedOut } },
       };
-    })(),
-    fields: [ZERODHA_SEL.username, ZERODHA_SEL.password],
+    },
+    answers: ['accepts'],
+    fields: [ZERODHA_SEL.username, ZERODHA_SEL.password, ZERODHA_SEL.twofaInput],
+    // Kite's notice after login: the app never taps "I understand".
+    steps: [{ url: SHAPE_URLS.zerodha.dashboard, label: 'Close the Disclosures notice (as you)', act: (host) => host.userClick(DISCLOSURE_OK) }],
+  },
+  tata_aia: {
+    adapter: tataAiaAdapter,
+    personDoes: 'tap Login With OTP, then type the OTP in its six boxes',
+    login: SHAPE_URLS.tata_aia.login,
+    finish: (host) => host.userNavigate(SHAPE_URLS.tata_aia.dashboard),
+    clicks: (answer) => ({
+      [SHAPE_URLS.tata_aia.login]: {
+        [TATA_AIA_SEL.loginSubmit]: answer === 'accepts' ? { morph: 'tata:otp' } : answer === 'refuses' ? { morph: 'tata:refused' } : { goto: SHAPE_URLS.tata_aia.loggedOut },
+        [TATA_AIA_SEL.otpVerify]: { goto: SHAPE_URLS.tata_aia.dashboard },
+      },
+      [SHAPE_URLS.tata_aia.dashboard]: {
+        [TATA_AIA_SEL.menu]: { morph: 'tata:menu' },
+        [TATA_AIA_SEL.logout]: { morph: 'tata:logout' },
+        [TATA_AIA_SEL.logoutYes]: { goto: SHAPE_URLS.tata_aia.loggedOut },
+      },
+    }),
+    // Verify OTP is enabled once all six boxes hold a digit.
+    fills: { [SHAPE_URLS.tata_aia.login]: { [TATA_BOX(5)]: { morph: 'tata:otp-ready' } } },
+    answers: ['accepts', 'refuses'],
+    fields: [TATA_AIA_SEL.username, TATA_AIA_SEL.dateOfBirth, ...BOXES(TATA_BOX)],
+    variants: (p) => ({ 'tata:otp-ready': variant(p['tata:otp'], (h) => h.replace(' disabled=""', '')) }),
+  },
+  groww: {
+    adapter: growwAdapter,
+    personDoes: 'tap Log in, Use other email ID, NEXT and SUBMIT, type the OTP on the keypad, then tap the done key after the PIN',
+    login: SHAPE_URLS.groww.login,
+    finish: (host) => host.userNavigate(SHAPE_URLS.groww.explore),
+    clicks: () => {
+      const u = SHAPE_URLS.groww;
+      return {
+        [u.landing]: { [GROWW_SEL.landingLogin]: { goto: u.login } },
+        [u.login]: {
+          [GROWW_SEL.otherEmail]: { morph: 'groww:email' },
+          // NEXT, then SUBMIT: one button class, told apart by the field the step holds.
+          [GROWW_SEL.loginButton]: { decide: (f) => (f.has(GROWW_SEL.password) ? { goto: u.otp } : f.has(GROWW_SEL.email) ? { morph: 'groww:password' } : null) },
+        },
+        [u.otp]: { [KEY_DONE(GROWW_SEL.otp)]: { goto: u.pin } },
+        [u.pin]: { [KEY_DONE(GROWW_SEL.pin)]: { goto: u.explore } },
+        [u.explore]: { [GROWW_SEL.dashboardTab]: { goto: u.stocks }, [GROWW_SEL.barFunds]: { goto: u.funds } },
+        [u.stocks]: { [GROWW_SEL.stockSwitch]: { morph: 'groww:stocks-current' }, [GROWW_SEL.barFunds]: { goto: u.funds } },
+        [u.funds]: { [GROWW_SEL.fundSwitch]: { morph: 'groww:funds-current' }, [GROWW_SEL.barStocks]: { goto: u.stocks } },
+      };
+    },
+    answers: ['accepts'],
+    fields: [GROWW_SEL.email, GROWW_SEL.password],
   },
 };
 
 /** Made up. Never a real login. */
-const MADE_UP = { passphrase: 'made up preview passphrase 41', signIn: 'preview-pass', username: 'MADE-UP-USER-0000', password: 'MADE-UP-PASS-0000' };
+const MADE_UP = {
+  passphrase: 'made up preview passphrase 41',
+  signIn: 'preview-pass',
+  username: 'MADE-UP-USER-0000',
+  password: 'MADE-UP-PASS-0000',
+  login_password: 'MADE-UP-LOGIN-0000',
+  date_of_birth: '01/01/2000',
+};
 
-const PageCtx = createContext<{ host: FakeHost | null; pages: Record<string, FakePage>; shape: Shape | null }>({ host: null, pages: {}, shape: null });
+const PageCtx = createContext<{ host: FakeHost | null; pages: Record<string, FakePage>; shape: Shape | null; mode: LoginMode }>({ host: null, pages: {}, shape: null, mode: 'autofill' });
 
 const FRAME_STYLE = `<style>
 body{font:14px/1.5 Arial,Helvetica,sans-serif;margin:0;padding:16px;background:#fff;color:#1f2937}
@@ -116,7 +211,7 @@ function marked(html: string, filled: string[]): string {
 
 /** The stand-in provider page in a sandboxed frame (no scripts: never add allow-scripts). */
 function StandInPage({ origin }: BankPageProps) {
-  const { host, pages, shape } = useContext(PageCtx);
+  const { host, pages, shape, mode } = useContext(PageCtx);
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setTick((n) => n + 1), 300);
@@ -124,9 +219,14 @@ function StandInPage({ origin }: BankPageProps) {
   }, []);
   const url = host?.currentUrl ?? '';
   const filled = (shape?.fields ?? []).filter((sel) => (host?.fieldValue(sel) ?? '').length > 0);
-  const html = marked((pages[url]?.html ?? '<p>Loading...</p>').replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/\shref=/gi, ' data-href='), filled);
-  // The person's part shows only once the app has filled what it saved: the app taps nothing.
-  const canFinish = !!shape && url === shape.login && filled.length === shape.fields.length;
+  // The page as the host shows it now: its URL's page, or the page it changed to in place.
+  const key = host?.contentKey ?? url;
+  const html = marked((pages[key]?.html ?? '<p>Loading...</p>').replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/\shref=/gi, ' data-href='), filled);
+  // Filling: the person's part shows only once the app has filled what it saved (the app taps nothing).
+  const saved = shape ? shape.fields.filter((sel) => !!pages[key] && new DOMParser().parseFromString(pages[key].html, 'text/html').querySelector(sel)) : [];
+  const canFinish = !!shape && mode !== 'auto' && url === shape.login && saved.length > 0 && saved.every((sel) => filled.includes(sel));
+  // Fully automatic: a step that stays the person's (a notice to answer) shows on its page.
+  const step = mode === 'auto' ? shape?.steps?.find((x) => x.url === url) : undefined;
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between gap-2 border-b bg-muted px-2 py-1">
@@ -134,6 +234,11 @@ function StandInPage({ origin }: BankPageProps) {
         {canFinish ? (
           <Button size="sm" variant="outline" onClick={() => host && shape?.finish(host)}>
             Finish on the page (as you)
+          </Button>
+        ) : null}
+        {step ? (
+          <Button size="sm" variant="outline" onClick={() => host && step.act(host)}>
+            {step.label}
           </Button>
         ) : null}
       </div>
@@ -160,24 +265,45 @@ export function RefreshLoginModes({ pages }: { pages: Record<ShapeId, Record<str
   return <Picker pages={pages} />;
 }
 
-/** The provider to try. Changing it remounts the run, so each provider starts from its own login page. */
+/** One row of pressed-state buttons: a choice of the dev page, not of the app. */
+function Choice<T extends string>({ label, options, value, onChange, name }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void; name: (v: T) => string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={label}>
+      <span className="text-xs text-muted-foreground">{label}:</span>
+      {options.map((o) => (
+        <Button key={o} size="sm" variant={o === value ? 'default' : 'outline'} aria-pressed={o === value} onClick={() => onChange(o)}>
+          {name(o)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+const ANSWER_NAME: Record<SiteAnswer, string> = { accepts: 'Accepts the login', refuses: 'Refuses the login', unknown: 'Shows a page the app does not know' };
+
+/** The provider, login mode and site answer to try. Changing any remounts the run, from the login page. */
 function Picker({ pages }: { pages: Record<ShapeId, Record<string, FakePage>> }) {
   const [shapeId, setShapeId] = useState<ShapeId>('zerodha');
+  const entry = providerById(shapeId) as ProviderEntry;
+  const modes: LoginMode[] = offeredLoginModes(entry).filter((m) => m !== 'user_types');
+  const [picked, setMode] = useState<LoginMode>('auto');
+  const mode = modes.includes(picked) ? picked : defaultLoginMode(entry);
+  const [answer, setAnswer] = useState<SiteAnswer>('accepts');
+  const shape = SHAPES[shapeId];
+  const siteAnswer = shape.answers.includes(answer) ? answer : 'accepts';
   return (
     <>
-      <div className="flex flex-wrap gap-2 px-6 pt-6" role="group" aria-label="Provider">
-        {(Object.keys(SHAPES) as ShapeId[]).map((id) => (
-          <Button key={id} size="sm" variant={id === shapeId ? 'default' : 'outline'} aria-pressed={id === shapeId} onClick={() => setShapeId(id)}>
-            {(providerById(id) as ProviderEntry).displayName}
-          </Button>
-        ))}
+      <div className="space-y-2 px-6 pt-6">
+        <Choice label="Provider" options={Object.keys(SHAPES) as ShapeId[]} value={shapeId} onChange={setShapeId} name={(id) => (providerById(id) as ProviderEntry).displayName} />
+        <Choice label="Login mode" options={modes} value={mode} onChange={setMode} name={(m) => MODE_NAME[m]} />
+        {mode === 'auto' && shape.answers.length > 1 ? <Choice label="Site answer" options={shape.answers} value={siteAnswer} onChange={setAnswer} name={(a) => ANSWER_NAME[a]} /> : null}
       </div>
-      <PreviewOnly key={shapeId} shapeId={shapeId} pages={pages[shapeId]} />
+      <PreviewOnly key={`${shapeId}-${mode}-${siteAnswer}`} shapeId={shapeId} pages={pages[shapeId]} mode={mode} answer={siteAnswer} />
     </>
   );
 }
 
-function PreviewOnly({ shapeId, pages }: { shapeId: ShapeId; pages: Record<string, FakePage> }) {
+function PreviewOnly({ shapeId, pages, mode, answer }: { shapeId: ShapeId; pages: Record<string, FakePage>; mode: LoginMode; answer: SiteAnswer }) {
   const { db } = useSession();
   const [user, setUser] = useState<{ id: string; email: string | null } | null | undefined>(undefined);
   useEffect(() => {
@@ -188,15 +314,16 @@ function PreviewOnly({ shapeId, pages }: { shapeId: ShapeId; pages: Record<strin
   const email = user.email;
   return (
     <VaultProvider db={db} userId={user.id} verifyPassword={async (pw) => (email ? verifyAccountPassword(email, pw) : false)}>
-      <WithVault db={db} user={user} shapeId={shapeId} pages={pages} />
+      <WithVault db={db} user={user} shapeId={shapeId} pages={pages} mode={mode} answer={answer} />
     </VaultProvider>
   );
 }
 
-function WithVault({ db, user, shapeId, pages }: { db: Db; user: { id: string }; shapeId: ShapeId; pages: Record<string, FakePage> }) {
+function WithVault({ db, user, shapeId, pages: base, mode, answer }: { db: Db; user: { id: string }; shapeId: ShapeId; pages: Record<string, FakePage>; mode: LoginMode; answer: SiteAnswer }) {
   const vault = useVaultOptional();
   const gate = useVaultUnlockGate(vault);
   const shape = SHAPES[shapeId];
+  const pages = useMemo(() => ({ ...base, ...(shape.variants?.(base) ?? {}) }), [base, shape]);
   const entry = providerById(shapeId) as ProviderEntry;
   const [host, setHost] = useState<FakeHost | null>(null);
   const [open, setOpen] = useState(false);
@@ -206,7 +333,7 @@ function WithVault({ db, user, shapeId, pages }: { db: Db; user: { id: string };
       adapters: [shape.adapter],
       createHost: (secrets) => {
         // The run's own resolver: the app's vault, decrypting each saved field at the fill.
-        const h = new FakeHost({ pages, clicks: shape.clicks, redirects: {}, secrets, clock: systemClock });
+        const h = new FakeHost({ pages, clicks: shape.clicks(answer), fills: shape.fills, redirects: {}, secrets, clock: systemClock });
         setHost(h);
         return h;
       },
@@ -219,8 +346,10 @@ function WithVault({ db, user, shapeId, pages }: { db: Db; user: { id: string };
       loadLogins: async (): Promise<LoginTarget[]> => {
         const own = await ownMemberId(db, user.id);
         const rows = await listRefreshLogins(db, user.id);
+        // Only the newest login of this provider and mode, so a mode tried before does not run too.
         return rows
-          .filter((l) => l.provider === shapeId && l.memberId === own)
+          .filter((l) => l.provider === shapeId && l.memberId === own && l.loginMode === mode)
+          .slice(-1)
           .map((l) => ({ id: l.id, provider: l.provider, label: l.label, loginMode: l.loginMode, memberId: l.memberId }));
       },
       getUnlockedVault: vaultUnlocker(db, gate.unlock),
@@ -228,7 +357,7 @@ function WithVault({ db, user, shapeId, pages }: { db: Db; user: { id: string };
       engineOptions: { settleMs: 1500, betweenLoginsMs: 500 },
       refreshLogs: null,
     };
-  }, [db, user, pages, gate.unlock, shape, shapeId]);
+  }, [db, user, pages, gate.unlock, shape, shapeId, mode, answer]);
   /** Stands in for the person's own typing in the vault setup and in Settings' encrypt-then-save of one login. */
   const seed = async () => {
     if (!vault) return;
@@ -240,15 +369,15 @@ function WithVault({ db, user, shapeId, pages }: { db: Db; user: { id: string };
     const id = crypto.randomUUID();
     const secrets = [];
     for (const f of entry.secretFields) secrets.push(toSecretRow(id, f.field, await opened.encryptField(id, f.field, MADE_UP[f.field])));
-    // The mode Settings gives a new login of this provider.
-    await createProviderLogin(db, { id, memberId: member, provider: shapeId, label: `${entry.displayName} (made up)`, loginMode: defaultLoginMode(entry), secrets });
+    // The mode picked above, as Settings saves it for a login.
+    await createProviderLogin(db, { id, memberId: member, provider: shapeId, label: `${entry.displayName} (made up)`, loginMode: mode, secrets });
     vault.lock();
   };
   return (
     <>
       <div className="flex flex-wrap gap-2 px-6 pt-4">
         <Button variant="outline" size="sm" onClick={() => void seed()}>
-          Dev only: set up a made-up vault and {entry.displayName} login
+          Dev only: seed a made-up {entry.displayName} login
         </Button>
         <Button
           variant="outline"
@@ -259,24 +388,31 @@ function WithVault({ db, user, shapeId, pages }: { db: Db; user: { id: string };
           }}
           disabled={vault?.status !== 'locked'}
         >
-          Dev only: Refresh, and unlock with the made-up passphrase 8 s later
+          Dev only: Refresh, and unlock 8 s later
         </Button>
         <span className="self-center text-xs text-muted-foreground">Vault: {vault?.status ?? 'none'}</span>
       </div>
-      <Inner deps={deps} host={host} pages={pages} shape={shape} entry={entry} open={open} setOpen={setOpen} gate={gate.dialog} />
+      <Inner deps={deps} host={host} pages={pages} shape={shape} entry={entry} mode={mode} open={open} setOpen={setOpen} gate={gate.dialog} />
     </>
   );
 }
 
-function Inner({ deps, host, pages, shape, entry, open, setOpen, gate }: { deps: RefreshDeps; host: FakeHost | null; pages: Record<string, FakePage>; shape: Shape; entry: ProviderEntry; open: boolean; setOpen: (o: boolean) => void; gate: React.ReactNode }) {
+function Inner({ deps, host, pages, shape, entry, mode, open, setOpen, gate }: { deps: RefreshDeps; host: FakeHost | null; pages: Record<string, FakePage>; shape: Shape; entry: ProviderEntry; mode: LoginMode; open: boolean; setOpen: (o: boolean) => void; gate: React.ReactNode }) {
   const controller = useRefreshController(deps);
   useReportRefreshBusy(controller.state.phase === 'running');
+  const saved = entry.secretFields.map((f) => rt(f.label)).join(', ');
   return (
-    <PageCtx.Provider value={{ host, pages, shape }}>
+    <PageCtx.Provider value={{ host, pages, shape, mode }}>
       <main className="space-y-4 p-6">
-        <h1 className="text-xl font-semibold">Fill my login, I tap Login: {entry.displayName} (dev preview)</h1>
+        <h1 className="text-xl font-semibold">
+          {MODE_NAME[mode]}: {entry.displayName} (dev preview)
+        </h1>
         <p className="max-w-prose text-sm text-muted-foreground">
-          Offered: {offeredLoginModes(entry).map((m) => MODE_NAME[m]).join(', ')}. The app fills the saved {entry.secretFields.map((f) => f.field).join(' and ')} on the page and taps nothing. Then, on the page, you {shape.personDoes}. The page is a made-up stand-in.
+          Offered: {offeredLoginModes(entry).map((m) => MODE_NAME[m]).join(', ')}. Saved in the vault: {saved}.{' '}
+          {mode === 'auto'
+            ? 'The app types every saved field and taps each sign-in button. It asks each CAPTCHA and OTP in the Refresh window. You type it there and tap Submit.'
+            : `The app fills the saved fields on the page and taps nothing. Then, on the page, you ${shape.personDoes}.`}{' '}
+          The page is a made-up stand-in.
         </p>
         <Button onClick={() => setOpen(true)}>Refresh</Button>
       </main>

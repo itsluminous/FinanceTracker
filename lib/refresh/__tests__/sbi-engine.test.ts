@@ -208,11 +208,16 @@ describe('SBI adapter details', () => {
     for (const f of ['synthetic/landing.html', 'synthetic/one-view.html', 'synthetic/one-view-txn.html', 'desktop/one-view-txn.html']) expect(shows(f)).toBe(false);
   });
 
-  it('describes only the username and password (filled in autofill), no OTP form', () => {
+  it('describes the username, password and CAPTCHA, and the OTP as six one-digit boxes and Proceed', () => {
     const p = page('synthetic/login.html');
-    expect(adapter.maxLoginMode).toBe('autofill');
-    expect(adapter.loginForm(p, adapter.classify(p))).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit });
+    expect(adapter.maxLoginMode).toBe('auto');
+    expect(adapter.loginForm(p, adapter.classify(p))).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit, captcha: { input: SEL.captchaInput, image: SEL.captchaImage } });
     const otp = page('synthetic/login-otp.html');
-    expect(adapter.otpForm(otp, adapter.classify(otp))).toBeNull();
+    const form = adapter.otpForm(otp, adapter.classify(otp));
+    expect(form?.submit).toBe(SEL.otpProceed);
+    const all = Array.from(otp.doc.querySelectorAll(`${SEL.otpDialog} ${SEL.otpBox}`));
+    expect(all).toHaveLength(6);
+    form?.boxes?.forEach((b, i) => expect(otp.doc.querySelector(b)).toBe(all[i]));
+    expect(form?.boxes).toHaveLength(6);
   });
 });

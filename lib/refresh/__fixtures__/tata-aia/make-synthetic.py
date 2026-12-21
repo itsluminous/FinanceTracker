@@ -44,7 +44,10 @@ def otp_page():
     return (
         HEAD + APP_BANNER
         + '<main><h1>Enter OTP</h1><p>For security of your policy details, please enter OTP sent to your registered Mobile no. ******0000 and email id aaaa@aaaa.aaa</p>'
-        + '<div class="flex">' + boxes + '</div><p>Resend OTP in 00:00 mins</p><button type="button">Verify OTP</button></main>' + TAIL
+        # As captured: the six boxes in one div inside div.h-full, and Verify OTP (disabled until all six
+        # hold a digit) a child of the div that holds them.
+        + '<div class="flex flex-col"><div class="h-full"><div class="flex">' + boxes + '</div></div><p>Resend OTP in 00:00 mins</p>'
+        + '<button class="w-full flex justify-center items-center" disabled="">Verify OTP</button></div></main>' + TAIL
     )
 
 

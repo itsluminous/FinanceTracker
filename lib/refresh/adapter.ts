@@ -74,6 +74,17 @@ export type Stage =
 export interface LoginForm {
   username?: string;
   password?: string;
+  /** The sign-in password when `password` holds the site's PIN (vault field login_password). A password box. */
+  loginPassword?: string;
+  /** The date of birth the site asks with the login (vault field date_of_birth), typed as saved. */
+  dateOfBirth?: string;
+  /**
+   * The password typed on the page's own number keypad instead of a field (Groww's PIN): keys[d]
+   * is the key for digit d, ten selectors. The host maps the saved value to keys itself, so the
+   * engine never sees a digit. Typed in autofill and auto like any saved field (autofill leaves
+   * the done key to the person); a hand-over fill leaves the PIN to the person.
+   */
+  passwordKeys?: readonly string[];
   submit: string;
   /**
    * Some banks put the CAPTCHA inside the login form. `length`: how many characters the CAPTCHA
@@ -97,6 +108,19 @@ export interface LoginForm {
 export interface CodeForm {
   input: string;
   submit: string;
+  /**
+   * A code typed one character per box (an OTP in six one-digit boxes): boxes[i] gets character i,
+   * and an answer of another length is asked again. `input` is then the first box.
+   */
+  boxes?: readonly string[];
+  /** A code typed on the page's own number keypad (keys[d] is the key for digit d), not into a field. */
+  keys?: readonly string[];
+  /**
+   * The blockers for this code's typing and submit, when the code sits inside a dialog the
+   * adapter's own blockers refuse (EPFO's OTP modal): the same list with that one dialog let
+   * through, never empty. Any other dialog still refuses each act.
+   */
+  blockers?: readonly string[];
 }
 
 export interface CaptchaForm extends CodeForm {
@@ -272,7 +296,8 @@ export interface ProviderAdapter {
    * URL as in user_types until it says logged in, and clicks nothing on the way. For a provider whose
    * later login steps the app cannot do itself (an OTP in separate boxes, a reCAPTCHA) or has never
    * seen (a refused password). A form that never shows means nothing is typed and the person types
-   * as in user_types. Auto is never used for such a provider: it is run as autofill.
+   * as in user_types. In auto the engine does every step itself as for any provider (fills, taps
+   * Login, asks each CAPTCHA and OTP in the app), so this flag only shapes autofill.
    */
   handsOverAfterFill?: boolean;
 }

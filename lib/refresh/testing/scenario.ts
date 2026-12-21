@@ -8,6 +8,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import type { PromptRequest, UserPrompter } from '../prompter';
 import type { LoginTarget } from '../types';
+import type { SecretField } from '../secrets';
 import { FakeHost, fixedSecrets, type Transition } from './fake-host';
 import { fixturePages, loadFixtureSet } from './fixture-harness';
 
@@ -41,7 +42,7 @@ export interface ExampleScenario {
   /** With newTabAfterLogin: the new tab sits on about:blank this long first. */
   newTabDelayMs?: number;
   /** Runs inside the vault when the host resolves a credential. */
-  onResolve?: (field: 'username' | 'password') => void;
+  onResolve?: (field: SecretField) => void;
 }
 
 export function exampleLogin(id = 'login-1', overrides: Partial<LoginTarget> = {}): LoginTarget {

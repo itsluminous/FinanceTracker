@@ -128,7 +128,7 @@ const CASES: Case[] = [
     codes: ['login=done', 'read:holdings=done'],
   },
   {
-    // The vault holds the mobile number, email or policy number only: the date of birth is never saved.
+    // The vault holds the mobile number, email or policy number and the date of birth.
     provider: 'tata_aia',
     adapter: tataAiaAdapter,
     host: tataHost,
@@ -136,14 +136,14 @@ const CASES: Case[] = [
     login: (loginMode) => ({ id: 'tata-1', provider: 'tata_aia', label: 'Tata AIA Life', loginMode, memberId: 'member-1' }),
     loginUrl: TATA.login,
     loginFile: path.join(TATA_FIXTURES, 'mobile/login.html'),
-    fills: [TATA_AIA_SEL.username],
+    fills: [TATA_AIA_SEL.username, TATA_AIA_SEL.dateOfBirth],
     codes: ['login=done', 'read:holdings=done'],
   },
 ];
 
 /** Made-up values only. */
 function saved(c: Case): SecretResolver {
-  return fixedSecrets({ [c.login('user_types').id]: { username: 'made-up-user', password: 'made-up-pass' } });
+  return fixedSecrets({ [c.login('user_types').id]: { username: 'made-up-user', password: 'made-up-pass', login_password: 'made-up-login-pass', date_of_birth: '01/01/2000' } });
 }
 
 function rig(c: Case, mode: LoginMode, person = true) {
@@ -155,10 +155,12 @@ function rig(c: Case, mode: LoginMode, person = true) {
 const clicksOn = (h: FakeHost, url: string) => h.log.filter((a) => a.op === 'click' && (a as { url: string }).url === url);
 
 describe.each(CASES)('$provider: fill, then the person finishes on the page', (c) => {
-  it('offers typing and filling, not fully automatic', () => {
+  it('offers typing and filling, and fully automatic where the app does every step (pf-full-auto-all)', () => {
     const entry = providerById(c.provider) as ProviderEntry;
-    expect(offeredLoginModes(entry)).toEqual(['user_types', 'autofill']);
-    expect(c.adapter.maxLoginMode).toBe('autofill');
+    // ICICI and MF Central stay at filling: their OTP page or reCAPTCHA and security answer are not ones the app can do.
+    const capped = c.provider === 'icici' || c.provider === 'mf_central';
+    expect(offeredLoginModes(entry)).toEqual(capped ? ['user_types', 'autofill'] : ['user_types', 'autofill', 'auto']);
+    expect(c.adapter.maxLoginMode).toBe(entry.maxLoginMode);
     expect(c.adapter.handsOverAfterFill).toBe(true);
   });
 
@@ -169,8 +171,9 @@ describe.each(CASES)('$provider: fill, then the person finishes on the page', (c
     expect(cls.view).toBe('login');
     const form = c.adapter.loginForm(page, cls);
     expect(form).not.toBeNull();
-    const named = (['username', 'password'] as const).filter((k) => typeof form?.[k] === 'string');
-    expect(named).toEqual(entry.secretFields.map((f) => f.field));
+    const keys = { username: 'username', loginPassword: 'login_password', dateOfBirth: 'date_of_birth', password: 'password' } as const;
+    const named = (Object.keys(keys) as (keyof typeof keys)[]).filter((k) => typeof form?.[k] === 'string');
+    expect(named.map((k) => keys[k])).toEqual(entry.secretFields.map((f) => f.field));
     for (const k of named) expect(page.doc.querySelectorAll(form?.[k] as string)).toHaveLength(1);
     // The saved password goes only into a password box (the engine refuses any other).
     if (form?.password) expect((page.doc.querySelector(form.password) as HTMLInputElement).type).toBe('password');
@@ -187,10 +190,11 @@ describe.each(CASES)('$provider: fill, then the person finishes on the page', (c
     expect(JSON.stringify(r.host.log)).not.toContain('made-up-pass');
   });
 
-  it('typing types nothing, and fully automatic is run as filling', async () => {
+  it('typing types nothing; where fully automatic is not offered, a saved auto runs as filling', async () => {
     const typed = rig(c, 'user_types');
     expect(stepCodes(await typed.run())).toEqual(c.codes);
     expect(fills(typed.host)).toEqual([]);
+    if (c.adapter.maxLoginMode === 'auto') return; // Driven by the app: login-auto-providers.test.ts.
     const auto = rig(c, 'auto');
     expect(stepCodes(await auto.run())).toEqual(c.codes);
     expect(auto.events.find((e) => e.type === 'login_mode')).toMatchObject({ requested: 'auto', used: 'autofill' });

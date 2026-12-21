@@ -7,17 +7,46 @@ import { ADAPTER_CODE } from '../adapters';
 import { cleanHoldings } from '../engine';
 import { parsePage } from '../testing/fixture-harness';
 
-describe('the Groww login (typing only)', () => {
-  it('never maps the saved PIN onto Groww\'s login password: the vault\'s password field is the PIN', () => {
-    expect(GROWW_ENTRY.secretFields.find((f) => f.field === 'password')?.label).toBe('providers.field.pin');
-    for (const file of ['login-password.html', 'login-email.html', 'pin.html']) {
-      const p = parsePage('https://groww.in/login', fs.readFileSync(path.join(__dirname, '../__fixtures__/groww/mobile', file), 'utf8'));
-      const form = growwAdapter.loginForm(p, growwAdapter.classify(p));
-      expect(form?.password).toBeUndefined();
-      // The email page still gives its form, so the check above is not passing on a null form.
-      if (file === 'login-password.html') expect(Object.keys(form ?? {}).sort()).toEqual(['submit', 'username']);
-    }
+describe('the Groww login (email, login password, OTP, PIN)', () => {
+  const at = (file: string, url: string) => parsePage(url, fs.readFileSync(path.join(__dirname, '../__fixtures__/groww/mobile', file), 'utf8'));
+  it('keeps the vault\'s password field as the PIN, and the login password in its own field', () => {
+    expect(GROWW_ENTRY.secretFields.map((f) => [f.field, f.label])).toEqual([
+      ['username', 'providers.field.email'],
+      ['login_password', 'providers.field.password'],
+      ['password', 'providers.field.pin'],
+    ]);
     expect(growwAdapter.handsOverAfterFill).toBeUndefined();
+  });
+
+  it('names one saved field per sign-in step, and never types the PIN into a field', () => {
+    const email = at('login-email.html', 'https://groww.in/login');
+    expect(growwAdapter.loginForm(email, growwAdapter.classify(email))).toEqual({ username: 'input#login_email1', submit: 'button.mint-btn-default' });
+    const pass = at('login-password.html', 'https://groww.in/login');
+    expect(growwAdapter.loginForm(pass, growwAdapter.classify(pass))).toEqual({ loginPassword: 'input#login_password1[type="password"]', submit: 'button.mint-btn-default' });
+    const pin = at('pin.html', 'https://groww.in/login/enter');
+    const pinForm = growwAdapter.loginForm(pin, growwAdapter.classify(pin));
+    expect(pinForm?.password).toBeUndefined();
+    expect(pinForm?.passwordKeys).toHaveLength(10);
+    pinForm?.passwordKeys?.forEach((k, d) => expect(pin.doc.querySelector(k)?.id).toBe(`numpad98Id${d}`));
+    expect(pin.doc.querySelectorAll(pinForm?.submit as string)).toHaveLength(1);
+    // The OTP step is a code on the keypad, not a login field.
+    const otp = at('otp.html', 'https://groww.in/login/device-register');
+    expect(growwAdapter.loginForm(otp, growwAdapter.classify(otp))).toBeNull();
+    expect(growwAdapter.otpForm(otp, growwAdapter.classify(otp))?.keys).toHaveLength(10);
+  });
+
+  it('taps Groww\'s own sign-in buttons only in auto, each once on its page', () => {
+    const landing = at('landing.html', 'https://groww.in/');
+    const c = growwAdapter.classify(landing);
+    expect(growwAdapter.next({ kind: 'login', mode: 'auto' }, landing, c)).toMatchObject({ type: 'click', label: 'Log in' });
+    expect(growwAdapter.next({ kind: 'login', mode: 'autofill' }, landing, c)).toEqual({ type: 'needs_user', kind: 'login' });
+    const sel = (growwAdapter.next({ kind: 'login', mode: 'auto' }, landing, c) as { selector: string }).selector;
+    expect(growwAdapter.next({ kind: 'login', mode: 'auto', tapped: [sel] }, landing, c)).toEqual({ type: 'needs_user', kind: 'login' });
+    const login = at('login.html', 'https://groww.in/login');
+    expect(growwAdapter.next({ kind: 'login', mode: 'auto' }, login, growwAdapter.classify(login))).toMatchObject({ type: 'click', label: 'Use other email ID' });
+    const otp = at('otp.html', 'https://groww.in/login/device-register');
+    expect(growwAdapter.next({ kind: 'login', mode: 'auto' }, otp, growwAdapter.classify(otp))).toEqual({ type: 'needs_user', kind: 'otp' });
+    expect(growwAdapter.next({ kind: 'login', mode: 'autofill' }, otp, growwAdapter.classify(otp))).toEqual({ type: 'needs_user', kind: 'login' });
   });
 });
 
@@ -26,7 +55,7 @@ describe('the Groww reader file', () => {
     expect(GROWW_ENTRY.reader).toBe('ported');
     expect(GROWW_ENTRY.origins).toEqual(['https://groww.in']);
     expect(GROWW_ENTRY.loginUrl).toBe('https://groww.in/');
-    expect(GROWW_ENTRY.maxLoginMode).toBe('user_types');
+    expect(GROWW_ENTRY.maxLoginMode).toBe('auto');
     expect(ADAPTER_CODE[GROWW_ENTRY.id]).toBe(growwAdapter);
     expect(GROWW_ENTRY.typedCategories).toEqual(['bonds', 'us_stocks']);
     expect(typedRegistryCategories(GROWW_ENTRY)).toEqual(['bonds', 'us_stocks']);

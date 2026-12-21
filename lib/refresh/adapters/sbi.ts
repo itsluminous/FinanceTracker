@@ -14,12 +14,14 @@
  * from api.onlineyono.sbi.bank.in. The app loads pages only from yonoretail.sbi.bank.in.
  *
  * Rules kept here, not in the engine:
- * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ * - Every login mode (registry maxLoginMode auto). In autofill (handsOverAfterFill) the app types
  *   the saved username and password into the sign-in form once (SBI's script encrypts the password
  *   from that field when Login is tapped); the person types the CAPTCHA, taps Login and types the
- *   OTP in its six boxes, which the engine's fill cannot drive. The app taps nothing until the URL
- *   says logged in. Not fully automatic: the OTP boxes, and no wrong-CAPTCHA page has been seen
- *   (a refused password shows "Incorrect username or password" and the tries left on the page).
+ *   OTP in its six boxes, and the app taps nothing until the URL says logged in. In auto the app
+ *   types the username and password, asks the CAPTCHA in the app (its picture copied from the
+ *   page), taps Login, asks the OTP in the app, types it one digit per box and taps Proceed. A
+ *   refused password shows "Incorrect username or password" and the tries left (bad_credentials);
+ *   an error that names the CAPTCHA is read as a wrong CAPTCHA (never seen, worded from the other).
  * - What is read: the one-view page's Transaction Accounts (balances) and Deposits (deposits)
  *   sections. Each is an accordion section the reader opens by its header. Loans are not read.
  *   PPF is not on this page.
@@ -58,6 +60,13 @@ const SEL = {
   // mobile-number login). Login is the person's tap; its class changes once the form is valid.
   password: 'form:has(input[aria-label="UserName"]) input[type="password"]',
   loginSubmit: 'form:has(input[aria-label="UserName"]) button[class^="login-button"]',
+  // The CAPTCHA field and its picture in the same form (2026-12-15). Its length is not stated.
+  captchaInput: 'form:has(input[aria-label="UserName"]) input[aria-label="enterCaptchaLabel"]',
+  captchaImage: 'form:has(input[aria-label="UserName"]) img[alt="captcha"]',
+  // The error line under the form after a refused Login.
+  loginError: 'form:has(input[aria-label="UserName"]) span.in-line-err-msg',
+  // The OTP dialog's Proceed (disabled until every box holds a digit).
+  otpProceed: 'dff-mpin-dialog [role="dialog"] button.mdc-button',
   otpDialog: 'dff-mpin-dialog [role="dialog"]',
   otpBox: 'input.input-value-otp',
   // Every logged-in page has the header's Logout (shown on a wide screen) and the phone menu.
@@ -262,6 +271,17 @@ function classifyView(doc: Document): View {
   return 'home';
 }
 
+/** The sign-in form's error line: a refused password, or (by its words) a wrong CAPTCHA. */
+function loginNotice(doc: Document): 'bad_credentials' | 'wrong_captcha' | undefined {
+  const said = Array.from(doc.querySelectorAll(SEL.loginError))
+    .filter((e) => isActionable(e))
+    .map((e) => text(e))
+    .join(' ');
+  if (/incorrect (username|user name|user id) or password/i.test(said)) return 'bad_credentials';
+  if (/captcha/i.test(said)) return 'wrong_captcha';
+  return undefined;
+}
+
 function one(doc: Document, selector: string): Element | null {
   const all = doc.querySelectorAll(selector);
   return all.length === 1 && isActionable(all[0]) ? all[0] : null;
@@ -289,7 +309,9 @@ export function makeSbiAdapter(site: SbiSite): ProviderAdapter {
     blockers: BLOCKERS,
 
     classify(page: ParsedPage): Classification {
-      return { view: classifyView(page.doc), layout: 'desktop' };
+      const view = classifyView(page.doc);
+      const notice = view === 'login' ? loginNotice(page.doc) : undefined;
+      return notice ? { view, layout: 'desktop', notice } : { view, layout: 'desktop' };
     },
 
     urlState(url: string): UrlState {
@@ -360,17 +382,29 @@ export function makeSbiAdapter(site: SbiSite): ProviderAdapter {
       return null;
     },
 
-    // In autofill the engine types the username and password here once; the CAPTCHA and Login are the person's.
+    // The username and password (autofill: filled once; auto: filled, then the CAPTCHA, then Login).
     loginForm(page: ParsedPage, c: Classification): LoginForm | null {
       if (c.view !== 'login') return null;
       const doc = page.doc;
       if (doc.querySelectorAll(SEL.username).length !== 1 || doc.querySelectorAll(SEL.password).length !== 1) return null;
-      return { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
+      const form: LoginForm = { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
+      if (doc.querySelectorAll(SEL.captchaInput).length === 1 && doc.querySelectorAll(SEL.captchaImage).length === 1) {
+        form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage };
+      }
+      return form;
     },
 
-    // Six one-digit boxes: no single field the engine could fill. The person types the OTP.
-    otpForm(): CodeForm | null {
-      return null;
+    // Six one-digit boxes in the OTP dialog, typed one digit each in auto, then Proceed.
+    otpForm(page: ParsedPage, c: Classification): CodeForm | null {
+      if (c.view !== 'otp') return null;
+      const doc = page.doc;
+      const boxes = Array.from(doc.querySelectorAll(`${SEL.otpDialog} ${SEL.otpBox}`));
+      if (boxes.length !== 6 || !boxes.every((b) => b.parentElement === boxes[0].parentElement && b.getAttribute('maxlength') === '1')) return null;
+      if (Array.from(boxes[0].parentElement?.children ?? []).some((e) => e.tagName === 'INPUT' && !boxes.includes(e))) return null;
+      if (doc.querySelectorAll(SEL.otpProceed).length !== 1) return null;
+      const each = boxes.map((_, i) => `${SEL.otpDialog} ${SEL.otpBox}:nth-of-type(${i + 1})`);
+      // Typed inside the OTP dialog: that dialog is let through, any other still refuses each act.
+      return { input: each[0], boxes: each, submit: SEL.otpProceed, blockers: blockersExcept('dff-mpin-dialog') };
     },
 
     captchaForm(): CaptchaForm | null {

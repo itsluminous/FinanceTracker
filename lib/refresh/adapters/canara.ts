@@ -17,11 +17,14 @@
  * width, and the wide page is unknown to the reader.
  *
  * Rules kept here, not in the engine:
- * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ * - Every login mode (registry maxLoginMode auto). In autofill (handsOverAfterFill) the app types
  *   the saved user ID and password into the visible sign-in fields once (never the hidden
  *   "remembered" copies the page also holds); the person types the CAPTCHA, taps LOGIN and types
- *   the OTP. The app taps nothing until the address says logged in. Not fully automatic: no
- *   refused-password or wrong-CAPTCHA page has been seen.
+ *   the OTP, and the app taps nothing until the address says logged in. In auto the app types the
+ *   user ID and password, asks the CAPTCHA in the app (its picture copied from the page), taps
+ *   LOGIN, asks the OTP in the app, types it and taps Submit. No refused-password or wrong-CAPTCHA
+ *   page has been seen: the sign-in form shown again after LOGIN is taken as a refusal, and any page
+ *   the reader does not know stops the login, so nothing is tapped twice.
  * - What is read: the Account Summary's Current & Savings tab (balances) and its Term Deposits tab
  *   (deposits). The summary shows no holder, only a name, so every row is the signed-in person's own:
  *   Canara lists the accounts of the customer who logged in (kupraki has no joint Canara account).
@@ -62,9 +65,14 @@ const SEL = {
   // Login and OTP pages.
   username: '[id="login_username"] input[name="username"]',
   password: 'input[id="login_password|input"]',
-  // The LOGIN oj-button's own button (kupraki's capture, 2026-12-15). The person's tap, never the app's.
-  loginSubmit: 'oj-button[id="login-button"] > button',
+  // The LOGIN oj-button's own button (kupraki's capture, 2026-12-15): the first of the two that
+  // share its id (the second is Reset Login Password). Tapped in auto only.
+  loginSubmit: 'div.button-container > div:first-child > oj-button[id="login-button"] > button',
+  captchaInput: 'input[id="captchaid|input"]',
+  captchaImage: 'img.customCaptcha',
   otp: 'input[id="otp|input"]',
+  // The OTP page's Submit: the primary of the two oj-buttons that share the id "button".
+  otpSubmit: 'oj-button.action-button-primary[id="button"] > button',
   // Every logged-in page.
   loggedIn: 'body.RETAIL',
   logout: 'a[aria-label="Logout"]',
@@ -481,16 +489,23 @@ export function makeCanaraAdapter(site: CanaraSite): ProviderAdapter {
       return null;
     },
 
-    // In autofill the engine types the user ID and password here once; the CAPTCHA and LOGIN are the person's.
+    // The user ID and password (autofill: filled once; auto: filled, then the CAPTCHA, then LOGIN).
     loginForm(page: ParsedPage, c: Classification): LoginForm | null {
       if (c.view !== 'login') return null;
       const doc = page.doc;
       if (doc.querySelectorAll(SEL.username).length !== 1 || doc.querySelectorAll(SEL.password).length !== 1) return null;
-      return { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
+      const form: LoginForm = { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
+      if (doc.querySelectorAll(SEL.captchaInput).length === 1 && doc.querySelectorAll(SEL.captchaImage).length === 1) {
+        form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage };
+      }
+      return form;
     },
 
-    otpForm(): CodeForm | null {
-      return null;
+    // One OTP box and the page's Submit.
+    otpForm(page: ParsedPage, c: Classification): CodeForm | null {
+      if (c.view !== 'otp') return null;
+      const doc = page.doc;
+      return doc.querySelectorAll(SEL.otp).length === 1 && doc.querySelectorAll(SEL.otpSubmit).length === 1 ? { input: SEL.otp, submit: SEL.otpSubmit } : null;
     },
 
     captchaForm(): CaptchaForm | null {

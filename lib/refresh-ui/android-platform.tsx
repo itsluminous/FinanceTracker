@@ -52,6 +52,9 @@ export class PlacedBankHost implements BankRefreshHost {
   fill(selector: string, value: string | SecretRef, guard: ActGuard, signal?: AbortSignal): Promise<void> {
     return this.inner.fill(selector, value, guard, signal);
   }
+  typeKeys(keys: readonly string[], value: string | SecretRef, guard: ActGuard, signal?: AbortSignal): Promise<void> {
+    return this.inner.typeKeys(keys, value, guard, signal);
+  }
   click(selector: string, guard: ActGuard, signal?: AbortSignal): Promise<void> {
     return this.inner.click(selector, guard, signal);
   }

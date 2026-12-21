@@ -17,18 +17,22 @@
  * menu button opens a list that holds Holdings and Logout.
  *
  * Rules kept here, not in the engine:
- * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ * - Every login mode (registry maxLoginMode auto). In autofill (handsOverAfterFill) the app types
  *   the saved user ID and password into Kite's sign-in form once; the person taps Login and types
  *   the app code or OTP on the 2FA step Kite draws on the same page (its field reuses the id
- *   userid as a number field, which the username selector never matches). The app taps nothing
- *   until the URL says logged in. Not fully automatic: no refused-password page has been seen.
- *   The app presses no key: Kite's keys open order windows, and the fill's keyup carries no key.
+ *   userid as a number field, which the username selector never matches), and the app taps
+ *   nothing until the URL says logged in. In auto the app types the user ID and password, taps
+ *   Login, asks the app code or OTP in the app, types it and taps Continue. No refused-password
+ *   page has been seen: the sign-in form shown again after Login is taken as a refusal, and a page
+ *   the reader does not know stops the login. The app presses no key: Kite's keys open order
+ *   windows, and the fill's keyup carries no key.
  * - Kite is a trading site. The reader taps only the menu button, the Holdings link, the All tab and
  *   Logout. It never taps a holding's symbol (it opens the sell window), a row, the market watch,
  *   a sort button, the search, Authorisation, Family, Analytics, Download, Basket or anything else.
  *   A shown order window, basket or other dialog stops the step (blockers, and the same check here).
- * - The "Disclosures" notice after login has one button, "I understand". The app never taps it. It
- *   asks the person to (the page reads as a login step until it closes), and during a read it stops.
+ * - The "Disclosures" notice after login has one button, "I understand". The app never taps it, in
+ *   any mode. It asks the person to (the page reads as a login step until it closes, waitsOnLoginSteps),
+ *   and during a read it stops.
  * - Only the signed-in person's holdings are read, and the sink saves them only for that person's
  *   own member. Kite shows one account per login and no family switch, so every row uses the one
  *   account key below. At phone width Kite does not show the client ID, so it cannot be the key.
@@ -165,6 +169,9 @@ const SEL = {
   password: 'input#password[type="password"]',
   loginSubmit: 'form button.button-orange.wide[type="submit"]',
   twofa: 'form.twofa-form',
+  // The 2FA step's one number field and its Continue.
+  twofaInput: 'form.twofa-form input[type="number"]',
+  twofaSubmit: 'form.twofa-form button[type="submit"]',
   // Every logged-in page: the account menu's button (User profile on a desktop, Main menu on a phone).
   menuButton: 'nav.user-nav > button.btn-plain.dropdown-label',
   menu: 'div.dropdown-nav[id^="account-nav-items"]',
@@ -278,6 +285,12 @@ function one(doc: Document, selector: string, text: string): Element | null {
 
 const menuOpen = (doc: Document) => doc.querySelectorAll(SEL.menu).length === 1;
 
+/** The 2FA step: one number field and one Continue, on a page that is not logged in. */
+function twofaForm(doc: Document): CodeForm | null {
+  if (isLoggedIn(doc) || doc.querySelectorAll(SEL.twofa).length !== 1) return null;
+  return doc.querySelectorAll(SEL.twofaInput).length === 1 && doc.querySelectorAll(SEL.twofaSubmit).length === 1 ? { input: SEL.twofaInput, submit: SEL.twofaSubmit } : null;
+}
+
 /**
  * The holdings table's rows as raw cells, the heading's count text and the footer total, or null
  * when the table is not exactly as captured: the header, each row's ten cells, an instrument cell
@@ -339,6 +352,8 @@ export const zerodhaAdapter: ProviderAdapter = {
   views: ['login', 'home', 'accounts', 'security_prompt', 'unknown'],
   maxLoginMode: ZERODHA_ENTRY.maxLoginMode,
   handsOverAfterFill: true,
+  // In auto: the Disclosures notice after login is a login step the person answers.
+  waitsOnLoginSteps: true,
   maxCaptchaAttempts: ZERODHA_ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: ZERODHA_ENTRY.loginAttemptLimit,
   blockers: BLOCKERS,
@@ -366,6 +381,8 @@ export const zerodhaAdapter: ProviderAdapter = {
         // Logged in with the notice up: the person taps "I understand" while signing in. During a
         // read it stops the step. On the login page itself, during a read, the session ended.
         if (isLoggedIn(doc) && goal.kind !== 'login') return { type: 'blocked', reason: 'unknown_page' };
+        // The 2FA step Kite draws in place of the form: a code the app asks for in auto.
+        if (goal.kind === 'login' && !isLoggedIn(doc) && twofaForm(doc)) return { type: 'needs_user', kind: 'otp' };
         return { type: 'needs_user', kind: 'login' };
     }
     if (orderOrDialogShown(doc)) return { type: 'blocked', reason: 'unknown_page' };
@@ -409,9 +426,9 @@ export const zerodhaAdapter: ProviderAdapter = {
     return { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
   },
 
-  // The app code or OTP is typed by the person on Kite's page, never by the app.
-  otpForm(): CodeForm | null {
-    return null;
+  // The 2FA step's field and Continue (auto). In autofill and typing the person types the code on Kite's page.
+  otpForm(page: ParsedPage): CodeForm | null {
+    return twofaForm(page.doc);
   },
 
   captchaForm(): CaptchaForm | null {

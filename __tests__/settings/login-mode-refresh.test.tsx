@@ -289,7 +289,7 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
   }, 120_000);
 
   it('a provider that offers only typing shows no mode choice (D1-C6)', async () => {
-    // Groww is the one provider whose reader cannot fill: its vault password field holds the PIN.
+    // A provider with no reader yet (Angel One) is typed by the person: no mode to choose.
     await addHdfcLoginInSettings();
     fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
     const dialog = await screen.findByRole('dialog');
@@ -298,9 +298,36 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
     fireEvent.click(within(within(dialog).getByRole('group', { name: 'How the app logs in' })).getByRole('radio', { name: 'Fully automatic' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Stocks' }));
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Groww' }));
-    await within(dialog).findByLabelText('Email or phone number', {}, { timeout: 10_000 });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Angel One' }));
+    await within(dialog).findByLabelText('Client ID', {}, { timeout: 10_000 });
     expect(within(dialog).queryByRole('group', { name: 'How the app logs in' })).toBeNull();
+  }, 120_000);
+
+  it('Groww asks for the email, the login password and the PIN, and offers fully automatic (pf-full-auto-all)', async () => {
+    await addHdfcLoginInSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Stocks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Groww' }));
+    await within(dialog).findByLabelText('Email', {}, { timeout: 10_000 });
+    expect(within(dialog).getByLabelText('Password')).toHaveAttribute('type', 'password');
+    expect(within(dialog).getByLabelText('PIN')).toHaveAttribute('type', 'password');
+    const modes = within(dialog).getByRole('group', { name: 'How the app logs in' });
+    expect(within(modes).getByRole('radio', { name: 'Fully automatic' })).toBeInTheDocument();
+    // A new login starts at filling, as for every provider; fully automatic is the person's pick.
+    expect(within(modes).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
+    type('Email', SENTINEL.username, dialog);
+    type('Password', 'made-up-login-pass', dialog);
+    type('PIN', '4826', dialog);
+    fireEvent.click(within(modes).getByRole('radio', { name: 'Fully automatic' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
+    await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(2));
+    const groww = (fake.snapshot().provider_logins ?? []).find((l) => l.provider === 'groww') as { id: string; login_mode: string };
+    expect(groww.login_mode).toBe('auto');
+    const fields = (fake.snapshot().provider_login_secrets ?? []).filter((r) => r.login_id === groww.id).map((r) => r.field).sort();
+    expect(fields).toEqual(['login_password', 'password', 'username']);
+    // Saved encrypted: no typed value is in the stored rows.
+    expect(JSON.stringify(fake.snapshot().provider_login_secrets)).not.toContain('made-up-login-pass');
   }, 120_000);
 
   it('while the Add dialog saves, its mode radios stay focusable and keep the choice (D1-A4, D2-A2)', async () => {

@@ -1,8 +1,8 @@
 /**
- * DEV-ONLY PREVIEW: /dev/refresh-login-modes (under `npm run dev:preview`); pick EPFO or Zerodha on the page.
+ * DEV-ONLY PREVIEW: /dev/refresh-login-modes (under `npm run dev:preview`); pick a provider and a login
+ * mode on the page.
  *
- * "Fill my login, I tap Login" for a provider whose login the app hands over after the fill, end
- * to end in a browser: the login saved in this preview with its mode, the vault's own unlock
+ * "Fill my login, I tap Login" and "Fully automatic" end to end in a browser: the login saved in this preview with its mode, the vault's own unlock
  * prompt, the vault decrypting the saved fields, the fill, and the person finishing on the page.
  * The provider page is the provider's own adapter over its HAND-WRITTEN fixtures (made-up values,
  * lib/refresh/__fixtures__): nothing is fetched and no provider site is loaded. Routed only under
@@ -23,6 +23,8 @@ const FILES: Record<ShapeId, Record<string, string>> = {
     [SHAPE_URLS.epfo.login]: 'epfo/synthetic/passbook-login.html',
     [SHAPE_URLS.epfo.home]: 'epfo/desktop/home.html',
     [SHAPE_URLS.epfo.loggedOut]: 'epfo/synthetic/passbook-logged-out.html',
+    [SHAPE_URLS.epfo.unknown]: 'epfo/desktop/unknown.html',
+    'epfo:otp': 'epfo/synthetic/passbook-login-otp.html',
   },
   zerodha: {
     [SHAPE_URLS.zerodha.login]: 'zerodha/mobile/login.html',
@@ -33,20 +35,45 @@ const FILES: Record<ShapeId, Record<string, string>> = {
     [SHAPE_URLS.zerodha.all]: 'zerodha/mobile/holdings-all.html',
     'kite:all-menu': 'zerodha/mobile/holdings-all-menu.html',
     [SHAPE_URLS.zerodha.loggedOut]: 'zerodha/mobile/logged-out.html',
+    'kite:twofa': 'zerodha/mobile/twofa.html',
+  },
+  tata_aia: {
+    [SHAPE_URLS.tata_aia.login]: 'tata-aia/mobile/login.html',
+    'tata:otp': 'tata-aia/mobile/otp.html',
+    'tata:refused': 'tata-aia/mobile/login-error.html',
+    [SHAPE_URLS.tata_aia.dashboard]: 'tata-aia/mobile/dashboard.html',
+    'tata:menu': 'tata-aia/mobile/menu-open.html',
+    'tata:logout': 'tata-aia/mobile/logout-confirm.html',
+    [SHAPE_URLS.tata_aia.loggedOut]: 'tata-aia/mobile/logged-out.html',
+  },
+  groww: {
+    [SHAPE_URLS.groww.landing]: 'groww/mobile/landing.html',
+    [SHAPE_URLS.groww.login]: 'groww/mobile/login.html',
+    'groww:email': 'groww/mobile/login-email.html',
+    'groww:password': 'groww/mobile/login-password.html',
+    [SHAPE_URLS.groww.otp]: 'groww/mobile/otp.html',
+    [SHAPE_URLS.groww.pin]: 'groww/mobile/pin.html',
+    [SHAPE_URLS.groww.explore]: 'groww/mobile/explore.html',
+    [SHAPE_URLS.groww.stocks]: 'groww/mobile/stocks.html',
+    'groww:stocks-current': 'groww/mobile/stocks.html',
+    [SHAPE_URLS.groww.funds]: 'groww/mobile/funds-day-change.html',
+    'groww:funds-current': 'groww/mobile/funds.html',
   },
 };
+
+const TITLES: Record<ShapeId, string> = { epfo: 'EPFO | Member Passbook', zerodha: 'Kite', tata_aia: 'Tata AIA Life Insurance', groww: 'Groww' };
 
 function pagesFor(shape: ShapeId): Record<string, FakePage> {
   const pages: Record<string, FakePage> = {};
   for (const [url, rel] of Object.entries(FILES[shape])) {
     const file = path.resolve(FIX, rel);
     if (!file.startsWith(FIX + path.sep)) continue;
-    pages[url] = { html: fs.readFileSync(file, 'utf8'), title: shape === 'epfo' ? 'EPFO | Member Passbook' : 'Kite' };
+    pages[url] = { html: fs.readFileSync(file, 'utf8'), title: TITLES[shape] };
   }
   return pages;
 }
 
 export default function RefreshLoginModesPage() {
   if (process.env.NODE_ENV !== 'development') notFound();
-  return <RefreshLoginModes pages={{ epfo: pagesFor('epfo'), zerodha: pagesFor('zerodha') }} />;
+  return <RefreshLoginModes pages={{ epfo: pagesFor('epfo'), zerodha: pagesFor('zerodha'), tata_aia: pagesFor('tata_aia'), groww: pagesFor('groww') }} />;
 }

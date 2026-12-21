@@ -7,7 +7,7 @@ import { RefreshLoginModes } from '@/app/dev/refresh-login-modes/refresh-login-m
 describe('dev page /dev/refresh-login-modes', () => {
   it('runs only against the dev preview backend', () => {
     expect(BACKEND_KIND).toBe('supabase');
-    render(<RefreshLoginModes pages={{ epfo: {}, zerodha: {} }} />);
+    render(<RefreshLoginModes pages={{ epfo: {}, zerodha: {}, tata_aia: {}, groww: {} }} />);
     expect(screen.getByRole('alert')).toHaveTextContent('Start the app with npm run dev:preview to use this page.');
     expect(screen.queryByRole('button')).toBeNull();
   });

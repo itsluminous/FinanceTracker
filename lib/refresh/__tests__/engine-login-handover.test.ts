@@ -101,14 +101,17 @@ describe('hand-over login (fill, then the person finishes on the page)', () => {
     expect(r.sink.saves).toHaveLength(1);
   });
 
-  it('is used for auto too: a hand-over provider never taps its Login (run as autofill)', async () => {
-    const r = rig({ adapter: { ...handOver, maxLoginMode: 'auto' }, mode: 'auto' });
+  it('is not used for auto: a hand-over provider in auto is driven by the app, which asks the CAPTCHA in the app (pf-full-auto-all)', async () => {
+    const r = rig({ adapter: { ...handOver, maxLoginMode: 'auto' }, mode: 'auto', noPerson: true });
     const summary = await r.run();
-    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
-    expect(r.events.find((e) => e.type === 'login_mode')).toMatchObject({ requested: 'auto', used: 'autofill' });
-    expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
+    // Auto stays auto: no hand-over hint, the CAPTCHA asked in the app with the page's picture.
+    expect(r.events.find((e) => e.type === 'login_mode')).toMatchObject({ requested: 'auto', used: 'auto' });
+    expect(loginHints(r)).not.toContain('handover_wait');
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha']);
+    expect(r.prompter.requests[0].image).toBeDefined();
+    // Nobody answered: nothing was submitted, and the step ends on the CAPTCHA, not as a refusal.
     expect(loginPageClicks(r.host)).toBe(0);
-    expect(r.prompter.requests).toEqual([]);
+    expect(stepCodes(summary)[0]).toMatch(/^login=failed\((captcha_timeout|user_skipped)\)$/);
   });
 
   it('a login form that never shows: nothing typed, the person types the login and it still finishes', async () => {

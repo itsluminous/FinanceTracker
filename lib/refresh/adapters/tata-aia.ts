@@ -28,10 +28,13 @@
  * the card's dates are day first and that "Premium Amount" is one annual instalment.
  *
  * Rules kept here, not in the engine:
- * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
- *   the saved mobile number, email or policy number into the sign-in form once; the person types the
- *   date of birth, taps Login With OTP and types the OTP. The app saves no date of birth and taps
- *   nothing until the URL says logged in. Not fully automatic: the date of birth is not in the vault.
+ * - Every login mode (registry maxLoginMode auto). The vault holds the mobile number, email or
+ *   policy number and the date of birth (date_of_birth, typed as saved, DD/MM/YYYY). In autofill
+ *   (handsOverAfterFill) the app types both into the sign-in form once; the person taps Login With
+ *   OTP and types the OTP, and the app taps nothing until the URL says logged in. In auto the app
+ *   types both, taps Login With OTP, asks the OTP in the app, types it one digit per box and taps
+ *   Verify OTP. "Entered details do not match our records" under the form is a refused login
+ *   (bad_credentials): nothing is tapped again.
  * - One holding per policy (kind endowment_policy), its ref the last 4 digits of the policy number.
  * - The issue date is taken as the start of the premium schedule (the capture shows no risk
  *   commencement date). A next due date off that schedule refuses the plan.
@@ -113,11 +116,16 @@ const SEL = {
   modal: 'div.MuiModal-root',
   kycClose: 'div.MuiModal-root img.rotate-45[alt="close"]',
   // The sign-in form (kupraki's capture, 2026-12-19): the mobile number, email or policy number,
-  // then the date of birth and "Login With OTP" (the person's tap, never the app's). loginSubmit is
-  // there because LoginForm needs one; it matches no button on that form (both are type="button"),
-  // and the hand-over login never taps it.
+  // then the date of birth and "Login With OTP" (tapped in auto only; the hand-over login never taps it).
   username: 'input[name="searchOptionValue"]',
-  loginSubmit: 'form:has(input[name="searchOptionValue"]) button:not([type="button"])',
+  dateOfBirth: 'form:has(input[name="searchOptionValue"]) input[name="dob"]',
+  loginSubmit: 'form:has(input[name="searchOptionValue"]) button.max-w-full.w-full',
+  loginError: 'form:has(input[name="searchOptionValue"]) p.text-red',
+  // The OTP step on the same route: six boxes in one div inside div.h-full, and Verify OTP (disabled
+  // until all six hold a digit) a child of the div that holds them. Classes are the portal's
+  // utility classes, the only ones the capture kept.
+  otpBox: 'div.h-full > div > input[type="tel"][aria-label^="Please enter OTP character"]',
+  otpVerify: 'div:has(> div.h-full > div > input[aria-label^="Please enter OTP character"]) > button',
 } as const;
 
 /**
@@ -222,6 +230,14 @@ function classifyView(url: string, doc: Document): View {
   }
   // A policy's details, Profile, Pay Premium, an Update page and anything else: the reader never goes there.
   return 'unknown';
+}
+
+/** The OTP step's six boxes, one selector each, when they show in one div with nothing else typed there; else null. */
+function otpBoxes(doc: Document): string[] | null {
+  const boxes = Array.from(doc.querySelectorAll(SEL.otpBox));
+  if (boxes.length !== 6 || !boxes.every((b) => b.parentElement === boxes[0].parentElement && isActionable(b))) return null;
+  if (Array.from(boxes[0].parentElement?.children ?? []).some((e) => e.tagName !== 'INPUT' || !boxes.includes(e))) return null;
+  return boxes.map((_, i) => `${SEL.otpBox}:nth-of-type(${i + 1})`);
 }
 
 /** DD-MM-YYYY as the card shows it, as ISO, or null. */
@@ -347,7 +363,10 @@ export const tataAiaAdapter: ProviderAdapter = {
   blockers: BLOCKERS,
 
   classify(page: ParsedPage): Classification {
-    return { view: classifyView(page.url, page.doc), layout: 'mobile' };
+    const view = classifyView(page.url, page.doc);
+    // The form's red line after a refused Login With OTP.
+    const refused = view === 'login' && Array.from(page.doc.querySelectorAll(SEL.loginError)).some((e) => isActionable(e) && /do not match our records/i.test(text(e)));
+    return refused ? { view, layout: 'mobile', notice: 'bad_credentials' } : { view, layout: 'mobile' };
   },
 
   urlState(url: string): UrlState {
@@ -365,7 +384,9 @@ export const tataAiaAdapter: ProviderAdapter = {
       case 'unknown':
         return { type: 'blocked', reason: 'unknown_page' };
       case 'login':
-        // The person signs in on the portal's page. During a read, the login page means the session ended.
+        // The OTP step drawn on the sign-in route: a code the app asks for in auto.
+        if (goal.kind === 'login' && otpBoxes(page.doc)) return { type: 'needs_user', kind: 'otp' };
+        // The sign-in form. During a read, the login page means the session ended.
         return { type: 'needs_user', kind: 'login' };
     }
     // Signed in: the person is past the OTP, whatever popup the dashboard then shows.
@@ -410,15 +431,20 @@ export const tataAiaAdapter: ProviderAdapter = {
     return null;
   },
 
-  // In autofill the engine types the saved login name here once; the date of birth is the person's.
+  // The saved login name and date of birth (autofill: filled once; auto: filled, then Login With OTP).
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login') return null;
-    return page.doc.querySelectorAll(SEL.username).length === 1 ? { username: SEL.username, submit: SEL.loginSubmit } : null;
+    const doc = page.doc;
+    if (doc.querySelectorAll(SEL.username).length !== 1 || doc.querySelectorAll(SEL.dateOfBirth).length !== 1 || doc.querySelectorAll(SEL.loginSubmit).length !== 1) return null;
+    return { username: SEL.username, dateOfBirth: SEL.dateOfBirth, submit: SEL.loginSubmit };
   },
 
-  // The OTP is typed by the person on the portal's page, never by the app.
-  otpForm(): CodeForm | null {
-    return null;
+  // The six OTP boxes, typed one digit each in auto, then Verify OTP.
+  otpForm(page: ParsedPage, c: Classification): CodeForm | null {
+    if (c.view !== 'login') return null;
+    const boxes = otpBoxes(page.doc);
+    if (!boxes || page.doc.querySelectorAll(SEL.otpVerify).length !== 1) return null;
+    return { input: boxes[0], boxes, submit: SEL.otpVerify };
   },
 
   captchaForm(): CaptchaForm | null {

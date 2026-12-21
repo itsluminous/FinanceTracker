@@ -120,12 +120,18 @@ describe('Zerodha pages', () => {
     expect(zerodhaAdapter.next({ kind: 'read', target: { kind: 'holdings' } }, p, zerodhaAdapter.classify(p))).toMatchObject({ type: 'waitFor', timeoutMs: 10_000 });
   });
 
-  it('describes the login form (never filled in user_types), no OTP field and no address of its own', () => {
+  it('describes the login form (never filled in user_types), the 2FA field only on its step, and no address of its own', () => {
     const p = parsePage(KITE.login, fixture('mobile/login.html'));
     const c = zerodhaAdapter.classify(p);
     expect(zerodhaAdapter.loginForm(p, c)).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit });
     expect(zerodhaAdapter.otpForm(p, c)).toBeNull();
+    const twofa = parsePage(KITE.login, fixture('mobile/twofa.html'));
+    const t = zerodhaAdapter.classify(twofa);
+    expect(zerodhaAdapter.loginForm(twofa, t)).toBeNull();
+    expect(zerodhaAdapter.otpForm(twofa, t)).toEqual({ input: SEL.twofaInput, submit: SEL.twofaSubmit });
+    // The 2FA step is a code the app asks for only while logging in.
+    expect(zerodhaAdapter.next({ kind: 'login', mode: 'auto' }, twofa, t)).toEqual({ type: 'needs_user', kind: 'otp' });
     expect(zerodhaAdapter.recoverUrl('mobile')).toBeNull();
-    expect(zerodhaAdapter.maxLoginMode).toBe('autofill');
+    expect(zerodhaAdapter.maxLoginMode).toBe('auto');
   });
 });

@@ -232,13 +232,18 @@ def login_page():
                '<oj-input-password class="inputs oj-inputpassword oj-form-control oj-component oj-required oj-complete" id="login_password" name="password" type="password" required>'
                '<input data-oj-internal="" aria-label="Password" name="password" type="password" placeholder="Password" aria-required="true" '
                'class="oj-inputpassword-input oj-component-initnode" id="login_password|input"></oj-input-password>'
-               '<div class="captcha-box"><img alt="captcha" src="data:image/png;base64,SYNTHETIC">'
-               '<oj-input-text class="inputs oj-inputtext oj-form-control oj-component oj-complete" id="login_captcha" name="captcha">'
-               '<input data-oj-internal="" aria-label="Captcha" name="captcha" type="text" placeholder="Enter Captcha" '
-               'class="oj-inputtext-input oj-component-initnode" id="login_captcha|input"></oj-input-text></div>'
-               '<oj-button id="login-button" class="action-button-primary oj-button oj-component oj-enabled oj-complete" type="submit">'
+               '<div class="captcha-container row oj-flex-item oj-sm-12"><img class="customCaptcha oj-sm-12 oj-md-12" alt="Captcha Image" src="data:image/png;base64,SYNTHETIC">'
+               '<oj-input-text class="inputs oj-inputtext oj-form-control oj-component oj-complete" id="captchaid" autocomplete="off">'
+               '<input data-oj-internal="" aria-label="Captcha" tabindex="0" autocomplete="off" type="text" placeholder="Captcha" '
+               'class="oj-inputtext-input oj-component-initnode" id="captchaid|input"></oj-input-text></div>'
+               # Two oj-buttons share the id login-button (kupraki's capture): LOGIN first, then Reset Login Password.
+               '<div class="oj-flex button-container"><div class="oj-flex-item oj-md-6">'
+               '<oj-button id="login-button" class="button1 login-color-change oj-button oj-component oj-enabled oj-complete">'
                '<button data-oj-internal="" class="oj-button-button oj-component-initnode"><div class="oj-button-label">'
-               '<span class="oj-button-text">LOGIN</span></div></button></oj-button>'
+               '<span class="oj-button-text">LOGIN</span></div></button></oj-button></div>'
+               '<div class="oj-flex-item oj-md-6"><oj-button id="login-button" class="button1 login-color-change oj-button oj-component oj-enabled oj-complete">'
+               '<button data-oj-internal="" class="oj-button-button oj-component-initnode"><div class="oj-button-label">'
+               '<span class="oj-button-text">Reset Login Password</span></div></button></oj-button></div></div>'
                '</div></div></div>\n')
 
 
@@ -252,9 +257,13 @@ def otp_page():
                '<oj-input-password class="oj-inputpassword oj-form-control oj-component oj-required oj-complete" id="otp" type="password" required>'
                '<input data-oj-internal="" tabindex="0" type="password" placeholder="" aria-required="true" '
                'class="oj-inputpassword-input oj-component-initnode" id="otp|input"></oj-input-password>'
-               '<oj-button id="otp-button" class="action-button-primary oj-button oj-component oj-enabled oj-complete" type="submit">'
+               # Submit and Cancel share the id button (kupraki's capture); Submit is the primary one.
+               '<div class="oj-flex button-container"><oj-button id="button" class="action-button-primary oj-button oj-component oj-enabled oj-complete">'
                '<button data-oj-internal="" class="oj-button-button oj-component-initnode"><div class="oj-button-label">'
-               '<span class="oj-button-text">SUBMIT</span></div></button></oj-button>'
+               '<span class="oj-button-text">Submit</span></div></button></oj-button>'
+               '<oj-button id="button" class="action-button-secondary oj-button oj-component oj-enabled oj-complete">'
+               '<button data-oj-internal="" class="oj-button-button oj-component-initnode"><div class="oj-button-label">'
+               '<span class="oj-button-text">Cancel</span></div></button></oj-button></div>'
                '</div></div></div>\n')
 
 

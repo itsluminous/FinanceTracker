@@ -140,7 +140,7 @@ def login(otp=False):
 <div class="mx-1 px-0 mt-4 mb-2 row"><div class="col-12">
 <app-captcha-input><div class="main-container"><div class="row">
 <div class="col-md-7 col-7 self-end"><div class="input-container">
-''' + field('Enter Captcha', 'type="text" autocomplete="off" aria-label="Captcha" id="mat-input-2"') + '''
+''' + field('Enter Captcha', 'type="text" autocomplete="off" aria-label="enterCaptchaLabel" id="mat-input-2"') + '''
 </div></div>
 <div class="col-md-5 col-5"><div class="captcha-container"><div class="captcha-box"><span><img alt="captcha" class="w-100 font-16" src="data:image/png;base64,SYNTHETIC"></span></div>
 <div class="audio-refresh-buttons"><button type="button" class="iconbtn"><img src="assets/audio.svg" alt="Audio captcha" class="check-mark"></button><button type="button" class="iconbtn"><img src="assets/refresh.svg" alt="refresh" class="check-mark"></button></div></div></div>

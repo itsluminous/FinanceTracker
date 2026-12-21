@@ -35,9 +35,9 @@ function epfoRig(sc: EpfoScenario = {}, person = true, loginMode: 'user_types' |
 const SAVED = fixedSecrets({ 'epfo-1': { username: 'made-up-uan', password: 'made-up-pass' } });
 
 describe('EPFO fill (autofill: the app types the UAN and password, the person does the rest)', () => {
-  it('offers typing and filling, not fully automatic', () => {
+  it('offers typing, filling and fully automatic, and hands over in filling', () => {
     const entry = providerById('epfo') as ProviderEntry;
-    expect(offeredLoginModes(entry)).toEqual(['user_types', 'autofill']);
+    expect(offeredLoginModes(entry)).toEqual(['user_types', 'autofill', 'auto']);
     expect(epfoAdapter.handsOverAfterFill).toBe(true);
   });
 
@@ -173,13 +173,23 @@ describe('EPFO adapter details', () => {
     expect(next).toEqual({ type: 'waitFor', condition: { kind: 'selector', selector: `${SEL.total}:not(:empty)` }, timeoutMs: 15_000, label: 'EPFO balances' });
   });
 
-  it('describes the login form (filled in autofill only) and no OTP field', () => {
+  it('describes the login form with its CAPTCHA, and the OTP as six one-digit boxes and Verify', () => {
     const p = page('synthetic/passbook-login.html');
     const c = epfoAdapter.classify(p);
     expect(epfoAdapter.loginForm(p, c)).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit, captcha: { input: SEL.captchaInput, image: SEL.captchaImage } });
+    expect(epfoAdapter.otpForm(p, c)).toBeNull();
     const otp = page('synthetic/passbook-login-otp.html');
-    expect(epfoAdapter.otpForm(otp, epfoAdapter.classify(otp))).toBeNull();
-    expect(epfoAdapter.maxLoginMode).toBe('autofill');
+    const form = epfoAdapter.otpForm(otp, epfoAdapter.classify(otp));
+    expect(form?.submit).toBe(SEL.otpVerify);
+    expect(form?.boxes).toHaveLength(6);
+    // Each box selector names exactly its own box, in order.
+    const all = Array.from(otp.doc.querySelectorAll(SEL.otpBoxes));
+    form?.boxes?.forEach((b, i) => {
+      expect(otp.doc.querySelectorAll(b)).toHaveLength(1);
+      expect(otp.doc.querySelector(b)).toBe(all[i]);
+    });
+    expect(form?.input).toBe(form?.boxes?.[0]);
+    expect(epfoAdapter.maxLoginMode).toBe('auto');
   });
 
   it('logs out from a logged-in page only, and never under a dialog', () => {

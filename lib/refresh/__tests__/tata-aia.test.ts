@@ -118,11 +118,24 @@ describe('Tata AIA Life reader', () => {
     expect(a.next({ kind: 'login' }, kyc, a.classify(kyc))).toEqual({ type: 'ready' });
   });
 
-  it('fills only the login name (autofill): the person types the date of birth and the OTP', () => {
-    expect(a.maxLoginMode).toBe('autofill');
-    expect(a.otpForm(at('otp.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toBeNull();
-    expect(a.loginForm(at('login.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toEqual({ username: SEL.username, submit: SEL.loginSubmit });
-    expect(a.loginForm(at('otp.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toBeNull();
+  it('fills the login name and the date of birth, and types the OTP in its six boxes (auto)', () => {
+    const LOGIN = 'https://myinsurance.tataaia.com/portfolio/login';
+    expect(a.maxLoginMode).toBe('auto');
+    const login = at('login.html', LOGIN);
+    expect(a.loginForm(login, { view: 'login', layout: 'mobile' })).toEqual({ username: SEL.username, dateOfBirth: SEL.dateOfBirth, submit: SEL.loginSubmit });
+    expect(login.doc.querySelectorAll(SEL.loginSubmit)).toHaveLength(1);
+    expect(a.otpForm(login, { view: 'login', layout: 'mobile' })).toBeNull();
+    const otp = at('otp.html', LOGIN);
+    expect(a.loginForm(otp, { view: 'login', layout: 'mobile' })).toBeNull();
+    const form = a.otpForm(otp, { view: 'login', layout: 'mobile' });
+    expect(form?.submit).toBe(SEL.otpVerify);
+    const all = Array.from(otp.doc.querySelectorAll(SEL.otpBox));
+    expect(form?.boxes).toHaveLength(6);
+    form?.boxes?.forEach((b, i) => expect(otp.doc.querySelector(b)).toBe(all[i]));
+    // While logging in the OTP step is a code; on a read it is the session gone.
+    expect(a.next({ kind: 'login', mode: 'auto' }, otp, a.classify(otp))).toEqual({ type: 'needs_user', kind: 'otp' });
+    // A refused login says so under the form.
+    expect(a.classify(at('login-error.html', LOGIN)).notice).toBe('bad_credentials');
   });
 
   it('knows only its own origin and paths', () => {

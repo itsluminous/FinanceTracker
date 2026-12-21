@@ -116,12 +116,13 @@ describe('provider registry', () => {
     for (const id of ['tata_aia', 'aditya_birla_sun_life']) {
       const p = PROVIDERS.find((x) => x.id === id);
       expect(p?.categories).toEqual(['endowment']);
-      // The date of birth is typed on the insurer's page each time and never saved.
-      expect(p?.secretFields.map((s) => s.field)).toEqual(['username']);
-      // Tata AIA's login name is filled; the date of birth and OTP stay the person's. ABSLI has no reader yet.
-      expect(p?.maxLoginMode).toBe(id === 'tata_aia' ? 'autofill' : 'user_types');
+      // Tata AIA's vault holds the login name and the date of birth (kupraki, pf-full-auto-all); ABSLI has no reader yet.
+      expect(p?.secretFields.map((s) => s.field)).toEqual(id === 'tata_aia' ? ['username', 'date_of_birth'] : ['username']);
+      // Tata AIA runs fully automatic (the app asks the OTP in the app); ABSLI is typed.
+      expect(p?.maxLoginMode).toBe(id === 'tata_aia' ? 'auto' : 'user_types');
     }
     expect(SECRET_FIELDS).not.toContain('dob' as never);
+    expect(SECRET_FIELDS).toContain('date_of_birth');
   });
 
   it('lists a login under its provider\'s first category, and an unknown provider under none', () => {

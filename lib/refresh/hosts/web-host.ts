@@ -33,6 +33,9 @@ export class UnsupportedRefreshHost implements BankRefreshHost, RefreshHost {
   fill(): Promise<void> {
     return refuse();
   }
+  typeKeys(): Promise<void> {
+    return refuse();
+  }
   click(): Promise<void> {
     return refuse();
   }

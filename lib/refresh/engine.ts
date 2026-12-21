@@ -2,7 +2,7 @@ import type { Action, DetailRow, Goal, ListPosition, LoginForm, ParsedPage, Prov
 import { abortError, isAbortError, systemClock, type Clock } from './clock';
 import type { LoginHelp, NeedsUserKind, RefreshEvent, RefreshEventListener, RunSummary, StepView, TargetResult } from './events';
 import { isActionable, isTargetActionable } from './dom';
-import { ProviderMaintenanceError, NotOnScreenError, PageChangedError, PageDialogError, PageLockError, TargetRefusedError, type ActGuard, type RefreshHost, type WaitCondition } from './host';
+import { KeypadInterruptedError, ProviderMaintenanceError, NotOnScreenError, PageChangedError, PageDialogError, PageLockError, TargetRefusedError, type ActGuard, type RefreshHost, type WaitCondition } from './host';
 import { pagePath } from './page-path';
 import { capAfterSecurityPrompt, effectiveLoginMode, COOL_OFF_MS } from './policy';
 import {
@@ -20,7 +20,7 @@ import {
 } from './attempts';
 import { materialize, planFull, planRetry } from './plan';
 import { SaveError, type PromptRequest, type ResultSink, type UserPrompter } from './prompter';
-import { secretRef, SecretUnavailableError, type SecretRef } from './secrets';
+import { secretRef, SecretUnavailableError, type SecretField, type SecretRef } from './secrets';
 import { MAX_LEDGER_STEPS, MAX_REFUSED_SUBMITS, type RefreshRun, type RefreshStep, type RefreshStore } from './storage';
 import { HOLDING_KINDS, TARGET_HOLDING_KINDS } from './types';
 import type {
@@ -143,7 +143,7 @@ interface StepCtx {
   adapter: ProviderAdapter;
   mode: LoginMode;
   /** Credential fields filled in this step; a login over several pages fills each once. */
-  credentialsFilled: Set<'username' | 'password'>;
+  credentialsFilled: Set<SecretField>;
   /** One deadline per step for a login typed on the bank page. */
   loginDeadline: number | null;
   /** How long snapshotLoaded waits for a page still loading (opts.pageLoadMs; 0 in a logout: no wait). */
@@ -249,10 +249,10 @@ interface HandOverFill {
 }
 
 /**
- * A hand-over fill types into a selector only when it names one element, and the password only into
+ * A hand-over fill types into a selector only when it names one element, and a password only into
  * a password box: the native fill takes the first match, and a box switched to text would show it.
  */
-function oneFillTarget(doc: Document, selector: string, field: 'username' | 'password'): boolean {
+function oneFillTarget(doc: Document, selector: string, passwordBox: boolean): boolean {
   let all: NodeListOf<Element>;
   try {
     all = doc.querySelectorAll(selector);
@@ -260,7 +260,41 @@ function oneFillTarget(doc: Document, selector: string, field: 'username' | 'pas
     return false;
   }
   if (all.length !== 1) return false;
-  return field !== 'password' || (all[0].tagName === 'INPUT' && (all[0] as HTMLInputElement).type === 'password');
+  return !passwordBox || (all[0].tagName === 'INPUT' && (all[0] as HTMLInputElement).type === 'password');
+}
+
+/**
+ * The saved fields a login form names, in the order the engine types them: the vault field each
+ * holds, the engine's fixed phrase for its fill, and whether it is a password (typed only into a
+ * password box, and counted as a password submit where the provider limits them).
+ */
+const LOGIN_FIELDS = [
+  { key: 'username', field: 'username', label: 'Fill username', password: false },
+  { key: 'loginPassword', field: 'login_password', label: 'Fill login password', password: true },
+  { key: 'dateOfBirth', field: 'date_of_birth', label: 'Fill date of birth', password: false },
+  { key: 'password', field: 'password', label: 'Fill password', password: true },
+] as const satisfies ReadonlyArray<{ key: keyof LoginForm; field: SecretField; label: string; password: boolean }>;
+type LoginField = (typeof LOGIN_FIELDS)[number];
+
+/** The fields of `form` that name a selector to fill. */
+function fieldsOf(form: LoginForm | null): LoginField[] {
+  if (!form) return [];
+  return LOGIN_FIELDS.filter((f) => typeof form[f.key] === 'string' && form[f.key] !== '');
+}
+
+/** Ten distinct non-empty selectors, one per digit 0 to 9 (a page's own number keypad). */
+function keypadOk(keys: unknown): keys is readonly string[] {
+  return Array.isArray(keys) && keys.length === 10 && keys.every((k) => typeof k === 'string' && k !== '') && new Set(keys).size === 10;
+}
+
+/** The PIN typed on the page's keypad (LoginForm.passwordKeys), when the form names no password field. */
+function keypadPassword(form: LoginForm | null): readonly string[] | null {
+  return form && !form.password && keypadOk(form.passwordKeys) ? form.passwordKeys : null;
+}
+
+/** A password went in front of the provider in this step: counted, or typed into a field. */
+function passwordIn(ctx: StepCtx): boolean {
+  return ctx.passwordCounted || ctx.credentialsFilled.has('password') || ctx.credentialsFilled.has('login_password');
 }
 
 type WaitOutcome = { outcome: 'answered'; value: string } | { outcome: 'page_moved_on' } | { outcome: 'timeout' } | { outcome: 'skipped' };
@@ -504,9 +538,8 @@ export class RefreshEngine {
       attempts.ledger.stepIds = [...attempts.ledger.stepIds, loginStep.id].slice(-MAX_LEDGER_STEPS);
       await this.writeAttempts(rs, login.id);
     }
-    const asked = effectiveLoginMode(login.loginMode, adapter.maxLoginMode, policy);
-    // A hand-over provider never has the app tap its Login: auto is run as autofill.
-    const mode: LoginMode = asked === 'auto' && adapter.handsOverAfterFill === true ? 'autofill' : asked;
+    // Auto is auto for every provider: a hand-over one (handsOverAfterFill) hands over in autofill only.
+    const mode: LoginMode = effectiveLoginMode(login.loginMode, adapter.maxLoginMode, policy);
     const loginCtx = this.newCtx(rs, loginStep, login, adapter, mode);
     rs.emit({
       type: 'login_mode',
@@ -636,7 +669,7 @@ export class RefreshEngine {
       sawLoginForm: false,
       graceUsed: false,
       preLoginPolls: 0,
-      handOver: step.kind === 'login' && mode !== 'user_types' && adapter.handsOverAfterFill === true,
+      handOver: step.kind === 'login' && mode === 'autofill' && adapter.handsOverAfterFill === true,
     };
   }
 
@@ -677,7 +710,7 @@ export class RefreshEngine {
     const a = this.attemptsOf(ctx);
     // Only a step that put a password in front of the bank proves acceptance (a session reused from
     // an earlier login reaches the logged-in page with no submit at all).
-    if (!a || ctx.accepted || !(ctx.passwordCounted || ctx.credentialsFilled.has('password'))) return;
+    if (!a || ctx.accepted || !passwordIn(ctx)) return;
     ctx.accepted = true;
     a.ledger = { refusedSubmits: 0, stepIds: [], settledStepId: ctx.step.id, refusedWith: null };
     a.refused = 0;
@@ -738,7 +771,7 @@ export class RefreshEngine {
       else if (e instanceof SecretUnavailableError) code = e.code;
       // The host refused the control itself before acting (missing, or not drawn on the real
       // layout): the page is not the one the adapter expects.
-      else if (e instanceof TargetRefusedError) code = 'layout_changed';
+      else if (e instanceof TargetRefusedError || e instanceof KeypadInterruptedError) code = 'layout_changed';
       // The bank showed a dialog the app left to the person: the login stops (see the stop lists).
       else if (e instanceof PageDialogError) code = 'page_dialog';
       // The bank's server sent the window to its maintenance page (refused): the bank is down.
@@ -747,7 +780,7 @@ export class RefreshEngine {
       // Invariant kept here, not only by the fail sites: session_open and provider_maintenance mean no
       // password went in, and attempts.ts does not count them, so a step that filled one is recorded
       // as layout_changed, which is counted.
-      if ((code === 'session_open' || code === 'provider_maintenance') && (ctx.passwordCounted || ctx.credentialsFilled.has('password'))) code = 'layout_changed';
+      if ((code === 'session_open' || code === 'provider_maintenance') && passwordIn(ctx)) code = 'layout_changed';
       // The host's own fixed code for the refusal, for the refresh log (host_error alone hides it).
       const native = nativeCodeOf(e);
       if (native) rs.emit({ type: 'diag_native', at: this.clock.now(), runId: rs.run.id, stepId: step.id, code: native });
@@ -926,30 +959,31 @@ export class RefreshEngine {
     // The snapshot must be of the sign-in page too, not of a page the site moved to since the URL poll.
     if (r.c.view !== 'login' || ctx.adapter.urlState(r.page.url) !== 'pre_login') return;
     const form = ctx.adapter.loginForm(r.page, r.c);
-    const present = form ? (['username', 'password'] as const).filter((k) => typeof form[k] === 'string' && form[k] !== '') : [];
+    // A PIN on the page's own keypad (passwordKeys) is never typed here: the person types it.
+    const present = fieldsOf(form);
     // No form yet (an intro with the site's own Login, a field still drawing): wait for it.
     if (!form || present.length === 0) return;
     // A form whose fields the engine will not type into (two matches, a password box shown as text).
-    if (!present.every((k) => oneFillTarget(r.page.doc, form[k] as string, k))) {
+    if (!present.every((f) => oneFillTarget(r.page.doc, form[f.key] as string, f.password))) {
       fill.looks += 1;
       return;
     }
     ctx.sawLoginForm = true;
     fill.tries += 1;
     // Checked again on the page the host types on: it may have re-rendered since the read above.
-    const stillFits = (k: 'username' | 'password') => (now: Read) => {
+    const stillFits = (f: LoginField) => (now: Read) => {
       if (now.c.view !== 'login' || now.c.notice !== undefined || ctx.adapter.urlState(now.page.url) !== 'pre_login') return false;
       const again = ctx.adapter.loginForm(now.page, now.c);
-      return again?.[k] === form[k] && oneFillTarget(now.page.doc, form[k] as string, k);
+      return again?.[f.key] === form[f.key] && oneFillTarget(now.page.doc, form[f.key] as string, f.password);
     };
     let filled = false;
     try {
       filled = await this.withPageLock(ctx, async () => {
-        for (const k of present) {
-          if (!(await this.fillOnSamePage(ctx, r.state, form[k] as string, secretRef(ctx.login.id, k), k === 'username' ? 'Fill username' : 'Fill password', { fits: stillFits(k) }))) return false;
+        for (const f of present) {
+          if (!(await this.fillOnSamePage(ctx, r.state, form[f.key] as string, secretRef(ctx.login.id, f.field), f.label, { fits: stillFits(f) }))) return false;
         }
         // Marked only once every field is in: a page that changed mid-fill is filled again in full.
-        for (const k of present) ctx.credentialsFilled.add(k);
+        for (const f of present) ctx.credentialsFilled.add(f.field);
         return true;
       });
     } catch (e) {
@@ -1082,7 +1116,12 @@ export class RefreshEngine {
       return;
     }
     const form = ctx.adapter.loginForm(page, c);
-    const present = form ? (['username', 'password'] as const).filter((k) => typeof form[k] === 'string' && form[k] !== '') : [];
+    // Each saved field the form names, and the PIN when the page takes it on its own keypad.
+    const keypad = keypadPassword(form);
+    const present: Array<{ field: SecretField; password: boolean; label: string; selector: string | null; keys: readonly string[] | null }> = [
+      ...fieldsOf(form).map((f) => ({ field: f.field, password: f.password, label: f.label, selector: form?.[f.key] as string, keys: null })),
+      ...(keypad ? [{ field: 'password' as const, password: true, label: 'Type the PIN on the keypad', selector: null, keys: keypad }] : []),
+    ];
     if (form && present.length > 0) ctx.sawLoginForm = true;
     if (!form || present.length === 0) {
       // Autofill or auto: a login page with nothing to fill or tap (a bank's "continue here"
@@ -1099,7 +1138,7 @@ export class RefreshEngine {
         // Also ends when the bank draws the credential fields into this page after it loaded.
         const hasFields = (x: Read) => {
           const f = ctx.adapter.loginForm(x.page, x.c);
-          return !!f && (!!f.username || !!f.password);
+          return fieldsOf(f).length > 0 || keypadPassword(f) !== null;
         };
         await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx), hasFields);
         return;
@@ -1111,7 +1150,7 @@ export class RefreshEngine {
     // means the bank refused them, unless it says the CAPTCHA in the form was wrong. Never
     // re-submitting refused credentials avoids lockouts. A page with a field not yet filled is the
     // next page of a login spread over pages (PNB: User ID, then password).
-    if (present.every((k) => ctx.credentialsFilled.has(k))) {
+    if (present.every((k) => ctx.credentialsFilled.has(k.field))) {
       // The bank accepted this step's password already (its OTP or verification step showed) and
       // then showed its sign-in form again (the person cancelled, the OTP expired): not a refusal,
       // and the password is not filled again either.
@@ -1129,7 +1168,7 @@ export class RefreshEngine {
     // A bank that locks after a few refused tries: never submit the password once the tries the
     // app allows itself (limit - 1, counted across runs) are used. A CAPTCHA refused on the last
     // allowed try is the bank's refusal; otherwise the app stopped on its own.
-    const withPassword = present.includes('password');
+    const withPassword = present.some((k) => k.password);
     const left = withPassword ? this.submitsLeft(ctx) : Infinity;
     if (left <= 0) fail(wrongCaptcha ? 'captcha_wrong' : 'login_blocked');
     // A bank that allows one Login tap per login (HDFC): a login page that would need another
@@ -1161,13 +1200,16 @@ export class RefreshEngine {
       state = got.state;
     }
 
-    const fields: Array<[string, string | SecretRef, string, 'username' | 'password' | 'captcha']> = present.map((k) => [
-      form[k] as string,
-      secretRef(ctx.login.id, k),
-      k === 'username' ? 'Fill username' : 'Fill password',
-      k,
-    ]);
-    if (form.captcha && captchaValue !== null) fields.push([form.captcha.input, captchaValue, 'Fill CAPTCHA', 'captcha']);
+    // Counted once per page: the first password on it (a page with two takes both in one submit).
+    const counted = present.find((k) => k.password)?.field;
+    const fields: Array<{ selector: string | null; keys: readonly string[] | null; value: string | SecretRef; label: string; field: SecretField | 'captcha' }> = present.map((k) => ({
+      selector: k.selector,
+      keys: k.keys,
+      value: secretRef(ctx.login.id, k.field),
+      label: k.label,
+      field: k.field,
+    }));
+    if (form.captcha && captchaValue !== null) fields.push({ selector: form.captcha.input, keys: null, value: captchaValue, label: 'Fill CAPTCHA', field: 'captcha' });
     // A bank that answers Login in the same document (HDFC draws its OTP step over the sign-in
     // form): the view stays 'login', so the wait also ends once the adapter no longer reads the
     // page as a form to fill. Only for an adapter that waits on such a page (waitsOnLoginSteps):
@@ -1176,23 +1218,23 @@ export class RefreshEngine {
     // Locked from the first value the app types until the bank answered the submit (autofill: until
     // the last field is in, since the person taps the bank's button there).
     const filled = await this.withPageLock(ctx, async () => {
-      for (const [selector, value, label, key] of fields) {
+      for (const { selector, keys, value, label, field } of fields) {
         // A password the page draws only after the first step of its sign-in: wait for that step.
-        if (key === 'password' && form.passwordStep && !(await this.awaitPasswordStep(ctx, form.passwordStep, state))) return false;
-        const opts = key === 'password' ? { countPassword: true, shown: form.passwordStep?.shown } : {};
+        if (field === 'password' && selector !== null && form.passwordStep && !(await this.awaitPasswordStep(ctx, form.passwordStep, state))) return false;
+        const opts = field === counted ? { countPassword: true, shown: field === 'password' ? form.passwordStep?.shown : undefined } : {};
         const countedBefore = this.attemptsOf(ctx)?.ledger.refusedSubmits;
-        const ok = await this.fillOnSamePage(ctx, state, selector, value, label, opts);
+        const ok = keys !== null ? await this.typeKeysOnSamePage(ctx, state, keys, value, label, opts) : await this.fillOnSamePage(ctx, state, selector as string, value, label, opts);
         if (!ok) {
           // The page changed under us; the next round looks at it again. With the CAPTCHA typed on the
           // bank page, the page was the person's to use, so the change may be their own submit with a
           // password they typed there: count it, as askCode's caller does when the page moves on.
           // (Not when fillOnSamePage already counted this try before the host refused it.)
-          if (key === 'password' && onPageCaptcha && this.attemptsOf(ctx)?.ledger.refusedSubmits === countedBefore) await this.countPasswordSubmit(ctx);
+          if (field === counted && onPageCaptcha && this.attemptsOf(ctx)?.ledger.refusedSubmits === countedBefore) await this.countPasswordSubmit(ctx);
           return false;
         }
       }
       // Marked only once every field of this page is in, as before: a page that changed mid-fill is filled again.
-      for (const k of present) ctx.credentialsFilled.add(k);
+      for (const k of present) ctx.credentialsFilled.add(k.field);
       if (ctx.mode === 'autofill') return true;
       await this.submitOnce(
         ctx,
@@ -1251,15 +1293,35 @@ export class RefreshEngine {
     const captcha = kind === 'captcha' ? ctx.adapter.captchaForm(page, c) : null;
     const form = kind === 'otp' ? ctx.adapter.otpForm(page, c) : captcha;
     if (!form) return fail('layout_changed');
+    // A code in one-character boxes, or on the page's own keypad: a declaration the engine cannot
+    // type (no boxes, too many, an empty selector, a keypad without ten distinct keys) stops the step.
+    const boxes = form.boxes !== undefined ? form.boxes : null;
+    if (boxes !== null && !(Array.isArray(boxes) && boxes.length >= 2 && boxes.length <= MAX_CODE_BOXES && boxes.every((b) => typeof b === 'string' && b !== ''))) return fail('layout_changed');
+    const keys = form.keys !== undefined ? form.keys : null;
+    if (keys !== null && (!keypadOk(keys) || boxes !== null)) return fail('layout_changed');
+    // An answer the page cannot take (a 5-digit OTP for six boxes, a letter for a keypad) is asked again.
+    const fits = boxes !== null ? (v: string) => [...v].length === boxes.length : keys !== null ? (v: string) => /^[0-9]{1,12}$/.test(v) : undefined;
+    // A code typed inside a dialog: that dialog let through, never none (a bad list stops the step).
+    const own = form.blockers;
+    if (own !== undefined && !(Array.isArray(own) && own.length > 0 && own.every((b) => typeof b === 'string' && b !== ''))) return fail('layout_changed');
+    const blockers = own ?? ctx.adapter.blockers;
     const wrong = kind === 'otp' ? c.notice === 'wrong_otp' : c.notice === 'wrong_captcha';
-    const got = await this.askCode(ctx, kind, r, captcha?.image, wrong);
+    const got = await this.askCode(ctx, kind, r, captcha?.image, wrong, undefined, undefined, fits);
     // A code on its own page is always asked in the app (no on-page fallback is offered here).
     if (got === null || got.value === null) return;
 
     const value = got.value;
+    const fillLabel = kind === 'otp' ? 'Fill OTP' : 'Fill CAPTCHA';
     const ok = await this.withPageLock(ctx, async () => {
-      if (!(await this.fillOnSamePage(ctx, got.state, form.input, value, kind === 'otp' ? 'Fill OTP' : 'Fill CAPTCHA'))) return false;
-      if (ctx.mode !== 'autofill') await this.submitOnce(ctx, got.state, form.submit, kind === 'otp' ? 'Submit OTP' : 'Submit CAPTCHA');
+      if (boxes !== null) {
+        const chars = [...value];
+        for (let i = 0; i < boxes.length; i++) {
+          if (!(await this.fillOnSamePage(ctx, got.state, boxes[i], chars[i], fillLabel, { blockers }))) return false;
+        }
+      } else if (keys !== null) {
+        if (!(await this.typeKeysOnSamePage(ctx, got.state, keys, value, 'Type the code on the keypad', { blockers }))) return false;
+      } else if (!(await this.fillOnSamePage(ctx, got.state, form.input, value, fillLabel, { blockers }))) return false;
+      if (ctx.mode !== 'autofill') await this.submitOnce(ctx, got.state, form.submit, kind === 'otp' ? 'Submit OTP' : 'Submit CAPTCHA', undefined, undefined, blockers);
       return true;
     });
     if (ok && ctx.mode === 'autofill') await this.waitOnPage(ctx, kind, got.state, state.deadline ?? this.clock.now() + this.opts.userWaitMs);
@@ -1286,6 +1348,8 @@ export class RefreshEngine {
      * app, the person types it on the bank page instead (value null in the result).
      */
     onPage?: { input: string; length: number },
+    /** An answer the page can take (the length its boxes hold); any other is asked again. */
+    fits?: (value: string) => boolean,
   ): Promise<{ value: string | null; state: PageState } | null> {
     const state = kind === 'otp' ? ctx.otp : ctx.captcha;
     const max = kind === 'otp' ? 1 : Math.min(this.captchaCap(ctx), captchaMax ?? Infinity);
@@ -1355,7 +1419,7 @@ export class RefreshEngine {
         case 'answered': {
           const value = result.value.trim();
           // The same value as the last submit, an empty one, or one with a line break is never submitted.
-          if (!value || value === state.lastValue || /[\r\n]/.test(value)) continue;
+          if (!value || value === state.lastValue || /[\r\n]/.test(value) || (fits && !fits(value))) continue;
           this.cleared(ctx, 'answered');
           await this.setStatus(ctx.run, ctx.step, { status: 'running' });
           // Let any navigation the user started on the page finish, then make sure it is still the same page.
@@ -1571,7 +1635,7 @@ export class RefreshEngine {
     selector: string,
     value: string | SecretRef,
     label: string,
-    opts: { countPassword?: boolean; shown?: string; fits?: (now: Read) => boolean } = {},
+    opts: { countPassword?: boolean; shown?: string; fits?: (now: Read) => boolean; blockers?: readonly string[] } = {},
   ): Promise<boolean> {
     await this.settle(ctx);
     const now = await this.read(ctx);
@@ -1586,7 +1650,7 @@ export class RefreshEngine {
     if (opts.countPassword) await this.countPasswordSubmit(ctx);
     this.act(ctx, label);
     try {
-      await this.host.fill(selector, value, this.guard(ctx, now.state), ctx.run.signal);
+      await this.host.fill(selector, value, this.guard(ctx, now.state, opts.blockers), ctx.run.signal);
     } catch (e) {
       // Refused before anything was typed: the vault could not give the password (locked, or the
       // row unreadable), the bank page was not on screen, or the field is missing or not drawn. No
@@ -1603,7 +1667,50 @@ export class RefreshEngine {
       // any navigation, so nothing else refuses on an unchanged page), and the markup cannot
       // overrule it without retrying, and counting a password submit, under a showing prompt.
       const after = await this.read(ctx);
-      if (SAME(after.state, now.state) && ctx.adapter.blockers.some((b) => after.page.doc.querySelector(b))) fail('layout_changed');
+      if (SAME(after.state, now.state) && (opts.blockers ?? ctx.adapter.blockers).some((b) => after.page.doc.querySelector(b))) fail('layout_changed');
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Types `value` on the page's own number keypad (keys[d] is digit d's key), on the page the engine
+   * decided on, as fillOnSamePage types into a field: the same document, view and notice, every key
+   * there once and actionable, and a guard so the host refuses on a changed page. The host maps the
+   * value to keys itself (a SecretRef is resolved only there), so the engine never sees a digit.
+   * Returns false, typing nothing, when the page changed. `countPassword` as in fillOnSamePage.
+   */
+  private async typeKeysOnSamePage(
+    ctx: StepCtx,
+    expect: PageState,
+    keys: readonly string[],
+    value: string | SecretRef,
+    label: string,
+    opts: { countPassword?: boolean; blockers?: readonly string[] } = {},
+  ): Promise<boolean> {
+    await this.settle(ctx);
+    const now = await this.read(ctx);
+    if (!SAME(now.state, expect)) return false;
+    for (const k of keys) {
+      let all: NodeListOf<Element>;
+      try {
+        all = now.page.doc.querySelectorAll(k);
+      } catch {
+        return fail('layout_changed');
+      }
+      if (all.length !== 1 || !isTargetActionable(all[0])) fail('layout_changed');
+    }
+    const wasCounted = ctx.passwordCounted;
+    if (opts.countPassword) await this.countPasswordSubmit(ctx);
+    this.act(ctx, label);
+    try {
+      await this.host.typeKeys(keys, value, this.guard(ctx, now.state, opts.blockers), ctx.run.signal);
+    } catch (e) {
+      // Refused before any key was tapped: no digit reached the page, so the count is taken back.
+      if (opts.countPassword && (e instanceof SecretUnavailableError || e instanceof NotOnScreenError || e instanceof TargetRefusedError || e instanceof PageLockError)) {
+        await this.uncountPasswordSubmit(ctx, wasCounted);
+      }
+      if (!(e instanceof PageChangedError)) throw e;
       return false;
     }
     return true;
@@ -1621,6 +1728,7 @@ export class RefreshEngine {
     label: string,
     beforeClick?: () => void,
     answered?: (r: Read) => boolean,
+    blockers?: readonly string[],
   ): Promise<void> {
     await this.settle(ctx);
     const now = await this.read(ctx);
@@ -1630,7 +1738,7 @@ export class RefreshEngine {
     this.act(ctx, label);
     beforeClick?.();
     try {
-      await this.host.click(submit, this.guard(ctx, now.state), ctx.run.signal);
+      await this.host.click(submit, this.guard(ctx, now.state, blockers), ctx.run.signal);
     } catch (e) {
       if (e instanceof PageChangedError) return;
       throw e;
@@ -2306,6 +2414,8 @@ const LOGIN_STEP_GRACE_MS = 60_000;
  * whose fields it will not type into, before it gives up and the person types.
  */
 const HANDOVER_FILL_TRIES = 3;
+/** The most one-character boxes a code may be typed into (CodeForm.boxes). */
+const MAX_CODE_BOXES = 12;
 /** One control on one document: enough for popups the page shows one after another in place. */
 const MAX_CLICKS_PER_DOC = 5;
 /**

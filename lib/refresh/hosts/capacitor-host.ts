@@ -39,7 +39,7 @@
  */
 import type { ProviderAdapter } from '../adapter';
 import { abortError, isAbortError, systemClock, type Clock } from '../clock';
-import { ProviderMaintenanceError, NotOnScreenError, PageChangedError, PageDialogError, PageLockError, TargetRefusedError, type ActGuard, type RefreshHost, type WaitCondition } from '../host';
+import { KeypadInterruptedError, ProviderMaintenanceError, NotOnScreenError, PageChangedError, PageDialogError, PageLockError, TargetRefusedError, type ActGuard, type RefreshHost, type WaitCondition } from '../host';
 import { isSecretRef, type SecretRef, type SecretResolver } from '../secrets';
 import type { CapturedImage, PageSnapshot, WindowInfo } from '../types';
 import type { BankViewBounds, BankWebViewPlugin, NativeGuard, ViewInfo } from './bank-webview-plugin';
@@ -277,6 +277,54 @@ export class CapacitorRefreshHost implements BankRefreshHost {
           const v = plain;
           plain = null;
           await this.call(() => this.plugin.fill({ selector, value: v, guard: toNative(guard) }), signal);
+        } finally {
+          plain = null;
+        }
+      }, signal);
+    } finally {
+      await this.setPageLock(false).catch(() => undefined);
+    }
+  }
+
+  /**
+   * A keypad entry: one native click per character, on that digit's key, each guarded and each
+   * under the login lock (requireLock, as a login submit). The keys are checked first (ten distinct
+   * selectors), before the lock is taken. The value is resolved after the lock is held and is kept
+   * in this call only. Before
+   * the first click, a bad value or a refused click is refused as is; after it, any refusal is a
+   * KeypadInterruptedError, so the engine never starts the entry again on a page holding part of it.
+   */
+  async typeKeys(keys: readonly string[], value: string | SecretRef, guard: ActGuard, signal?: AbortSignal): Promise<void> {
+    check(signal);
+    if (!this.inScope(guard.origin)) throw new OutOfScopeError();
+    // Ten distinct selectors, checked before the lock is taken and before the value is resolved.
+    if (!Array.isArray(keys) || keys.length !== 10 || !keys.every((k) => typeof k === 'string' && k !== '') || new Set(keys).size !== 10) {
+      throw new TargetRefusedError('NOT_FOUND');
+    }
+    try {
+      await this.setPageLock(true, signal);
+    } catch (e) {
+      if (isAbortError(e)) throw e;
+      throw e instanceof PageLockError ? e : new PageLockError(e instanceof BankWebViewError ? e.code : 'UNKNOWN');
+    }
+    try {
+      await this.whenOnScreen(async () => {
+        let plain: string | null = isSecretRef(value) ? await this.secrets.resolve(value, signal) : value;
+        try {
+          check(signal);
+          if (!/^[0-9]{1,12}$/.test(plain)) throw new TargetRefusedError('NOT_FOUND');
+          const order = Array.from(plain, (d) => keys[d.charCodeAt(0) - 48]);
+          plain = null;
+          for (let i = 0; i < order.length; i++) {
+            const o = { selector: order[i], guard: toNative(guard), requireLock: true };
+            try {
+              await this.call(() => this.plugin.click(o), signal);
+            } catch (e) {
+              if (i === 0 || isAbortError(e)) throw e;
+              throw new KeypadInterruptedError();
+            }
+          }
+          order.length = 0;
         } finally {
           plain = null;
         }

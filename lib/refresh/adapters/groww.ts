@@ -16,10 +16,18 @@
  * XHR from groww.in. The user agent picks the site, not the width, so there is one layout.
  *
  * Rules kept here, not in the engine:
- * - user_types only (registry maxLoginMode). The person taps "Log in/Sign up", types the email,
- *   the password, the OTP and the PIN, and taps Groww's buttons. The app fills nothing: the vault
- *   holds the email and the PIN, the PIN goes in separate boxes the fill cannot drive, and Groww's
- *   login password is not saved.
+ * - Every login mode (registry maxLoginMode auto). The vault holds the email (username), the login
+ *   password (login_password) and the Groww PIN (password, as before). The sign-in is four steps:
+ *   the email and NEXT, the password and SUBMIT, an OTP, then the PIN. The OTP and the PIN go on
+ *   Groww's own keypad (div keys numpad98Id0 to numpad98Id9, and a done key), never in a field.
+ *   - auto: the app taps "Log in/Sign up" and "Use other email ID", types the email and taps NEXT,
+ *     types the password and taps SUBMIT, asks the OTP in the app and taps it on the keypad, then
+ *     taps the PIN on the keypad (the host maps the saved PIN to keys, the engine never sees it) and
+ *     the done key. A sign-in step shown again after its button is taken as a refusal, and a page
+ *     the reader does not know stops the login, so nothing is tapped twice.
+ *   - autofill: the app types the email, the password and the PIN on their steps and taps nothing;
+ *     the person taps Groww's buttons and types the OTP (waitsOnLoginSteps).
+ *   - user_types: the person does every step.
  * - Groww is a trading and investing site. The reader taps only the Dashboard tab, the bottom bar's
  *   Stocks and Mutual Funds, and the two column switches (they only change which number each row
  *   shows). It never taps a row (a fund's row opens a sheet with Redeem and Invest more), Sort, All
@@ -331,12 +339,18 @@ const ORIGIN = 'https://groww.in';
 
 /** Selectors, all from kupraki's capture (2026-12-18). One place to change when Groww changes its markup. */
 const SEL = {
-  // Signed out: the landing page's button, and the sign-in steps.
+  // Signed out: the landing page's button, and the sign-in steps. Every sign-in button is a
+  // button.mint-btn-default, told apart by its label (one per page, as captured).
   loginButton: 'button.mint-btn-default',
   email: 'input#login_email1',
   password: 'input#login_password1[type="password"]',
   otp: 'div.dro346OtpComponent',
   pin: 'div.tfaep54OtpComponent',
+  // Groww's keypad inside the OTP or PIN step: digit d is div#numpad98Id<d>, the done key a tick.
+  keypad: 'div.otpInput88Numpad',
+  // The landing page's "Log in/Sign up" and the sign-in page's "Use other email ID" (auto taps each once).
+  landingLogin: 'div[id^="navNotLoggedInContent"] button.mint-btn-default',
+  otherEmail: 'div.login121OtherEmail button.mint-btn-default',
   // Every signed-in page with the phone layout: the header avatar, the tabs and the bottom bar.
   avatar: 'div.smh36ProfileIconDiv',
   tabs: 'div.tabs8Parent > div.dp12Tab',
@@ -434,6 +448,27 @@ function classifyView(url: string, doc: Document): View {
   return 'unknown';
 }
 
+/**
+ * The page's one sign-in button (button.mint-btn-default) with the label `want` (any case). `shown`:
+ * it must also be enabled (a button the app taps now). NEXT and SUBMIT are disabled until their
+ * field is typed, so the form is found without it and the engine checks the button before its tap.
+ */
+function signInButton(doc: Document, want: string, shown = false): boolean {
+  const all = doc.querySelectorAll(SEL.loginButton);
+  return all.length === 1 && (!shown || isActionable(all[0])) && text(all[0]).toLowerCase() === want.toLowerCase();
+}
+
+/**
+ * The keypad inside `step` (the OTP or the PIN component): ten digit keys and a done key, each once
+ * on the page, as selectors for digit 0 to 9; else null.
+ */
+function keypadKeys(doc: Document, step: string): string[] | null {
+  if (doc.querySelectorAll(step).length !== 1 || doc.querySelectorAll(`${step} ${SEL.keypad}`).length !== 1) return null;
+  const keys = Array.from({ length: 10 }, (_, d) => `${step} ${SEL.keypad} div[id="numpad98Id${d}"]`);
+  const all = [...keys, `${step} ${SEL.keypad} div[id="numpad98Iddone"]`];
+  return all.every((k) => doc.querySelectorAll(k).length === 1 && isActionable(doc.querySelector(k) as Element)) ? keys : null;
+}
+
 /** Exactly one actionable element for `selector` whose text is `want`, or null. */
 function one(doc: Document, selector: string, want: string): Element | null {
   const els = doc.querySelectorAll(selector);
@@ -479,7 +514,7 @@ const sectionOf = (t: ReadTarget): GrowwSection | null => (t.section === 'stocks
 export const growwAdapter: ProviderAdapter = {
   provider: GROWW_ENTRY.id,
   pathWords: ['login', 'device-register', 'enter', 'stocks', 'user', 'explore', 'investments', 'mutual-funds', 'dashboard'],
-  actionLabels: ['Dashboard', 'Stocks', 'Mutual Funds', 'Show current values', 'the stocks list', 'the funds list'],
+  actionLabels: ['Dashboard', 'Stocks', 'Mutual Funds', 'Show current values', 'the stocks list', 'the funds list', 'Log in', 'Use other email ID'],
   displayName: GROWW_ENTRY.displayName,
   targets: ['holdings'],
   sections: { holdings: GROWW_SECTIONS },
@@ -489,6 +524,9 @@ export const growwAdapter: ProviderAdapter = {
   layouts: ['mobile'],
   views: ['login', 'home', 'accounts', 'security_prompt', 'unknown'],
   maxLoginMode: GROWW_ENTRY.maxLoginMode,
+  // Autofill and auto: a sign-in step with nothing for the app (the landing page, the email choice,
+  // the OTP in autofill) waits for the person.
+  waitsOnLoginSteps: true,
   maxCaptchaAttempts: GROWW_ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: GROWW_ENTRY.loginAttemptLimit,
   blockers: BLOCKERS,
@@ -511,9 +549,22 @@ export const growwAdapter: ProviderAdapter = {
         return { type: 'blocked', reason: 'security_prompt' };
       case 'unknown':
         return { type: 'blocked', reason: 'unknown_page' };
-      case 'login':
-        // The person signs in on Groww's pages. During a read, a sign-in page means the session ended.
+      case 'login': {
+        // During a read, a sign-in page means the session ended.
+        if (goal.kind !== 'login' || goal.mode !== 'auto') return { type: 'needs_user', kind: 'login' };
+        const doc = page.doc;
+        const p = pathOf(page.url);
+        // Auto: the landing page's "Log in/Sign up", then "Use other email ID", each once on its page.
+        const tapped = goal.tapped ?? [];
+        const tap = (sel: string, want: string) => doc.querySelectorAll(sel).length === 1 && signInButton(doc, want, true) && !tapped.includes(sel);
+        if (p === '/' && tap(SEL.landingLogin, 'Log in/Sign up')) return { type: 'click', selector: SEL.landingLogin, label: 'Log in' };
+        if (p === '/login' && !doc.querySelector(SEL.email) && !doc.querySelector(SEL.password) && tap(SEL.otherEmail, 'Use other email ID')) {
+          return { type: 'click', selector: SEL.otherEmail, label: 'Use other email ID' };
+        }
+        // The OTP step: asked in the app, tapped on the keypad.
+        if (p === '/login/device-register' && keypadKeys(doc, SEL.otp)) return { type: 'needs_user', kind: 'otp' };
         return { type: 'needs_user', kind: 'login' };
+      }
     }
     if (overlayShown(page.doc)) return { type: 'blocked', reason: 'unknown_page' };
     if (goal.kind === 'login') return { type: 'ready' };
@@ -528,18 +579,29 @@ export const growwAdapter: ProviderAdapter = {
     return null;
   },
 
-  // Typing only (maxLoginMode user_types), so the engine never fills this. The vault's password field
-  // holds the Groww PIN, which goes in separate boxes, never Groww's login password: only the email
-  // is described, so no mode could type the PIN into the password field.
+  /**
+   * Each sign-in step's own field: the email and NEXT, the login password (never the PIN: the vault's
+   * password field is the PIN) and SUBMIT, or the PIN on the keypad and its done key.
+   */
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login') return null;
     const doc = page.doc;
-    return doc.querySelector(SEL.password) && doc.querySelector('input#login_email2') ? { username: 'input#login_email2', submit: 'button.mint-btn-default' } : null;
+    const p = pathOf(page.url);
+    if (p === '/login' && doc.querySelectorAll(SEL.email).length === 1 && !doc.querySelector(SEL.password) && signInButton(doc, 'NEXT')) {
+      return { username: SEL.email, submit: SEL.loginButton };
+    }
+    if (p === '/login' && doc.querySelectorAll(SEL.password).length === 1 && !doc.querySelector(SEL.email) && signInButton(doc, 'SUBMIT')) {
+      return { loginPassword: SEL.password, submit: SEL.loginButton };
+    }
+    const keys = p === '/login/enter' ? keypadKeys(doc, SEL.pin) : null;
+    return keys ? { passwordKeys: keys, submit: `${SEL.pin} ${SEL.keypad} div[id="numpad98Iddone"]` } : null;
   },
 
-  // The OTP and the PIN are typed by the person on Groww's pages, never by the app.
-  otpForm(): CodeForm | null {
-    return null;
+  // The OTP step: the code goes on the keypad, then the done key.
+  otpForm(page: ParsedPage, c: Classification): CodeForm | null {
+    if (c.view !== 'login' || pathOf(page.url) !== '/login/device-register') return null;
+    const keys = keypadKeys(page.doc, SEL.otp);
+    return keys ? { input: `${SEL.otp} ${SEL.keypad}`, keys, submit: `${SEL.otp} ${SEL.keypad} div[id="numpad98Iddone"]` } : null;
   },
 
   captchaForm(): CaptchaForm | null {
