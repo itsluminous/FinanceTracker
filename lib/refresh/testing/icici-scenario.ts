@@ -17,6 +17,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import { ICICI_SEL } from '../adapters/icici';
 import { FakeHost, fixedSecrets, type FakePage } from './fake-host';
+import type { SecretResolver } from '../secrets';
 import type { LoginTarget } from '../types';
 
 export const ICICI_FIXTURES = path.join(__dirname, '../__fixtures__/icici');
@@ -37,6 +38,8 @@ export const ICICI = {
 };
 
 export interface IciciScenario {
+  /** The saved login the app may fill (autofill tests, made-up values). Unset: none, as in user_types. */
+  secrets?: SecretResolver;
   /** The overview once the eye is tapped: a file in desktop/ or synthetic/. */
   shown?: string;
   /** The Fixed Deposits list. */
@@ -80,7 +83,7 @@ export function iciciHost(clock: FakeClock, sc: IciciScenario = {}): FakeHost {
     // The app opens ICICI's root; ICICI's router shows the login page at /login-page.
     redirects: { [ICICI.start]: ICICI.login },
     // user_types: the app never asks for the saved user ID or password.
-    secrets: fixedSecrets({}),
+    secrets: sc.secrets ?? fixedSecrets({}),
     clock,
   });
 }

@@ -148,7 +148,7 @@ describe('Protean pages', () => {
     expect(proteanAdapter.logout!(p, proteanAdapter.classify(p))).toBeNull();
   });
 
-  it('describes the login form (never filled in user_types) and no OTP field', () => {
+  it('describes the login form (filled in autofill only) and no OTP field', () => {
     const p = parsePage(PROTEAN.login, fixture('login.html'));
     const c = proteanAdapter.classify(p);
     expect(proteanAdapter.loginForm(p, c)).toEqual({

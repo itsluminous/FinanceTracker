@@ -15,6 +15,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import { SBI_SEL } from '../adapters/sbi';
 import { FakeHost, fixedSecrets, type FakePage } from './fake-host';
+import type { SecretResolver } from '../secrets';
 import type { LoginTarget } from '../types';
 
 export const SBI_FIXTURES = path.join(__dirname, '../__fixtures__/sbi');
@@ -38,6 +39,8 @@ export const TXN_HEADER = 'app-one-view div.section.section-border-txn > div.hea
 export const DEPOSIT_HEADER = 'app-one-view div.section.section-border-deposit > div.header';
 
 export interface SbiScenario {
+  /** The saved login the app may fill (autofill tests, made-up values). Unset: none, as in user_types. */
+  secrets?: SecretResolver;
   /** The one-view page with Transaction Accounts open: a file in desktop/ or synthetic/. */
   txn?: string;
   /** The one-view page with Deposits open. */
@@ -86,7 +89,7 @@ export function sbiHost(clock: FakeClock, sc: SbiScenario = {}): FakeHost {
     // The app opens SBI's root; YONO's router shows the login page at /registration/welcome.
     redirects: { [SBI.start]: SBI.login },
     // user_types: the app never asks for the saved username or password.
-    secrets: fixedSecrets({}),
+    secrets: sc.secrets ?? fixedSecrets({}),
     clock,
   });
 }

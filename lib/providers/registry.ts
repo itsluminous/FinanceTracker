@@ -259,7 +259,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   // NPS: the three record keepers.
   {
     // Protean CRA's subscriber site (kupraki's capture, 2026-12-17). PRAN, password, CAPTCHA and a
-    // checkbox, all typed or ticked by the person on Protean's page; no OTP was asked. Every page
+    // checkbox; no OTP was asked. In autofill the app types the PRAN and password, the person the
+    // CAPTCHA and checkbox (adapters/protean.ts). Every page
     // loads from one origin. Its chat, cookie banner, fonts and scripts come from other hosts but
     // are not page loads. The holdings are on Account Statement > Holding Statement.
     id: 'protean_cra',
@@ -270,7 +271,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://cra.nps-proteantech.in'],
     loginUrl: 'https://cra.nps-proteantech.in/CRA/',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['captcha'],

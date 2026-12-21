@@ -17,6 +17,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import { CANARA_SEL } from '../adapters/canara';
 import { FakeHost, fixedSecrets, type FakePage } from './fake-host';
+import type { SecretResolver } from '../secrets';
 import type { LoginTarget } from '../types';
 
 export const CANARA_FIXTURES = path.join(__dirname, '../__fixtures__/canara');
@@ -35,6 +36,8 @@ export const CANARA = {
 };
 
 export interface CanaraScenario {
+  /** The saved login the app may fill (autofill tests, made-up values). Unset: none, as in user_types. */
+  secrets?: SecretResolver;
   /** The page right after login: a file in mobile/ or synthetic/. Default: the landing page with the app notice shown. */
   landing?: string;
   /** The Current & Savings tab. */
@@ -76,7 +79,7 @@ export function canaraHost(clock: FakeClock, sc: CanaraScenario = {}): FakeHost 
     // The app opens Canara's root; Canara's router shows the login page at ?module=login.
     redirects: { [CANARA.start]: CANARA.login },
     // user_types: the app never asks for the saved user ID or password.
-    secrets: fixedSecrets({}),
+    secrets: sc.secrets ?? fixedSecrets({}),
     clock,
   });
 }

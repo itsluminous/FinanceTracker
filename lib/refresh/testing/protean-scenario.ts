@@ -8,6 +8,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import { PROTEAN_SEL } from '../adapters/protean';
 import { FakeHost, fixedSecrets, type FakePage } from './fake-host';
+import type { SecretResolver } from '../secrets';
 import type { LoginTarget } from '../types';
 
 export const PROTEAN_FIXTURES = path.join(__dirname, '../__fixtures__/protean');
@@ -23,6 +24,8 @@ export const PROTEAN = {
 };
 
 export interface ProteanScenario {
+  /** The saved login the app may fill (autofill tests, made-up values). Unset: none, as in user_types. */
+  secrets?: SecretResolver;
   /** The holding page served: a file in desktop/ (default holding.html). */
   holding?: string;
   /** The page after login: the home with the location notice (default), or a file in desktop/. */
@@ -52,7 +55,7 @@ export function proteanHost(clock: FakeClock, sc: ProteanScenario = {}): FakeHos
     },
     redirects: {},
     // user_types: the app never asks for the saved PRAN or password.
-    secrets: fixedSecrets({}),
+    secrets: sc.secrets ?? fixedSecrets({}),
     clock,
   });
 }

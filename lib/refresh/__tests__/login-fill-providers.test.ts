@@ -1,0 +1,114 @@
+/**
+ * "Fill my login, I tap Login" for the providers whose login the app hands over after the fill
+ * (ProviderAdapter.handsOverAfterFill): each one's hand-written sign-in page (made-up, in its
+ * __fixtures__ folder) and a fake host. The app types the saved fields once, taps nothing on the
+ * sign-in page, asks nothing in the app, and the person finishes the login on the page. No browser
+ * and no network. EPFO's own cases are in epfo-engine.test.ts, the engine's in
+ * engine-login-handover.test.ts.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import type { ProviderAdapter } from '../adapter';
+import type { FakeClock } from '../clock';
+import type { SecretResolver } from '../secrets';
+import type { LoginMode, LoginTarget } from '../types';
+import { adapterRig, fills } from '../testing/adapter-rig';
+import { fixedSecrets, type FakeHost } from '../testing/fake-host';
+import { parsePage } from '../testing/fixture-harness';
+import { blockNetwork } from '../testing/network-guard';
+import { stepCodes } from '../testing/rig';
+import { offeredLoginModes, providerById, type ProviderEntry } from '@/lib/providers/registry';
+import { proteanAdapter } from '../adapters/protean';
+import { PROTEAN, PROTEAN_FIXTURES, proteanHost, proteanLogin, proteanPerson, SEL as PROTEAN_SEL } from '../testing/protean-scenario';
+
+blockNetwork();
+
+interface Case {
+  provider: string;
+  adapter: ProviderAdapter;
+  host: (clock: FakeClock, secrets: SecretResolver) => FakeHost;
+  person: (clock: FakeClock, host: FakeHost) => void;
+  login: (mode: LoginMode) => LoginTarget;
+  loginUrl: string;
+  /** The sign-in page as a file, to check the form on its own. */
+  loginFile: string;
+  /** What the app types, in order: the selectors of the vault's fields. */
+  fills: string[];
+  codes: string[];
+}
+
+const CASES: Case[] = [
+  {
+    provider: 'protean_cra',
+    adapter: proteanAdapter,
+    host: (clock, secrets) => proteanHost(clock, { secrets }),
+    person: proteanPerson,
+    login: (loginMode) => proteanLogin('protean-1', { loginMode }),
+    loginUrl: PROTEAN.login,
+    loginFile: path.join(PROTEAN_FIXTURES, 'desktop/login.html'),
+    fills: [PROTEAN_SEL.username, PROTEAN_SEL.password],
+    codes: ['login=done', 'read:holdings=done'],
+  },
+];
+
+/** Made-up values only. */
+function saved(c: Case): SecretResolver {
+  return fixedSecrets({ [c.login('user_types').id]: { username: 'made-up-user', password: 'made-up-pass' } });
+}
+
+function rig(c: Case, mode: LoginMode, person = true) {
+  const r = adapterRig({ adapter: c.adapter, host: (clock) => c.host(clock, saved(c)), logins: [c.login(mode)] });
+  if (person) c.person(r.clock, r.host);
+  return r;
+}
+
+const clicksOn = (h: FakeHost, url: string) => h.log.filter((a) => a.op === 'click' && (a as { url: string }).url === url);
+
+describe.each(CASES)('$provider: fill, then the person finishes on the page', (c) => {
+  it('offers typing and filling, not fully automatic', () => {
+    const entry = providerById(c.provider) as ProviderEntry;
+    expect(offeredLoginModes(entry)).toEqual(['user_types', 'autofill']);
+    expect(c.adapter.maxLoginMode).toBe('autofill');
+    expect(c.adapter.handsOverAfterFill).toBe(true);
+  });
+
+  it('its sign-in page names one field for each saved field, and nothing the vault does not hold', () => {
+    const entry = providerById(c.provider) as ProviderEntry;
+    const page = parsePage(c.loginUrl, fs.readFileSync(c.loginFile, 'utf8'));
+    const cls = c.adapter.classify(page);
+    expect(cls.view).toBe('login');
+    const form = c.adapter.loginForm(page, cls);
+    expect(form).not.toBeNull();
+    const named = (['username', 'password'] as const).filter((k) => typeof form?.[k] === 'string');
+    expect(named).toEqual(entry.secretFields.map((f) => f.field));
+    for (const k of named) expect(page.doc.querySelectorAll(form?.[k] as string)).toHaveLength(1);
+  });
+
+  it('types the saved login once on the sign-in page, taps nothing there and asks nothing in the app', async () => {
+    const r = rig(c, 'autofill');
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(c.codes);
+    expect(fills(r.host)).toEqual(c.fills);
+    expect(clicksOn(r.host, c.loginUrl)).toEqual([]);
+    expect(r.prompter.requests).toEqual([]);
+    expect(r.sink.saves.length).toBeGreaterThan(0);
+    expect(JSON.stringify(r.host.log)).not.toContain('made-up-pass');
+  });
+
+  it('typing types nothing, and fully automatic is run as filling', async () => {
+    const typed = rig(c, 'user_types');
+    expect(stepCodes(await typed.run())).toEqual(c.codes);
+    expect(fills(typed.host)).toEqual([]);
+    const auto = rig(c, 'auto');
+    expect(stepCodes(await auto.run())).toEqual(c.codes);
+    expect(auto.events.find((e) => e.type === 'login_mode')).toMatchObject({ requested: 'auto', used: 'autofill' });
+    expect(clicksOn(auto.host, c.loginUrl)).toEqual([]);
+  });
+
+  it('the person never finishes: login_timeout, the login typed once', async () => {
+    const r = rig(c, 'autofill', false);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_timeout)');
+    expect(fills(r.host)).toEqual(c.fills);
+  });
+});

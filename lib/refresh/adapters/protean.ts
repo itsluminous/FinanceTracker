@@ -11,8 +11,10 @@
  *   Monitoring notice on top: the reader taps its Cancel) --> Account Statement > Holding Statement
  *   --> /CRA/SOTAccountDetails.do (every tier on one page) --> Logout --> /CRA/Log-Off.do.
  *
- * - user_types only: the person types the PRAN, password and CAPTCHA and ticks the checkbox. The
- *   password goes through Protean's script before the post, so the app fills nothing.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ *   the saved PRAN and password into the PRAN form once (Protean's script reads the password from
+ *   that field before the post); the person types the CAPTCHA, ticks the checkbox and taps Submit.
+ *   Not fully automatic: the engine cannot tick a checkbox, and no refused-password page has been seen.
  * - The menu's links are script calls with one-time ID and getName values. The reader clicks the
  *   menu item and never builds a URL. recoverUrl is null.
  * - Protean sends the same HTML to a phone and a desktop: one layout.
@@ -290,7 +292,9 @@ const POST_LOGIN_PATHS = [/^\/CRA\/LogonPwdSuccess\.do$/, /^\/CRA\/LogonHome\.do
 const SEL = {
   // The subscriber login: PRAN, password, CAPTCHA and a checkbox, then Submit (a real form post).
   loginForm: 'form[name="logonPwdForm"]',
-  username: 'form[name="logonPwdForm"] input[name="userID"]',
+  // The page has two forms named logonPwdForm (kupraki's capture, 2026-12-17): the PRAN one is the
+  // one holding passwordId1, so the user ID is the one in that form.
+  username: 'form[name="logonPwdForm"]:has(input[id="passwordId1"]) input[name="userID"]',
   password: 'form[name="logonPwdForm"] input[id="passwordId1"]',
   captchaInput: 'form[name="logonPwdForm"] input[id="captchaVal"]',
   captchaImage: 'td[id="captcha"] img.captch_img',
@@ -387,6 +391,7 @@ export const proteanAdapter: ProviderAdapter = {
   layouts: ['desktop'],
   views: ['login', 'home', 'accounts', 'security_prompt', 'unknown'],
   maxLoginMode: ENTRY.maxLoginMode,
+  handsOverAfterFill: true,
   maxCaptchaAttempts: ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: ENTRY.loginAttemptLimit,
   blockers: BLOCKERS,
@@ -444,7 +449,7 @@ export const proteanAdapter: ProviderAdapter = {
     return null;
   },
 
-  // Described for completeness; with maxLoginMode user_types the engine never fills them.
+  // In autofill the engine types the PRAN and password here once; the CAPTCHA and checkbox are the person's.
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login') return null;
     const doc = page.doc;

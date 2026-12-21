@@ -12,6 +12,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import { MFCENTRAL_SEL } from '../adapters/mfcentral';
 import { FakeHost, fixedSecrets, type FakePage, type Transition } from './fake-host';
+import type { SecretResolver } from '../secrets';
 import type { LoginTarget } from '../types';
 
 export const MFCENTRAL_FIXTURES = path.join(__dirname, '../__fixtures__/mfcentral');
@@ -34,6 +35,8 @@ export const card = (n: number) => `${SEL.cards}:nth-of-type(${n})`;
 export const FUND_TAB = '#portfolio-funds-tabs-tab-2';
 
 export interface MfcScenario {
+  /** The saved login the app may fill (autofill tests, made-up values). Unset: none, as in user_types. */
+  secrets?: SecretResolver;
   /** The SoA list once its Fund House tab is open: a file in mobile/ (default portfolio-soa.html). */
   soa?: string;
   /** The Demat list (default portfolio-demat.html). */
@@ -96,7 +99,7 @@ export function mfcentralHost(clock: FakeClock, sc: MfcScenario = {}): FakeHost 
     },
     redirects: {},
     // user_types: the app never asks for the saved PAN or password.
-    secrets: fixedSecrets({}),
+    secrets: sc.secrets ?? fixedSecrets({}),
     clock,
   });
 }

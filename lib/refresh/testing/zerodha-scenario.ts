@@ -12,6 +12,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import { ZERODHA_SEL } from '../adapters/zerodha';
 import { FakeHost, fixedSecrets, type FakePage } from './fake-host';
+import type { SecretResolver } from '../secrets';
 import type { LoginTarget } from '../types';
 
 export const ZERODHA_FIXTURES = path.join(__dirname, '../__fixtures__/zerodha');
@@ -27,6 +28,8 @@ export const KITE = {
 };
 
 export interface ZerodhaScenario {
+  /** The saved login the app may fill (autofill tests, made-up values). Unset: none, as in user_types. */
+  secrets?: SecretResolver;
   /** The All tab served: a file in mobile/ (default holdings-all.html). */
   all?: string;
   /** The Holdings link lands on the sign-in page: the session ended. */
@@ -68,7 +71,7 @@ export function zerodhaHost(clock: FakeClock, sc: ZerodhaScenario = {}): FakeHos
     },
     redirects: {},
     // user_types: the app never asks for the saved client ID or password.
-    secrets: fixedSecrets({}),
+    secrets: sc.secrets ?? fixedSecrets({}),
     clock,
   });
 }
