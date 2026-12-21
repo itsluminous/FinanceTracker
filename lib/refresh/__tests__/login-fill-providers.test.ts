@@ -172,6 +172,8 @@ describe.each(CASES)('$provider: fill, then the person finishes on the page', (c
     const named = (['username', 'password'] as const).filter((k) => typeof form?.[k] === 'string');
     expect(named).toEqual(entry.secretFields.map((f) => f.field));
     for (const k of named) expect(page.doc.querySelectorAll(form?.[k] as string)).toHaveLength(1);
+    // The saved password goes only into a password box (the engine refuses any other).
+    if (form?.password) expect((page.doc.querySelector(form.password) as HTMLInputElement).type).toBe('password');
   });
 
   it('types the saved login once on the sign-in page, taps nothing there and asks nothing in the app', async () => {
@@ -200,5 +202,17 @@ describe.each(CASES)('$provider: fill, then the person finishes on the page', (c
     const summary = await r.run();
     expect(stepCodes(summary)[0]).toBe('login=failed(login_timeout)');
     expect(fills(r.host)).toEqual(c.fills);
+  });
+});
+
+describe('MF Central: filled only on its sign-in route', () => {
+  it('another signed-out /investor step with the same fields gets no form, so nothing is typed there', () => {
+    const html = fs.readFileSync(path.join(MFCENTRAL_FIXTURES, 'mobile/signin.html'), 'utf8');
+    const onSignin = parsePage(MFC.signin, html);
+    expect(mfcentralAdapter.loginForm(onSignin, mfcentralAdapter.classify(onSignin))).not.toBeNull();
+    const elsewhere = parsePage(MFC.signin.replace('/investor/signin', '/investor/reset'), html);
+    const cls = mfcentralAdapter.classify(elsewhere);
+    expect(cls.view).toBe('login');
+    expect(mfcentralAdapter.loginForm(elsewhere, cls)).toBeNull();
   });
 });

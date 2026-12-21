@@ -279,6 +279,7 @@ const HOME = '/portal/home';
 const PORTFOLIO = '/portal/portfolio';
 const GROUP_ROUTE = /^\/portal\/[A-Za-z0-9._~%-]+\/[A-Za-z0-9]{1,8}$/;
 const SIGNED_OUT = /^\/investor(?:\/[A-Za-z0-9._~%-]+)?$/;
+const SIGNIN = '/investor/signin';
 
 /** Signed in: one profile button in the header and the main menu. */
 function isSignedIn(doc: Document): boolean {
@@ -671,8 +672,9 @@ export const mfcentralAdapter: ProviderAdapter = {
   },
 
   // In autofill the engine types the PAN and password here once; the reCAPTCHA and Sign In are the person's.
+  // Only on the sign-in route: the other /investor steps are signed out too, but none was captured.
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
-    if (c.view !== 'login') return null;
+    if (c.view !== 'login' || pathOf(page.url) !== SIGNIN) return null;
     const doc = page.doc;
     return doc.querySelector(SEL.userId) && doc.querySelector(SEL.password) ? { username: SEL.userId, password: SEL.password, submit: SEL.signIn } : null;
   },
