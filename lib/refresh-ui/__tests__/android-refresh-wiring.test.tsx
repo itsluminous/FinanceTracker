@@ -61,6 +61,10 @@ describe('refresh inside the Android app', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
   });
 
+  beforeEach(() => {
+    screenAwakeCalls.length = 0;
+  });
+
   it('builds the Android platform from the call the app makes', () => {
     const deps = productionRefreshDeps({ client: seeded().client, userId: FAKE_USER_ID, getUnlockedVault: async () => null });
     expect(deps.platform).not.toBeNull();

@@ -84,8 +84,8 @@ The Android app carries the built site inside the APK. It never loads the app's 
 On the phone it matches the status bar to the theme.
 It also has the native parts for the app lock (fingerprint, face or screen lock, and no screenshots while the lock is on) and for opening website links in the app.
 The screens that use them come with the app lock and links work.
-While a refresh runs, the screen does not time out. The power button still turns it off.
-The phone also does not lock itself during a refresh, so press the power button if you put it down.
+While a refresh runs with the app on screen, the screen does not time out. The power button still turns it off.
+The phone also does not lock itself during a refresh. If you put it down, tap Stop or press the power button. Turning the screen off locks the vault (unless Keep unlocked is on), so the app fills no more logins in that run.
 
 You need Node.js 22, JDK 21 and the Android SDK (platform 36).
 
@@ -102,8 +102,9 @@ Releases are built and signed on GitHub. See [docs/android-release.md](docs/andr
 The instrumented tests need a phone or an emulator, and CI does not run them:
 
 ```bash
+npm run build:android
 cd android
-./gradlew --no-daemon connectedDebugAndroidTest
+./gradlew --no-daemon :app:connectedDebugAndroidTest
 ```
 
 ## Technology Stack
