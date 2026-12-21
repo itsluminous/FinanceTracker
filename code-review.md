@@ -119,3 +119,13 @@ Rounds to pass: 3.
 ### Checks on 4c95d90
 
 Every step of .github/workflows/ci.yml exited 0, run locally with `--maxWorkers=2`: npm ci, lint, typecheck, tests (142 files, 2636 passed, 14 skipped), publish script, build with `out/index.html`, check-export; Gradle wrapper unchanged, build and sync, Gradle, check-apk on the debug and release APKs. Red runs for each fix were taken on the code before it, in a throwaway worktree: L1 handover 7 failed, run screen 5, providers 1; L2 6 failed.
+
+## Series F: a failed login is skipped until cleared
+
+Range 396d999..877bd21, built on kupraki's answer of 21 Dec 2026 (DECISIONS.md). Each stage ran in a subagent on claude-sonnet-4.5.
+
+Round F1 (396d999..6b22ee8): 3 findings, 0 blocking, 3 nits (F1-A1 to F1-A3: the notice said "did not go through" after a timeout, and nothing for a site that was down or a saved password that could not be read). Correctness and security clean. Fixed in 877bd21.
+Round F2 (6b22ee8..877bd21, accessibility): 0 findings.
+Rounds to pass: 2.
+
+Red: the new and changed tests run on 4c95d90 failed 20 of 106. Green on 877bd21: every ci.yml step exits 0, 144 files, 2649 tests passed, 14 skipped.

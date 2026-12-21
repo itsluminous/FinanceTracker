@@ -73,6 +73,13 @@ kupraki asked, on v0.0.2, for every provider with a reader to offer the login mo
 
 - **Existing logins keep their mode.** Asked whether existing logins of the eight should move from typing to filling, kupraki answered on 21 Dec 2026: "Keep existing logins as they are". No migration is written; each login can be switched with Change.
 
-## Left to kupraki
+- **Any failed login is skipped until the person allows it (L1-S5).** Asked whether the app should stop filling a saved password the site refused, kupraki replied on 21 Dec 2026: "this does not have to be specific to wrong password. Learn from BankrollTracker project. Essentially any login failure would disable next login." BankrollTracker blocks only a refused login, and only on a bank with an attempt limit (HDFC and PNB here); it lowers a login to typing only after a security prompt. Offered the two ways to apply it to every failure, kupraki chose "Skip the login until the person allows it". Built in 6b22ee8 and 877bd21: for every provider, a login whose newest ended login step failed is skipped by "Retry failed only" and "Full refresh" until the person taps "I checked. Try this login again". This is the existing notice and clear, with a new cause, `login_failed`. No database change.
 
-- **L1-S5: a saved password the site refused is filled again on the next run.** The person taps Login each time, so no extra attempt is made by the app. A fix needs a capture of each provider's refusal page.
+## Decisions to evaluate (the failed-login block)
+
+- **What does not count as a failure:** a run the person stopped, a locked vault (nothing typed), and a provider with no reader. These are the exceptions stated when kupraki chose. Everything else counts, including a maintenance stop, a security prompt (also capped at typing, as before), a session left open and an unreadable saved password.
+- **The block is read from the run history, not from a new stored flag.** It holds on every device that shares the history, and a run that skips the login records the skip, which keeps it blocked. A stored flag would need a change to the device's saved record format (an old record would then read as unreadable and fail closed for every login) or a database column.
+- **The clear is the existing one**, which settles at the newest ended login step on this device. A login done since, on any device, also ends the block.
+- **For HDFC and PNB the attempt count stays.** A clear settles the count, so after a clear the bank gets its full tries again, as BankrollTracker's clear does.
+- **"Retry failed only" is hidden while every failed login is blocked**, as before for a refused login. It returns when the person clears the block.
+- **Review series F ran after the three L rounds.** It is separate work from kupraki's answer, so it got its own rounds: F1 (three lenses) found three wording issues, fixed; F2 clean.

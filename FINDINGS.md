@@ -26,7 +26,7 @@ HIGH for the fill on all eight.
 
 - LIVE: on HEAD, each adapter's `loginForm`, run on kupraki's real sign-in page, names exactly the saved fields. Each selector matches one element, and each password box is `type=password`. The pages were read locally, one provider per call. Nothing from them is in git, fixtures, logs or evidence.
 - LIVE: dev-preview runs on made-up vault entries and stand-in pages filled EPFO and Zerodha, tapped nothing, and finished once the person did the rest. HDFC still finishes in Fully automatic.
-- LIVE: every ci.yml step exits 0 on 4c95d90, with 2636 tests passing. Each fix was red on the code before it.
+- LIVE: every ci.yml step exits 0 on 877bd21, with 2649 tests passing. Each fix was red on the code before it.
 - INFERRED: the Android WebView does the same. It was not driven, and the fake host stands in for it.
 
 The falsifier: a real sign-in page where a selector matches no element or two, or where the password box is not `type=password`. In that case the engine types nothing and the person types the login.
@@ -50,7 +50,7 @@ Details: DECISIONS.md, "Decisions: login modes for every provider with a reader"
 
 - Answered by kupraki on 21 Dec 2026: existing logins of the eight keep their mode ("Keep existing logins as they are"). No migration.
 - Fully automatic for any of the eight, once its refusal pages are captured?
-- L1-S5: should the app stop filling a saved password that the site refused, until the person saves a new one?
+- Answered by kupraki on 21 Dec 2026: any failed login, of any provider, is now skipped until kupraki taps "I checked. Try this login again" (6b22ee8, 877bd21). A cancelled run, a locked vault and a provider with no reader do not count.
 
 ## Evidence
 
@@ -59,7 +59,7 @@ Details: DECISIONS.md, "Decisions: login modes for every provider with a reader"
 - `settings-accounts-after.png`, `settings-change-epfo-after.png`, `settings-change-sheet-epfo-after.png`, `settings-change-sheet-hdfc-after.png`.
 - `hdfc-fill-default.png`, `hdfc-auto-finished.png`, `hdfc-auto-unchanged.png`.
 - `login-modes-before-after.txt`: offered and default modes per provider, before and after.
-- `ci-results.txt`. `code-review.md`, Series L: 3 rounds, clean on round L3.
+- `ci-results.txt`. `code-review.md`: Series L, 3 rounds, clean on L3; Series F, 2 rounds, clean on F2.
 
 ## Residuals
 
@@ -68,4 +68,5 @@ Details: DECISIONS.md, "Decisions: login modes for every provider with a reader"
 - No "before" screenshot of the Add dialog was captured. The before state is the registry diff in `login-modes-before-after.txt`.
 - The local EPFO and ICICI capture tests fail with ENOENT on this machine, where a capture file they expect is missing. The CI-style run skips them.
 - `verify_20261224_logins_fill_by_default.sql` holds only right after that migration. Once an EPFO or other login is saved at filling, its "no other provider" row reads false. The migration files were not edited.
+- The failed-login block lives in the run history (the last 7 days). A login with no refresh at all for 7 days is tried again. A clear made on one device holds there; another device still skips the login until a login is done.
 - Dev-preview page nits: contrast, landmarks and no status role. These match the sibling dev pages. Pre-existing: no warning near the end of the 5 minutes.
