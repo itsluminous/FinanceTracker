@@ -84,6 +84,7 @@ The Android app carries the built site inside the APK. It never loads the app's 
 On the phone it matches the status bar to the theme.
 It also has the native parts for the app lock (fingerprint, face or screen lock, and no screenshots while the lock is on) and for opening website links in the app.
 The screens that use them come with the app lock and links work.
+While a refresh runs, the screen does not time out. The power button still turns it off.
 
 You need Node.js 22, JDK 21 and the Android SDK (platform 36).
 
