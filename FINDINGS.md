@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Eight more providers now offer "Fill my login, I tap Login" in the Add dialog and under "Logs in:" with Change. The screens are unchanged. New logins start at filling, and existing logins keep their mode. Branch pf-login-modes-all, on 8ea72fe (v0.0.2), committed and not pushed.
+Eight more providers now offer "Fill my login, I tap Login" in the Add dialog and under "Logs in:" with Change. The screens are unchanged. New logins start at filling, and existing logins keep their mode. **Status: on GitHub main.** kupraki said "Push to main now"; pf-login-modes-all was merged with origin/main (bf9d9d2, no conflicts) and pushed as f37e8f4, a fast-forward with no force and no PR. Any failed login is also skipped until kupraki clears it.
 
 | Provider | Highest mode | Why not higher |
 |---|---|---|
@@ -26,14 +26,14 @@ HIGH for the fill on all eight.
 
 - LIVE: on HEAD, each adapter's `loginForm`, run on kupraki's real sign-in page, names exactly the saved fields. Each selector matches one element, and each password box is `type=password`. The pages were read locally, one provider per call. Nothing from them is in git, fixtures, logs or evidence.
 - LIVE: dev-preview runs on made-up vault entries and stand-in pages filled EPFO and Zerodha, tapped nothing, and finished once the person did the rest. HDFC still finishes in Fully automatic.
-- LIVE: every ci.yml step exits 0 on 877bd21, with 2649 tests passing. Each fix was red on the code before it.
+- LIVE: every ci.yml step that runs locally exits 0 on the pushed merge f37e8f4, with 2654 tests passing; `out/index.html` and check-export pass. Each fix was red on the code before it. The secrets check and the push-only APK job run on GitHub.
 - INFERRED: the Android WebView does the same. It was not driven, and the fake host stands in for it.
 
 The falsifier: a real sign-in page where a selector matches no element or two, or where the password box is not `type=password`. In that case the engine types nothing and the person types the login.
 
 ## Recommendation
 
-Merge as is. Revisit Fully automatic per provider only once that provider's wrong-password and wrong-CAPTCHA pages are captured.
+Watch the GitHub CI run on f37e8f4. Revisit Fully automatic per provider only once that provider's wrong-password and wrong-CAPTCHA pages are captured.
 
 ## Decisions to evaluate
 
