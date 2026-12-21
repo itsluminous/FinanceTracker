@@ -23,6 +23,8 @@ import { iciciAdapter } from '../adapters/icici';
 import { ICICI, ICICI_FIXTURES, iciciHost, iciciLogin, iciciPerson, SEL as ICICI_SEL } from '../testing/icici-scenario';
 import { sbiAdapter } from '../adapters/sbi';
 import { SBI, SBI_FIXTURES, sbiHost, sbiLogin, sbiPerson, SEL as SBI_SEL } from '../testing/sbi-scenario';
+import { canaraAdapter } from '../adapters/canara';
+import { CANARA, CANARA_FIXTURES, canaraHost, canaraLogin, canaraPerson, SEL as CANARA_SEL } from '../testing/canara-scenario';
 import { PROTEAN, PROTEAN_FIXTURES, proteanHost, proteanLogin, proteanPerson, SEL as PROTEAN_SEL } from '../testing/protean-scenario';
 
 blockNetwork();
@@ -73,6 +75,17 @@ const CASES: Case[] = [
     loginUrl: SBI.login,
     loginFile: path.join(SBI_FIXTURES, 'synthetic/login.html'),
     fills: [SBI_SEL.username, SBI_SEL.password],
+    codes: ['login=done', 'read:balances=done', 'read:deposits=done'],
+  },
+  {
+    provider: 'canara',
+    adapter: canaraAdapter,
+    host: (clock, secrets) => canaraHost(clock, { secrets }),
+    person: canaraPerson,
+    login: (loginMode) => canaraLogin('canara-1', { loginMode }),
+    loginUrl: CANARA.login,
+    loginFile: path.join(CANARA_FIXTURES, 'mobile/login.html'),
+    fills: [CANARA_SEL.username, CANARA_SEL.password],
     codes: ['login=done', 'read:balances=done', 'read:deposits=done'],
   },
 ];

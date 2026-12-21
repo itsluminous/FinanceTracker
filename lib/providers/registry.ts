@@ -230,8 +230,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     reader: 'ported',
   },
   {
-    // Canara retail net banking (kupraki's capture, 2026-12-15). User ID, password and CAPTCHA, then
-    // an OTP, all typed by the person on Canara's page. Every page loads from one origin. Its hidden
+    // Canara retail net banking (kupraki's capture, 2026-12-15). User ID and password (filled by the
+    // app in autofill), CAPTCHA, then an OTP. Every page loads from one origin. Its hidden
     // chat frame (cabprod.gupshup.io) and its fonts and images are not page loads.
     id: 'canara',
     categories: ['banks'],
@@ -241,7 +241,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://online.canarabank.bank.in'],
     loginUrl: 'https://online.canarabank.bank.in/',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],

@@ -17,8 +17,11 @@
  * width, and the wide page is unknown to the reader.
  *
  * Rules kept here, not in the engine:
- * - user_types only (registry maxLoginMode). The person types the user ID, password, CAPTCHA and OTP
- *   on Canara's page. The app fills and clicks nothing until the address says logged in.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ *   the saved user ID and password into the visible sign-in fields once (never the hidden
+ *   "remembered" copies the page also holds); the person types the CAPTCHA, taps LOGIN and types
+ *   the OTP. The app taps nothing until the address says logged in. Not fully automatic: no
+ *   refused-password or wrong-CAPTCHA page has been seen.
  * - What is read: the Account Summary's Current & Savings tab (balances) and its Term Deposits tab
  *   (deposits). The summary shows no holder, only a name, so every row is the signed-in person's own:
  *   Canara lists the accounts of the customer who logged in (kupraki has no joint Canara account).
@@ -59,6 +62,8 @@ const SEL = {
   // Login and OTP pages.
   username: '[id="login_username"] input[name="username"]',
   password: 'input[id="login_password|input"]',
+  // The LOGIN oj-button's own button (kupraki's capture, 2026-12-15). The person's tap, never the app's.
+  loginSubmit: 'oj-button[id="login-button"] > button',
   otp: 'input[id="otp|input"]',
   // Every logged-in page.
   loggedIn: 'body.RETAIL',
@@ -390,6 +395,7 @@ export function makeCanaraAdapter(site: CanaraSite): ProviderAdapter {
     layouts: ['mobile'],
     views: ['login', 'otp', 'home', 'accounts', 'security_prompt', 'unknown'],
     maxLoginMode: site.maxLoginMode,
+    handsOverAfterFill: true,
     maxCaptchaAttempts: site.maxCaptchaAttempts,
     loginAttemptLimit: site.loginAttemptLimit,
     maxLogoutClicks: 2,
@@ -475,9 +481,12 @@ export function makeCanaraAdapter(site: CanaraSite): ProviderAdapter {
       return null;
     },
 
-    // user_types: the engine never fills Canara's form, so none is described.
-    loginForm(): LoginForm | null {
-      return null;
+    // In autofill the engine types the user ID and password here once; the CAPTCHA and LOGIN are the person's.
+    loginForm(page: ParsedPage, c: Classification): LoginForm | null {
+      if (c.view !== 'login') return null;
+      const doc = page.doc;
+      if (doc.querySelectorAll(SEL.username).length !== 1 || doc.querySelectorAll(SEL.password).length !== 1) return null;
+      return { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
     },
 
     otpForm(): CodeForm | null {
