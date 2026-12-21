@@ -35,6 +35,10 @@ function host(clock: FakeClock, secrets: SecretResolver = SAVED, o: { sessionOpe
     [EPFO.home]: { html: read('desktop/home.html'), title: 'EPFO | Member Passbook | Home' },
     [SECURITY_URL]: { html: read('desktop/security-prompt.html'), title: 'EPFO | Member Passbook | Home' },
     [EPFO.loggedOut]: { html: read('synthetic/passbook-logged-out.html'), title: 'EPFO | Member Passbook' },
+    // The OTP modal drawn into the same document (same URL and load), as EPFO's real page does.
+    'epfo:otp-in-place': { html: read('synthetic/passbook-login-otp.html'), title: 'EPFO | Member Passbook' },
+    // The sign-in form, drawn in place after an intro.
+    'epfo:form': { html: read('synthetic/passbook-login.html'), title: 'EPFO | Member Passbook' },
   };
   return new FakeHost({
     pages,
@@ -113,12 +117,89 @@ describe('hand-over login (fill, then the person finishes on the page)', () => {
     expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
   });
 
-  it('a sign-in page with no form the app can fill: it looks three times, types nothing, and tells the person to type the login', async () => {
+  it('a sign-in page whose form is not drawn yet: it waits for it, types nothing, and does not give up', async () => {
     const r = rig({ loginHtml: LOGIN_HTML.replace('id="password"', 'id="not-the-password"') });
     const summary = await r.run();
     expect(fills(r.host)).toEqual([]);
-    expect(loginHints(r)).toEqual(['handover_wait', 'handover_not_filled']);
+    // Still waiting when the person logs in by hand 40 polls later (an intro with its own Login).
+    expect(loginHints(r)).toEqual(['handover_wait']);
     expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+  });
+
+  it('a form drawn after an intro the person taps (the MF Central shape): it waits past three polls, then fills it', async () => {
+    const r = rig({ loginHtml: LOGIN_HTML.replace('id="password"', 'id="not-the-password"'), noPerson: true });
+    // Ten seconds on the intro, then the site draws the form in place and the person goes on.
+    void r.clock.sleep(10_000).then(() => {
+      r.host.pageMorph('epfo:form');
+      person(r.clock, r.host);
+    });
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
+    expect(loginHints(r)).toEqual(['handover_wait', 'handover_filled', 'handover_finish']);
+  });
+
+  it('an OTP step drawn in place: the filled hint stays, which already covers it', async () => {
+    const r = rig({ noPerson: true });
+    void r.clock.sleep(20_000).then(() => {
+      r.host.pageMorph('epfo:otp-in-place');
+      return r.clock.sleep(20_000).then(() => r.host.userNavigate(EPFO.home));
+    });
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(loginHints(r)).toEqual(['handover_wait', 'handover_filled']);
+  });
+
+  it('a password box switched to text after the read and before the typing: the password is not typed', async () => {
+    const shown = LOGIN_HTML.replace('<input type="password" class="form-control form-control-login" id="password"', '<input type="text" class="form-control form-control-login" id="password"');
+    const r = rig({ fills: { [EPFO.login]: { [SEL.username]: { morph: 'epfo:shown' } } } });
+    (r.host as unknown as { cfg: { pages: Record<string, FakePage> } }).cfg.pages['epfo:shown'] = { html: shown, title: 'EPFO | Member Passbook' };
+    await r.run();
+    expect(fills(r.host)).toEqual([SEL.username]);
+    expect(loginHints(r)).toContain('handover_not_filled');
+  });
+
+  it('a sign-in page saying the login was refused: nothing typed, the person is told to type it', async () => {
+    const refused: ProviderAdapter = { ...handOver, classify: (p) => ({ ...epfoAdapter.classify(p), ...(p.url === EPFO.login ? { notice: 'bad_credentials' as const } : {}) }) };
+    const r = rig({ adapter: refused });
+    await r.run();
+    expect(fills(r.host)).toEqual([]);
+    expect(loginHints(r)).toEqual(['handover_wait', 'handover_not_filled']);
+  });
+
+  it('a sign-in page saying the account is locked: nothing typed, the step fails as locked', async () => {
+    const locked: ProviderAdapter = { ...handOver, classify: (p) => ({ ...epfoAdapter.classify(p), ...(p.url === EPFO.login ? { notice: 'locked' as const } : {}) }) };
+    const r = rig({ adapter: locked });
+    const summary = await r.run();
+    expect(fills(r.host)).toEqual([]);
+    expect(stepCodes(summary)[0]).toBe('login=failed(locked)');
+  });
+
+  it('the site moves to another page between the URL poll and the snapshot: nothing typed there', async () => {
+    const r = rig({ noPerson: true });
+    const windows = r.host.windows.bind(r.host);
+    let once = true;
+    r.host.windows = async () => {
+      const w = await windows();
+      if (once && r.host.currentUrl === EPFO.login) {
+        once = false;
+        r.host.userNavigate(EPFO.home);
+      }
+      return w;
+    };
+    const summary = await r.run();
+    expect(fills(r.host)).toEqual([]);
+    expect(stepCodes(summary)[0]).toBe('login=failed(session_open)');
+  });
+
+  it('a page that goes to the home page within a poll of the fill: the step fails and nothing is read', async () => {
+    const r = rig({ noPerson: true });
+    void r.clock.sleep(500).then(() => r.host.userNavigate(EPFO.home));
+    const summary = await r.run();
+    // session_open, reported as layout_changed because the password was already typed (counted).
+    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
+    expect(r.sink.saves).toEqual([]);
   });
 
   it('a selector that matches two fields: nothing is typed (the native fill would take the first)', async () => {

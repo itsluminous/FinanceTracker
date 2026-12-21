@@ -234,10 +234,11 @@ interface HandOverFill {
   tries: number;
   looks: number;
   done: boolean;
-  /** The load the fill typed into; a later load of a page not yet logged in is the site's next step. */
+  /** The load and address the fill typed into; a later load or address is the site's next step. */
   filledLoad: string | null;
-  /** The last load the person was told about (handover_finish), so each load is said once. */
-  hintedLoad: string | null;
+  filledUrl: string | null;
+  /** The last load and address the person was told about (handover_finish), so each is said once. */
+  hinted: string | null;
 }
 
 /**
@@ -811,7 +812,7 @@ export class RefreshEngine {
     // on after the fill, to an OTP step or an emptied form (handover_finish), or that it could not
     // fill and they type the login (handover_not_filled).
     await this.needsUser(ctx, 'login', false, 1, 1, deadline, undefined, undefined, ctx.handOver ? 'handover_wait' : undefined);
-    const fill: HandOverFill = { tries: 0, looks: 0, done: false, filledLoad: null, hintedLoad: null };
+    const fill: HandOverFill = { tries: 0, looks: 0, done: false, filledLoad: null, filledUrl: null, hinted: null };
     for (;;) {
       const win = await this.focusedWindow(ctx);
       const url = win?.url ?? null;
@@ -824,21 +825,26 @@ export class RefreshEngine {
       if (url && this.isAllowedUrl(ctx.adapter, url) && ctx.adapter.urlState(url) === 'pre_login') ctx.preLoginPolls += 1;
       else if (ctx.preLoginPolls < 2) ctx.preLoginPolls = 0;
       // Typed only on a page whose URL is the provider's sign-in page, never on one the URL does not place.
+      let justFilled = false;
       if (ctx.handOver && !fill.done && url && this.isAllowedUrl(ctx.adapter, url) && ctx.adapter.urlState(url) === 'pre_login') {
         await this.handOverFill(ctx, fill, deadline);
+        // The window was read before the fill: compare a later poll's, never this one's.
+        justFilled = fill.filledLoad !== null;
       }
-      // After the fill, a new load of the page that is not yet logged in is the site's next step (an
-      // OTP) or its form shown again, empty (a refused CAPTCHA or password): say so once per load.
-      // The saved login is not typed again.
-      if (ctx.handOver && fill.filledLoad !== null && win && win.loadId !== fill.filledLoad && win.loadId !== fill.hintedLoad && url && this.isAllowedUrl(ctx.adapter, url) && ctx.adapter.urlState(url) !== 'post_login') {
-        fill.hintedLoad = win.loadId;
-        await this.needsUser(ctx, 'login', false, 1, 1, deadline, undefined, undefined, 'handover_finish');
+      // After the fill, a new load or a new address of a page not yet logged in is the site's next
+      // step (an OTP page) or its form shown again, empty (a refused CAPTCHA or password): say so
+      // once for each. A step drawn in place is covered by the filled hint. Nothing is typed again.
+      if (ctx.handOver && !justFilled && fill.filledLoad !== null && win && url && this.isAllowedUrl(ctx.adapter, url) && ctx.adapter.urlState(url) !== 'post_login') {
+        const where = `${win.loadId} ${url}`;
+        if ((win.loadId !== fill.filledLoad || url !== fill.filledUrl) && where !== fill.hinted) {
+          fill.hinted = where;
+          await this.needsUser(ctx, 'login', false, 1, 1, deadline, undefined, undefined, 'handover_finish');
+        }
       }
       if (url && this.isAllowedUrl(ctx.adapter, url) && ctx.adapter.urlState(url) === 'post_login') {
         // Logged in without ever showing a sign-in page: a session was still open (perhaps
         // another login's, reached by a late client-side redirect). Nothing is read.
-        // (A hand-over login that filled the form did show one, even if the person was in quickly.)
-        if (ctx.preLoginPolls < 2 && !ctx.sawLoginForm) {
+        if (ctx.preLoginPolls < 2) {
           this.cleared(ctx, 'page_moved_on');
           fail('session_open');
         }
@@ -863,11 +869,13 @@ export class RefreshEngine {
    * login is filled and finishes it on the page.
    * Fails closed, whatever the adapter returns:
    * - the page must be the sign-in page by its URL and its markup (view login, no locked notice);
-   * - each named selector must match exactly one element, and the password's must be a password box;
-   * - a page still loading, changing, or with no such form is looked at again on a later poll, at
-   *   most HANDOVER_FILL_TRIES times; a page that changed mid-fill is filled again in full;
-   * - a field not drawn, a blocker, a refused lock, or the tries or looks used up types nothing
-   *   more, and the person is told to type the login (handover_not_filled);
+   * - each named selector must match exactly one element, and the password's must be a password box,
+   *   on the page read here and again on the page the host types on;
+   * - a page still loading or with no form yet is looked at again on every poll; a page that changed
+   *   mid-fill is filled again in full, at most HANDOVER_FILL_TRIES times; a form whose fields fail
+   *   the checks above is looked at at most HANDOVER_FILL_TRIES times;
+   * - a field not drawn, a blocker, a refused lock, a refused-login notice, or the tries or looks
+   *   used up types nothing more, and the person is told to type the login (handover_not_filled);
    * - a security prompt stops the login (capped as anywhere); a vault that cannot give a value fails
    *   the step; any other host error fails the step.
    */
@@ -890,21 +898,32 @@ export class RefreshEngine {
       fail('security_prompt');
     }
     if (r.c.notice === 'locked') fail('locked');
+    // A sign-in page that says the login was refused or is locked out: the saved login is not typed.
+    if (r.c.notice === 'bad_credentials') return giveUp();
     // The snapshot must be of the sign-in page too, not of a page the site moved to since the URL poll.
-    if (r.c.view !== 'login' || r.c.notice === 'bad_credentials' || ctx.adapter.urlState(r.page.url) !== 'pre_login') return;
+    if (r.c.view !== 'login' || ctx.adapter.urlState(r.page.url) !== 'pre_login') return;
     const form = ctx.adapter.loginForm(r.page, r.c);
     const present = form ? (['username', 'password'] as const).filter((k) => typeof form[k] === 'string' && form[k] !== '') : [];
-    if (!form || present.length === 0 || !present.every((k) => oneFillTarget(r.page.doc, form[k] as string, k))) {
+    // No form yet (an intro with the site's own Login, a field still drawing): wait for it.
+    if (!form || present.length === 0) return;
+    // A form whose fields the engine will not type into (two matches, a password box shown as text).
+    if (!present.every((k) => oneFillTarget(r.page.doc, form[k] as string, k))) {
       fill.looks += 1;
       return;
     }
     ctx.sawLoginForm = true;
     fill.tries += 1;
+    // Checked again on the page the host types on: it may have re-rendered since the read above.
+    const stillFits = (k: 'username' | 'password') => (now: Read) => {
+      if (now.c.view !== 'login' || now.c.notice !== undefined || ctx.adapter.urlState(now.page.url) !== 'pre_login') return false;
+      const again = ctx.adapter.loginForm(now.page, now.c);
+      return again?.[k] === form[k] && oneFillTarget(now.page.doc, form[k] as string, k);
+    };
     let filled = false;
     try {
       filled = await this.withPageLock(ctx, async () => {
         for (const k of present) {
-          if (!(await this.fillOnSamePage(ctx, r.state, form[k] as string, secretRef(ctx.login.id, k), k === 'username' ? 'Fill username' : 'Fill password'))) return false;
+          if (!(await this.fillOnSamePage(ctx, r.state, form[k] as string, secretRef(ctx.login.id, k), k === 'username' ? 'Fill username' : 'Fill password', { fits: stillFits(k) }))) return false;
         }
         // Marked only once every field is in: a page that changed mid-fill is filled again in full.
         for (const k of present) ctx.credentialsFilled.add(k);
@@ -920,6 +939,7 @@ export class RefreshEngine {
     if (!filled) return;
     fill.done = true;
     fill.filledLoad = r.state.loadId;
+    fill.filledUrl = r.page.url;
     await this.needsUser(ctx, 'login', false, 1, 1, deadline, undefined, undefined, 'handover_filled');
   }
 
@@ -1528,11 +1548,13 @@ export class RefreshEngine {
     selector: string,
     value: string | SecretRef,
     label: string,
-    opts: { countPassword?: boolean; shown?: string } = {},
+    opts: { countPassword?: boolean; shown?: string; fits?: (now: Read) => boolean } = {},
   ): Promise<boolean> {
     await this.settle(ctx);
     const now = await this.read(ctx);
     if (!SAME(now.state, expect)) return false;
+    // The caller's own check of the page about to be typed on (a hand-over fill): treated as a change.
+    if (opts.fits && !opts.fits(now)) return false;
     const el = now.page.doc.querySelector(selector);
     if (!el || !isTargetActionable(el)) fail('layout_changed');
     if (opts.shown !== undefined && !now.page.doc.querySelector(opts.shown)) fail('layout_changed');
@@ -2254,8 +2276,8 @@ const MAX_PASSWORD_STEP_SETTLE_MS = 3_000;
 /** In autofill, a login page with nothing to fill gets at least this long, even late in the login window. */
 const LOGIN_STEP_GRACE_MS = 60_000;
 /**
- * A hand-over login's fill tries on pages that changed under it, and its looks at a sign-in page
- * with no form it can fill, before it gives up and the person types.
+ * A hand-over login's fill tries on pages that changed under it, and its looks at a sign-in form
+ * whose fields it will not type into, before it gives up and the person types.
  */
 const HANDOVER_FILL_TRIES = 3;
 /** One control on one document: enough for popups the page shows one after another in place. */

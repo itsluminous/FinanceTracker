@@ -42,12 +42,6 @@ export interface RunScreenProps {
   afterSummary?: ReactNode;
 }
 
-/**
- * The provider page itself, filling the space under the bar. The page is shared: the person can use
- * it the whole time, and automation keeps going. Only while the app types a login does native
- * lock it (the engine's page lock), which the bar announces.
- */
-
 /** The hint under a login prompt, by what the person does on the page (LoginHelp; none in user_types). */
 const LOGIN_HINT: Record<LoginHelp | 'none', string> = {
   none: 'refresh.bankPage.loginHint',
@@ -58,6 +52,12 @@ const LOGIN_HINT: Record<LoginHelp | 'none', string> = {
   handover_finish: 'refresh.bankPage.loginHintHandoverFinish',
   handover_not_filled: 'refresh.bankPage.loginHintHandoverNotFilled',
 };
+
+/**
+ * The provider page itself, filling the space under the bar. The page is shared: the person can use
+ * it the whole time, and automation keeps going. Only while the app types a login does native
+ * lock it (the engine's page lock), which the bar announces.
+ */
 
 function PageArea({ view, BankPage }: { view: RunView; BankPage: ComponentType<BankPageProps> }) {
   return (
@@ -302,8 +302,9 @@ export function RunScreen(props: RunScreenProps) {
           </Button>
         </div>
         {/* One live region that stays mounted: each hint is read when it appears or changes (the login
-            hint changes mid-login, and the step line reads the same for every mode). The countdown
-            inside is role=timer with aria-live=off, so its ticks are not read. */}
+            hint changes mid-login). While the app types a login under the lock the step line changes
+            too, so the lock is read twice, as in fully automatic. The countdown inside is role=timer
+            with aria-live=off, so its ticks are not read. */}
         <div role="status" data-testid="run-hint" className="empty:sr-only">
           {hint}
         </div>

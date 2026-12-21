@@ -30,6 +30,7 @@ import { FakeHost, type FakePage, type Transition } from '@/lib/refresh/testing/
 import type { BankPageProps, RefreshDeps, RefreshPlatform } from '@/lib/refresh-ui/deps';
 import { vaultUnlocker } from '@/lib/refresh-ui/vault-resolver';
 import { defaultLoginMode, offeredLoginModes, providerById, type LoginMode, type ProviderEntry } from '@/lib/providers/registry';
+import { rt } from '@/lib/refresh-ui/i18n';
 import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
 import { SHAPE_URLS, type ShapeId } from './urls';
 
@@ -95,10 +96,10 @@ button,input[type=submit]{padding:6px 14px;background:#1e3a5f;color:#fff;border:
 img{max-width:120px}
 </style>`;
 
-/** The page's HTML with each field the app filled marked as filled, showing dots, never its value. */
+/** The login modes by the names Settings shows (accounts.loginMode.*). */
+const MODE_NAME: Record<LoginMode, string> = { user_types: rt('accounts.loginMode.user_types'), autofill: rt('accounts.loginMode.autofill'), auto: rt('accounts.loginMode.auto') };
 
-/** The login modes by the names Settings shows. */
-const MODE_NAME: Record<LoginMode, string> = { user_types: 'I type the login', autofill: 'Fill my login, I tap Login', auto: 'Fully automatic' };
+/** The page's HTML with each field the app filled marked as filled, showing dots, never its value. */
 
 function marked(html: string, filled: string[]): string {
   if (filled.length === 0) return html;

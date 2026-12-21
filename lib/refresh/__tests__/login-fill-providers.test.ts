@@ -216,3 +216,28 @@ describe('MF Central: filled only on its sign-in route', () => {
     expect(mfcentralAdapter.loginForm(elsewhere, cls)).toBeNull();
   });
 });
+
+describe('MF Central: its sign-in intro comes first', () => {
+  it('waits on the intro past three polls until the person taps its Login, then fills the form', async () => {
+    const c = CASES.find((x) => x.provider === 'mf_central') as (typeof CASES)[number];
+    const r = adapterRig({
+      adapter: c.adapter,
+      host: (clock) => {
+        const h = c.host(clock, saved(c));
+        const pages = (h as unknown as { cfg: { pages: Record<string, { html: string; title: string }> } }).cfg.pages;
+        pages['mfc:signin-form'] = pages[MFC.signin];
+        pages[MFC.signin] = { html: fs.readFileSync(path.join(MFCENTRAL_FIXTURES, 'mobile/signin-intro.html'), 'utf8'), title: 'MFCentral' };
+        return h;
+      },
+      logins: [c.login('autofill')],
+    });
+    // Ten seconds on the intro, then the person taps Login and the site draws the form in place.
+    void r.clock.sleep(10_000).then(() => {
+      r.host.pageMorph('mfc:signin-form');
+      c.person(r.clock, r.host);
+    });
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(c.codes);
+    expect(fills(r.host)).toEqual(c.fills);
+  });
+});

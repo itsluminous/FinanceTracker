@@ -304,9 +304,9 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
   });
 
   it.each([
-    ['handover_wait', 'The app fills your saved login when the site shows its login form. If the page shows another step first, such as its own Login button, do that step.'],
-    ['handover_filled', "The app filled your saved login on the page. Do the rest there: type or tick anything else it asks for, such as a CAPTCHA or a date of birth, then tap the site's own Login button."],
-    ['handover_finish', 'Finish the login on the page, such as an OTP or a notice to close. If the site shows its login form empty again, type your login there.'],
+    ['handover_wait', 'The app fills your saved login when the site shows its login form. If the page asks for something first, such as a tap on its Login button, do that.'],
+    ['handover_filled', "The app filled your saved login on the page. The rest is yours: type or tick what the page asks for, such as a CAPTCHA, a date of birth or an OTP, and tap the site's own buttons. The app fills nothing more."],
+    ['handover_finish', 'Finish the step the site shows on the page, such as typing an OTP or closing a notice. If its login form is empty again, type your login there.'],
     ['handover_not_filled', 'The app could not fill your saved login. Type it on the page and finish the login there.'],
   ] as const)('a hand-over login (%s): its own hint, in the one status region', (loginHelp, text) => {
     const clock = new FakeClock();
@@ -337,6 +337,7 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
       clock,
     );
     expect(screen.getByTestId('bar-step')).not.toHaveTextContent('Needs you');
+    expect(screen.getByTestId('bar-step')).toHaveTextContent('Typing the login');
     expect(screen.getByTestId('page-locked')).toHaveTextContent('The page is locked for a moment while the app types the login.');
   });
 
