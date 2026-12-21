@@ -14,9 +14,12 @@
  * from api.onlineyono.sbi.bank.in. The app loads pages only from yonoretail.sbi.bank.in.
  *
  * Rules kept here, not in the engine:
- * - user_types only (registry maxLoginMode). The person types the username, password, CAPTCHA and
- *   OTP on SBI's page. The password is encrypted by SBI's script before it is sent and the OTP is
- *   six boxes, so the app fills and clicks nothing until the URL says logged in.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ *   the saved username and password into the sign-in form once (SBI's script encrypts the password
+ *   from that field when Login is tapped); the person types the CAPTCHA, taps Login and types the
+ *   OTP in its six boxes, which the engine's fill cannot drive. The app taps nothing until the URL
+ *   says logged in. Not fully automatic: the OTP boxes, and no wrong-CAPTCHA page has been seen
+ *   (a refused password shows "Incorrect username or password" and the tries left on the page).
  * - What is read: the one-view page's Transaction Accounts (balances) and Deposits (deposits)
  *   sections. Each is an accordion section the reader opens by its header. Loans are not read.
  *   PPF is not on this page.
@@ -51,6 +54,10 @@ const POST_LOGIN_PATHS = [/^\/home\/landingPage\/homePage\/?$/, /^\/home\/landin
 const SEL = {
   // Login page and its OTP dialog. Angular numbers the input ids, so aria labels are used.
   username: 'input[aria-label="UserName"]',
+  // The password and Login of the form that holds the username (the page's other form is the
+  // mobile-number login). Login is the person's tap; its class changes once the form is valid.
+  password: 'form:has(input[aria-label="UserName"]) input[type="password"]',
+  loginSubmit: 'form:has(input[aria-label="UserName"]) button[class^="login-button"]',
   otpDialog: 'dff-mpin-dialog [role="dialog"]',
   otpBox: 'input.input-value-otp',
   // Every logged-in page has the header's Logout (shown on a wide screen) and the phone menu.
@@ -275,6 +282,7 @@ export function makeSbiAdapter(site: SbiSite): ProviderAdapter {
     layouts: ['desktop'],
     views: ['login', 'otp', 'home', 'accounts', 'security_prompt', 'unknown'],
     maxLoginMode: site.maxLoginMode,
+    handsOverAfterFill: true,
     maxCaptchaAttempts: site.maxCaptchaAttempts,
     loginAttemptLimit: site.loginAttemptLimit,
     maxLogoutClicks: 4,
@@ -352,9 +360,12 @@ export function makeSbiAdapter(site: SbiSite): ProviderAdapter {
       return null;
     },
 
-    // user_types: the engine never fills SBI's form, so none is described.
-    loginForm(): LoginForm | null {
-      return null;
+    // In autofill the engine types the username and password here once; the CAPTCHA and Login are the person's.
+    loginForm(page: ParsedPage, c: Classification): LoginForm | null {
+      if (c.view !== 'login') return null;
+      const doc = page.doc;
+      if (doc.querySelectorAll(SEL.username).length !== 1 || doc.querySelectorAll(SEL.password).length !== 1) return null;
+      return { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
     },
 
     // Six one-digit boxes: no single field the engine could fill. The person types the OTP.

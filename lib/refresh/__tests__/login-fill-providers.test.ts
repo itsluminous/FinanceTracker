@@ -21,6 +21,8 @@ import { offeredLoginModes, providerById, type ProviderEntry } from '@/lib/provi
 import { proteanAdapter } from '../adapters/protean';
 import { iciciAdapter } from '../adapters/icici';
 import { ICICI, ICICI_FIXTURES, iciciHost, iciciLogin, iciciPerson, SEL as ICICI_SEL } from '../testing/icici-scenario';
+import { sbiAdapter } from '../adapters/sbi';
+import { SBI, SBI_FIXTURES, sbiHost, sbiLogin, sbiPerson, SEL as SBI_SEL } from '../testing/sbi-scenario';
 import { PROTEAN, PROTEAN_FIXTURES, proteanHost, proteanLogin, proteanPerson, SEL as PROTEAN_SEL } from '../testing/protean-scenario';
 
 blockNetwork();
@@ -60,6 +62,17 @@ const CASES: Case[] = [
     loginUrl: ICICI.login,
     loginFile: path.join(ICICI_FIXTURES, 'synthetic/login.html'),
     fills: [ICICI_SEL.username, ICICI_SEL.password],
+    codes: ['login=done', 'read:balances=done', 'read:deposits=done'],
+  },
+  {
+    provider: 'sbi',
+    adapter: sbiAdapter,
+    host: (clock, secrets) => sbiHost(clock, { secrets }),
+    person: (clock, host) => sbiPerson(clock, host),
+    login: (loginMode) => sbiLogin('sbi-1', { loginMode }),
+    loginUrl: SBI.login,
+    loginFile: path.join(SBI_FIXTURES, 'synthetic/login.html'),
+    fills: [SBI_SEL.username, SBI_SEL.password],
     codes: ['login=done', 'read:balances=done', 'read:deposits=done'],
   },
 ];

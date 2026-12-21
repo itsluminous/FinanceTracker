@@ -190,8 +190,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     reader: 'ported',
   },
   {
-    // YONO SBI on the web (kupraki's capture, 2026-12-15). Username, password, CAPTCHA, then an OTP,
-    // all typed by the person on SBI's page. The pages load from one origin; the balances come by
+    // YONO SBI on the web (kupraki's capture, 2026-12-15). Username, password (filled by the app in
+    // autofill), CAPTCHA, then an OTP in six boxes. The pages load from one origin; the balances come by
     // XHR from api.onlineyono.sbi.bank.in, which the main-frame origin check does not cover.
     // PPF is not on the page the reader reads, so SBI is listed under banks only.
     id: 'sbi',
@@ -202,7 +202,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://yonoretail.sbi.bank.in'],
     loginUrl: 'https://yonoretail.sbi.bank.in/',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],

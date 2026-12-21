@@ -214,10 +214,12 @@ describeLocalCapture('SBI_CAPTURE_DIR', 'SBI real pages (local capture)', (dir) 
       for (const f of ['real/landing.html', 'real/one-view.html', 'real/one-view-txn.html']) expect(shows(f)).toBe(false);
     });
 
-    it('fills nothing: no login, OTP or CAPTCHA form is described', () => {
+    it('describes only the username and password (filled in autofill), each one field, and no OTP form', () => {
       const p = page('real/login.html');
-      expect(adapter.maxLoginMode).toBe('user_types');
-      expect(adapter.loginForm(p, adapter.classify(p))).toBeNull();
+      expect(adapter.maxLoginMode).toBe('autofill');
+      expect(adapter.loginForm(p, adapter.classify(p))).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit });
+      expect(p.doc.querySelectorAll(SEL.username)).toHaveLength(1);
+      expect(p.doc.querySelectorAll(SEL.password)).toHaveLength(1);
       const otp = page('real/login-otp.html');
       expect(adapter.otpForm(otp, adapter.classify(otp))).toBeNull();
     });

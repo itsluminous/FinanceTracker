@@ -208,10 +208,10 @@ describe('SBI adapter details', () => {
     for (const f of ['synthetic/landing.html', 'synthetic/one-view.html', 'synthetic/one-view-txn.html', 'desktop/one-view-txn.html']) expect(shows(f)).toBe(false);
   });
 
-  it('fills nothing: no login, OTP or CAPTCHA form is described', () => {
+  it('describes only the username and password (filled in autofill), no OTP form', () => {
     const p = page('synthetic/login.html');
-    expect(adapter.maxLoginMode).toBe('user_types');
-    expect(adapter.loginForm(p, adapter.classify(p))).toBeNull();
+    expect(adapter.maxLoginMode).toBe('autofill');
+    expect(adapter.loginForm(p, adapter.classify(p))).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit });
     const otp = page('synthetic/login-otp.html');
     expect(adapter.otpForm(otp, adapter.classify(otp))).toBeNull();
   });
