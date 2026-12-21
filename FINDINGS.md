@@ -68,5 +68,5 @@ Details: DECISIONS.md, "Decisions: login modes for every provider with a reader"
 - No "before" screenshot of the Add dialog was captured. The before state is the registry diff in `login-modes-before-after.txt`.
 - The local EPFO and ICICI capture tests fail with ENOENT on this machine, where a capture file they expect is missing. The CI-style run skips them.
 - `verify_20261224_logins_fill_by_default.sql` holds only right after that migration. Once an EPFO or other login is saved at filling, its "no other provider" row reads false. The migration files were not edited.
-- The failed-login block lives in the run history (the last 7 days). A login with no refresh at all for 7 days is tried again. A clear made on one device holds there; another device still skips the login until a login is done.
+- The failed-login block lives in the run history (the last 7 days). A login with no refresh at all for 7 days is tried again. A clear made on one device holds there; another device still skips the login until it is cleared there too or a login is done.
 - Dev-preview page nits: contrast, landmarks and no status role. These match the sibling dev pages. Pre-existing: no warning near the end of the 5 minutes.
