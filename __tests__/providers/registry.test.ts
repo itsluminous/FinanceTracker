@@ -118,7 +118,8 @@ describe('provider registry', () => {
       expect(p?.categories).toEqual(['endowment']);
       // The date of birth is typed on the insurer's page each time and never saved.
       expect(p?.secretFields.map((s) => s.field)).toEqual(['username']);
-      expect(p?.maxLoginMode).toBe('user_types');
+      // Tata AIA's login name is filled; the date of birth and OTP stay the person's. ABSLI has no reader yet.
+      expect(p?.maxLoginMode).toBe(id === 'tata_aia' ? 'autofill' : 'user_types');
     }
     expect(SECRET_FIELDS).not.toContain('dob' as never);
   });

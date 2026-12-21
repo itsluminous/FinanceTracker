@@ -42,8 +42,9 @@ describe('the endowment reader files', () => {
     expect(ADAPTER_CODE[ABSLI_ENTRY.id]).toBeUndefined();
   });
 
-  it.each(INSURERS)('$dir is user_types only, under endowment plans, with one login field', ({ entry }) => {
-    expect(entry.maxLoginMode).toBe('user_types');
+  it.each(INSURERS)('$dir is typed (or, for Tata AIA, its one field filled), under endowment plans, with one login field', ({ entry }) => {
+    // Tata AIA's login name is filled in autofill; the date of birth and OTP are never saved. ABSLI has no reader yet.
+    expect(entry.maxLoginMode).toBe(entry.id === 'tata_aia' ? 'autofill' : 'user_types');
     expect(entry.categories).toEqual(['endowment']);
     expect(categoryById('endowment')?.covers).toEqual(['endowment_plans']);
     // Only the login name is a field. No date of birth, OTP or password is ever stored for these insurers.

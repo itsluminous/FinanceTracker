@@ -381,8 +381,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   // The date of birth is never saved: there is no field for it.
   {
     // The Tata AIA Life customer portal (kupraki's capture, 2026-12-19). The mobile number, email or
-    // policy number and the date of birth on one form, then a 6-digit OTP, all typed by the person
-    // on the portal's page; no CAPTCHA. Every page loads from one origin. Its page configs, images
+    // policy number (filled by the app in autofill) and the date of birth on one form, then a 6-digit
+    // OTP, typed by the person; no CAPTCHA. Every page loads from one origin. Its page configs, images
     // and analytics come from other hosts, not page loads.
     id: 'tata_aia',
     categories: ['endowment'],
@@ -392,7 +392,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://myinsurance.tataaia.com'],
     loginUrl: 'https://myinsurance.tataaia.com/portfolio/login',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],

@@ -118,10 +118,11 @@ describe('Tata AIA Life reader', () => {
     expect(a.next({ kind: 'login' }, kyc, a.classify(kyc))).toEqual({ type: 'ready' });
   });
 
-  it('never fills the login: the person types the login name, the date of birth and the OTP', () => {
-    expect(a.maxLoginMode).toBe('user_types');
+  it('fills only the login name (autofill): the person types the date of birth and the OTP', () => {
+    expect(a.maxLoginMode).toBe('autofill');
     expect(a.otpForm(at('otp.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toBeNull();
-    expect(a.loginForm(at('login.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toBeNull();
+    expect(a.loginForm(at('login.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toEqual({ username: SEL.username, submit: SEL.loginSubmit });
+    expect(a.loginForm(at('otp.html', 'https://myinsurance.tataaia.com/portfolio/login'), { view: 'login', layout: 'mobile' })).toBeNull();
   });
 
   it('knows only its own origin and paths', () => {

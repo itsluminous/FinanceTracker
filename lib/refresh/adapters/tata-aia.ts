@@ -28,8 +28,10 @@
  * the card's dates are day first and that "Premium Amount" is one annual instalment.
  *
  * Rules kept here, not in the engine:
- * - user_types only: the person types the mobile number or email, the date of birth and the OTP
- *   on the insurer's own page. The app fills nothing and saves no date of birth.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ *   the saved mobile number, email or policy number into the sign-in form once; the person types the
+ *   date of birth, taps Login With OTP and types the OTP. The app saves no date of birth and taps
+ *   nothing until the URL says logged in. Not fully automatic: the date of birth is not in the vault.
  * - One holding per policy (kind endowment_policy), its ref the last 4 digits of the policy number.
  * - The issue date is taken as the start of the premium schedule (the capture shows no risk
  *   commencement date). A next due date off that schedule refuses the plan.
@@ -110,6 +112,10 @@ const SEL = {
   logoutYes: 'button.logout-btn-postive',
   modal: 'div.MuiModal-root',
   kycClose: 'div.MuiModal-root img.rotate-45[alt="close"]',
+  // The sign-in form (kupraki's capture, 2026-12-19): the mobile number, email or policy number,
+  // then the date of birth and "Login With OTP" (the person's tap, never the app's).
+  username: 'input[name="searchOptionValue"]',
+  loginSubmit: 'form:has(input[name="searchOptionValue"]) button:not([type="button"])',
 } as const;
 
 /**
@@ -331,6 +337,7 @@ export const tataAiaAdapter: ProviderAdapter = {
   layouts: ['mobile'],
   views: ['login', 'home', 'accounts', 'security_prompt', 'unknown'],
   maxLoginMode: TATA_AIA_ENTRY.maxLoginMode,
+  handsOverAfterFill: true,
   maxCaptchaAttempts: TATA_AIA_ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: TATA_AIA_ENTRY.loginAttemptLimit,
   // The KYC popup's close, the menu, Logout and Yes.
@@ -401,9 +408,10 @@ export const tataAiaAdapter: ProviderAdapter = {
     return null;
   },
 
-  // The person types the login name and the date of birth on the portal's page: no form to fill.
-  loginForm(): LoginForm | null {
-    return null;
+  // In autofill the engine types the saved login name here once; the date of birth is the person's.
+  loginForm(page: ParsedPage, c: Classification): LoginForm | null {
+    if (c.view !== 'login') return null;
+    return page.doc.querySelectorAll(SEL.username).length === 1 ? { username: SEL.username, submit: SEL.loginSubmit } : null;
   },
 
   // The OTP is typed by the person on the portal's page, never by the app.

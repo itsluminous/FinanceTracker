@@ -13,7 +13,7 @@ import type { FakeClock } from '../clock';
 import type { SecretResolver } from '../secrets';
 import type { LoginMode, LoginTarget } from '../types';
 import { adapterRig, fills } from '../testing/adapter-rig';
-import { fixedSecrets, type FakeHost } from '../testing/fake-host';
+import { FakeHost, fixedSecrets, type FakePage } from '../testing/fake-host';
 import { parsePage } from '../testing/fixture-harness';
 import { blockNetwork } from '../testing/network-guard';
 import { stepCodes } from '../testing/rig';
@@ -29,9 +29,22 @@ import { zerodhaAdapter } from '../adapters/zerodha';
 import { KITE, ZERODHA_FIXTURES, zerodhaHost, zerodhaLogin, zerodhaPerson, SEL as ZERODHA_SEL } from '../testing/zerodha-scenario';
 import { mfcentralAdapter } from '../adapters/mfcentral';
 import { MFC, MFCENTRAL_FIXTURES, mfcentralHost, mfcentralLogin, mfcentralPerson, SEL as MFC_SEL } from '../testing/mfcentral-scenario';
+import { tataAiaAdapter, TATA_AIA_SEL } from '../adapters/tata-aia';
 import { PROTEAN, PROTEAN_FIXTURES, proteanHost, proteanLogin, proteanPerson, SEL as PROTEAN_SEL } from '../testing/protean-scenario';
 
 blockNetwork();
+
+/** Tata AIA's sign-in page and dashboard (made-up, __fixtures__/tata-aia), for its case below. */
+const TATA_FIXTURES = path.join(__dirname, '../__fixtures__/tata-aia');
+const TATA = { login: 'https://myinsurance.tataaia.com/portfolio/login', dashboard: 'https://myinsurance.tataaia.com/portfolio/policy/dashboard' };
+const tataPage = (file: string): FakePage => ({ html: fs.readFileSync(path.join(TATA_FIXTURES, 'mobile', file), 'utf8'), title: 'Tata AIA Life Insurance' });
+const tataHost = (clock: FakeClock, secrets: SecretResolver) =>
+  new FakeHost({ pages: { [TATA.login]: tataPage('login.html'), [TATA.dashboard]: tataPage('dashboard.html') }, clicks: {}, redirects: {}, secrets, clock });
+/** The person types the date of birth, taps Login With OTP and types the OTP: they are on the dashboard. */
+const tataPerson = (clock: FakeClock, host: FakeHost) =>
+  void clock.sleep(20_000).then(() => {
+    if (host.currentUrl === TATA.login) host.userNavigate(TATA.dashboard);
+  });
 
 interface Case {
   provider: string;
@@ -112,6 +125,18 @@ const CASES: Case[] = [
     loginUrl: MFC.signin,
     loginFile: path.join(MFCENTRAL_FIXTURES, 'mobile/signin.html'),
     fills: [MFC_SEL.userId, MFC_SEL.password],
+    codes: ['login=done', 'read:holdings=done'],
+  },
+  {
+    // The vault holds the mobile number, email or policy number only: the date of birth is never saved.
+    provider: 'tata_aia',
+    adapter: tataAiaAdapter,
+    host: tataHost,
+    person: tataPerson,
+    login: (loginMode) => ({ id: 'tata-1', provider: 'tata_aia', label: 'Tata AIA Life', loginMode, memberId: 'member-1' }),
+    loginUrl: TATA.login,
+    loginFile: path.join(TATA_FIXTURES, 'mobile/login.html'),
+    fills: [TATA_AIA_SEL.username],
     codes: ['login=done', 'read:holdings=done'],
   },
 ];
