@@ -15,8 +15,12 @@
  * the four ICICI origins its logout passes through (registry origins).
  *
  * Rules kept here, not in the engine:
- * - user_types only (registry maxLoginMode). The person types the user ID, password and any OTP on
- *   ICICI's page. The app fills and clicks nothing until the URL says logged in.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ *   the saved user ID and password into the User ID tab's fields once; the person taps Login,
+ *   passes ICICI's reCAPTCHA if it asks for a picture puzzle, and types any OTP. The app taps
+ *   nothing until the URL says logged in. Not fully automatic: a reCAPTCHA puzzle or a refused
+ *   password leaves the sign-in page up with the fields filled, which the app cannot tell apart,
+ *   and neither page has been seen.
  * - What is read: the overview's accounts card (balances) and the Fixed Deposits list (deposits).
  *   Neither page says who holds an account, so every row is the signed-in person's own: ICICI lists
  *   only the accounts of the customer who logged in (kupraki has no joint ICICI account).
@@ -56,6 +60,8 @@ const SEL = {
   // Login page.
   username: 'input#user-id[name="username-l"]',
   password: 'input#password[name="password-l"]',
+  // Disabled until ICICI's form says the fields are valid (kupraki's capture, 2026-12-15).
+  loginSubmit: 'button.login-btn[type="submit"]',
   // Every logged-in page has the side menu, which a phone opens with the hamburger.
   sidenav: 'app-side-nav #sidenav',
   menu: '#menu-logo-tablet > img.menu-logo-svg',
@@ -323,6 +329,7 @@ export function makeIciciAdapter(site: IciciSite): ProviderAdapter {
     layouts: ['desktop'],
     views: ['login', 'home', 'accounts', 'fds', 'security_prompt', 'unknown'],
     maxLoginMode: site.maxLoginMode,
+    handsOverAfterFill: true,
     maxCaptchaAttempts: site.maxCaptchaAttempts,
     loginAttemptLimit: site.loginAttemptLimit,
     maxLogoutClicks: 3,
@@ -415,9 +422,12 @@ export function makeIciciAdapter(site: IciciSite): ProviderAdapter {
       return null;
     },
 
-    // user_types: the engine never fills ICICI's form, so none is described.
-    loginForm(): LoginForm | null {
-      return null;
+    // In autofill the engine types the user ID and password here once; Login is the person's tap.
+    loginForm(page: ParsedPage, c: Classification): LoginForm | null {
+      if (c.view !== 'login') return null;
+      const doc = page.doc;
+      if (doc.querySelectorAll(SEL.username).length !== 1 || doc.querySelectorAll(SEL.password).length !== 1) return null;
+      return { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
     },
 
     otpForm(): CodeForm | null {

@@ -19,6 +19,8 @@ import { blockNetwork } from '../testing/network-guard';
 import { stepCodes } from '../testing/rig';
 import { offeredLoginModes, providerById, type ProviderEntry } from '@/lib/providers/registry';
 import { proteanAdapter } from '../adapters/protean';
+import { iciciAdapter } from '../adapters/icici';
+import { ICICI, ICICI_FIXTURES, iciciHost, iciciLogin, iciciPerson, SEL as ICICI_SEL } from '../testing/icici-scenario';
 import { PROTEAN, PROTEAN_FIXTURES, proteanHost, proteanLogin, proteanPerson, SEL as PROTEAN_SEL } from '../testing/protean-scenario';
 
 blockNetwork();
@@ -48,6 +50,17 @@ const CASES: Case[] = [
     loginFile: path.join(PROTEAN_FIXTURES, 'desktop/login.html'),
     fills: [PROTEAN_SEL.username, PROTEAN_SEL.password],
     codes: ['login=done', 'read:holdings=done'],
+  },
+  {
+    provider: 'icici',
+    adapter: iciciAdapter,
+    host: (clock, secrets) => iciciHost(clock, { secrets }),
+    person: iciciPerson,
+    login: (loginMode) => iciciLogin('icici-1', { loginMode }),
+    loginUrl: ICICI.login,
+    loginFile: path.join(ICICI_FIXTURES, 'synthetic/login.html'),
+    fills: [ICICI_SEL.username, ICICI_SEL.password],
+    codes: ['login=done', 'read:balances=done', 'read:deposits=done'],
   },
 ];
 

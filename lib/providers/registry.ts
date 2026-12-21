@@ -163,8 +163,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     reader: 'ported',
   },
   {
-    // ICICI retail net banking (kupraki's capture, 2026-12-15). User ID and password, typed by the
-    // person on ICICI's page; an invisible reCAPTCHA, and an OTP if ICICI asks for one. The pages
+    // ICICI retail net banking (kupraki's capture, 2026-12-15). User ID and password (filled by the
+    // app in autofill), an invisible reCAPTCHA, and an OTP if ICICI asks for one. The pages
     // load from retailnetbanking.icici.bank.in. The other four origins are the ones its logout
     // passes through (a feedback page, then ICICI's logged-out page); the reader reads none of them.
     id: 'icici',
@@ -181,7 +181,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     ],
     loginUrl: 'https://retailnetbanking.icici.bank.in/',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
