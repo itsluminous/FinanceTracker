@@ -27,6 +27,8 @@ import { canaraAdapter } from '../adapters/canara';
 import { CANARA, CANARA_FIXTURES, canaraHost, canaraLogin, canaraPerson, SEL as CANARA_SEL } from '../testing/canara-scenario';
 import { zerodhaAdapter } from '../adapters/zerodha';
 import { KITE, ZERODHA_FIXTURES, zerodhaHost, zerodhaLogin, zerodhaPerson, SEL as ZERODHA_SEL } from '../testing/zerodha-scenario';
+import { mfcentralAdapter } from '../adapters/mfcentral';
+import { MFC, MFCENTRAL_FIXTURES, mfcentralHost, mfcentralLogin, mfcentralPerson, SEL as MFC_SEL } from '../testing/mfcentral-scenario';
 import { PROTEAN, PROTEAN_FIXTURES, proteanHost, proteanLogin, proteanPerson, SEL as PROTEAN_SEL } from '../testing/protean-scenario';
 
 blockNetwork();
@@ -99,6 +101,17 @@ const CASES: Case[] = [
     loginUrl: KITE.login,
     loginFile: path.join(ZERODHA_FIXTURES, 'mobile/login.html'),
     fills: [ZERODHA_SEL.username, ZERODHA_SEL.password],
+    codes: ['login=done', 'read:holdings=done'],
+  },
+  {
+    provider: 'mf_central',
+    adapter: mfcentralAdapter,
+    host: (clock, secrets) => mfcentralHost(clock, { secrets }),
+    person: mfcentralPerson,
+    login: (loginMode) => mfcentralLogin('mfc-1', { loginMode }),
+    loginUrl: MFC.signin,
+    loginFile: path.join(MFCENTRAL_FIXTURES, 'mobile/signin.html'),
+    fills: [MFC_SEL.userId, MFC_SEL.password],
     codes: ['login=done', 'read:holdings=done'],
   },
 ];

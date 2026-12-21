@@ -348,8 +348,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   },
   {
     // MF Central's investor site (kupraki's capture, 2026-12-19, the Android WebView's own user
-    // agent). The PAN, a password and a reCAPTCHA, then a security question, all typed or ticked by
-    // the person on MF Central's pages (it also offers an OTP instead of the password). Every page
+    // agent). The PAN and a password (filled by the app in autofill), a reCAPTCHA, then a security
+    // question, ticked and typed by the person (it also offers an OTP instead of the password). Every page
     // loads from one origin, and the holdings come by XHR from services.mfcentral.com, which the
     // main-frame origin check does not cover. The reCAPTCHA frames and fonts are not page loads.
     id: 'mf_central',
@@ -360,7 +360,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://app.mfcentral.com'],
     loginUrl: 'https://app.mfcentral.com/investor/signin',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],

@@ -10,7 +10,7 @@ describe('the MF Central reader file', () => {
     expect(MFCENTRAL_ENTRY.reader).toBe('ported');
     expect(MFCENTRAL_ENTRY.origins).toEqual(['https://app.mfcentral.com']);
     expect(MFCENTRAL_ENTRY.loginUrl).toBe('https://app.mfcentral.com/investor/signin');
-    expect(MFCENTRAL_ENTRY.maxLoginMode).toBe('user_types');
+    expect(MFCENTRAL_ENTRY.maxLoginMode).toBe('autofill');
     expect(ADAPTER_CODE[MFCENTRAL_ENTRY.id]?.provider).toBe('mf_central');
   });
 

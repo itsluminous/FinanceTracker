@@ -20,10 +20,13 @@
  * layout.
  *
  * Rules kept here, not in the engine:
- * - user_types only (registry maxLoginMode). The person taps "Login", types the PAN, the password
- *   and the answer to the security question, ticks the reCAPTCHA, and taps MF Central's buttons. The
- *   app fills nothing. The notices MF Central shows on the dashboard after login are closed by the
- *   person while signing in; during a read a shown notice or menu stops the step.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). The person taps "Login"
+ *   on the sign-in intro; in autofill the app then types the saved PAN and password into the form
+ *   once (only while it asks for a password, not an OTP), and the person ticks the reCAPTCHA, taps
+ *   Sign In and answers the security question. The app taps nothing until the URL says logged in.
+ *   Not fully automatic: the reCAPTCHA and the security answer are the person's. The notices MF
+ *   Central shows on the dashboard after login are closed by the person while signing in; during a
+ *   read a shown notice or menu stops the step.
  * - MF Central is a transaction and service site. The reader taps only the menu button and its
  *   Portfolio item, the SoA and Demat tabs, the "Fund House wise Details" tab, a fund house's card,
  *   the back arrow, and the profile menu's Logout. It never taps Invest More, a scheme's three-dot
@@ -607,6 +610,7 @@ export const mfcentralAdapter: ProviderAdapter = {
   layouts: ['mobile'],
   views: ['login', 'home', 'accounts', 'security_prompt', 'unknown'],
   maxLoginMode: MFCENTRAL_ENTRY.maxLoginMode,
+  handsOverAfterFill: true,
   maxCaptchaAttempts: MFCENTRAL_ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: MFCENTRAL_ENTRY.loginAttemptLimit,
   blockers: BLOCKERS,
@@ -666,7 +670,7 @@ export const mfcentralAdapter: ProviderAdapter = {
     return null;
   },
 
-  // Described for completeness. With maxLoginMode user_types the engine never fills them.
+  // In autofill the engine types the PAN and password here once; the reCAPTCHA and Sign In are the person's.
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login') return null;
     const doc = page.doc;
