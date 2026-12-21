@@ -265,6 +265,16 @@ export interface ProviderAdapter {
    * Off unless set, so a bank whose login page changed is told at once.
    */
   waitsOnLoginSteps?: boolean;
+  /**
+   * In autofill, the app types the saved fields of the login form (loginForm) once, and the person
+   * does the rest on the provider's page: taps its Login, types its CAPTCHA, OTP or date of birth,
+   * solves its picture puzzle or answers its security question. The engine then waits on the native
+   * URL as in user_types until it says logged in, and clicks nothing on the way. For a provider whose
+   * later login steps the app cannot do itself (an OTP in separate boxes, a reCAPTCHA) or has never
+   * seen (a refused password). A form that never shows means nothing is typed and the person types
+   * as in user_types. Auto is never used for such a provider: it is run as autofill.
+   */
+  handsOverAfterFill?: boolean;
 }
 
 /** One row on a list page. `ref` is a short, value-free key for the row (an index), never page text. */

@@ -12,6 +12,7 @@ import * as path from 'path';
 import type { FakeClock } from '../clock';
 import { EPFO_SEL } from '../adapters/epfo';
 import { FakeHost, fixedSecrets, type FakePage } from './fake-host';
+import type { SecretResolver } from '../secrets';
 import type { LoginTarget } from '../types';
 
 export const EPFO_FIXTURES = path.join(__dirname, '../__fixtures__/epfo');
@@ -36,6 +37,8 @@ export interface EpfoScenario {
   session?: 'ok' | 'expired';
   /** The login page itself redirects to a logged-in page: a session was still open. */
   sessionOpen?: boolean;
+  /** The saved login the app may fill (autofill tests). Unset: none, as in user_types. */
+  secrets?: SecretResolver;
 }
 
 /** The HTML of each page a session shows. */
@@ -79,7 +82,7 @@ export function epfoHost(clock: FakeClock, sc: EpfoScenario = {}, html: EpfoPage
     },
     redirects: sc.sessionOpen ? { [EPFO.login]: EPFO.home } : {},
     // user_types: the app never asks for the saved UAN or password.
-    secrets: fixedSecrets({}),
+    secrets: sc.secrets ?? fixedSecrets({}),
     clock,
   });
 }
