@@ -85,3 +85,37 @@ After 179c043 only docs and the migration files changed. `npx vitest run __tests
 On fb68342, every lane exited 0, each judged by its own log: lint, typecheck, `npm test` (139 files, 2564 passed), publish script (40 passed), build with `out/index.html`, check-export, cap sync, Gradle, check-apk. Logs: `review-*.log`. `npm test` had failed on 5d87f98 because the dev-fake guard in `__tests__/removals.test.ts` counted the new test file under `lib/refresh-ui/__tests__`; fb68342 lets test code through, as `isTestCode` already defines.
 
 On a37d010, the merge of origin/main 6219497 (no conflicts, four vault files), every lane exited 0: `npm test` 139 files, 2568 passed. Its first run failed 5 engine and controller tests by timeout under load (`merge-test-run1.log`); the three files alone passed 85 of 85 (`merge-flaky-isolated.log`) and the whole run passed on rerun. Logs: `merge-*.log`.
+
+## Series L: login modes for every provider with a reader
+
+Range 8ea72fe..4c95d90. Each round ran three reviewers in subagents: correctness, security of the credential path, and accessibility of changed text against the CCRs in mockups/FINDINGS.md. Dispositions per finding are in the worker's local notes; the calls are in DECISIONS.md.
+
+Round L1 (8ea72fe..0f1c328): 27 findings, 0 blocking, 13 should-fix, 14 nits, 2 pre-existing (L1-A8, L1-A9). Fixed in f2b61bb, 186ded0, 51e8b37.
+Round L2 (0f1c328..51e8b37): 16 findings, 12 distinct: 1 blocking (L2-C1, also L2-A1), 4 should-fix, 7 nits, 0 pre-existing. Fixed in 4c95d90, except 2 nits accepted (L2-S3, L2-A4, below).
+Round L3 (51e8b37..4c95d90): 0 findings. Clean from all three. The first two L3 attempts stopped with "model temporarily unavailable" before any reviewer reported; the third ran all three stages on claude-sonnet-4.5.
+Rounds to pass: 3.
+
+### What the rounds changed
+
+- The hand-over fill types a field only when its selector matches exactly one element, and the password only into an INPUT of type password, on the page read and again on the page the host types on (L1-C3, L1-S1, L2-S2).
+- The fill runs only while the snapshot's address is still the sign-in page; MF Central fills only on /investor/signin (L1-S2, L1-S3).
+- A page with no form yet is waited for; MF Central opens on an intro with its own Login (L2-C1, the blocker L1 introduced).
+- A locked notice fails the step; a refused-login notice types nothing (L1-S7, L2-C5).
+- A page that changes mid-fill is filled again in full, at most three times (L1-C1).
+- Four hand-over hints follow what happened: the app fills when the form shows, it filled and the rest is the person's, the page moved on, it could not fill (L1-A1 to L1-A5, L2-A2, L2-C3, L2-C4).
+- A quick login after the fill is still read as a session left open (L1-C5 undone in L2, fails closed).
+- Settings says provider or site instead of bank (L1-A4, L2-A5).
+
+### Accepted or left open
+
+- L1-A6: the not-filled hint says nothing was filled, though one field may have been. In the common case nothing was typed.
+- L1-S5: a saved password the site refused is filled again on the next run. The person taps Login each time, and no refusal page of the eight providers was captured. kupraki's call.
+- L2-S3: no hand-over adapter reports a locked or refused notice yet, for the same reason.
+- L2-A4: the lock is spoken by the step line and the status region, as in fully automatic.
+- L1-A7: the dev page's contrast and landmarks match its two sibling dev pages.
+- L1-A8 (no warning near the end of the 5 minutes) and L1-A9 (the "Fill username" step label): pre-existing.
+- L1-C10: `verify_20261224_logins_fill_by_default.sql` checks only hold right after that migration; once a new EPFO or other login is saved at filling, "no other provider was moved to filling" reads false. The migration files were not edited.
+
+### Checks on 4c95d90
+
+Every step of .github/workflows/ci.yml exited 0, run locally with `--maxWorkers=2`: npm ci, lint, typecheck, tests (142 files, 2636 passed, 14 skipped), publish script, build with `out/index.html`, check-export; Gradle wrapper unchanged, build and sync, Gradle, check-apk on the debug and release APKs. Red runs for each fix were taken on the code before it, in a throwaway worktree: L1 handover 7 failed, run screen 5, providers 1; L2 6 failed.

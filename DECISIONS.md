@@ -48,3 +48,27 @@ kupraki reported that on the installed v0.0.1 APK, Refresh opens the HDFC page a
 - No package.json or Gradle dependency, no .env.local, nothing run against live Supabase.
 - No change to the HDFC or PNB adapters, the native fill code or Settings > Vault.
 - No change to the engine or the cap logic: the BankrollTracker behaviour was already ported, and only the screens changed.
+
+# Decisions: login modes for every provider with a reader
+
+kupraki asked, on v0.0.2, for every provider with a reader to offer the login modes HDFC and PNB have, working as BankrollTracker does, with the same screens. These are the calls the login-modes worker made. FINDINGS.md has the provider table and the evidence.
+
+## Decisions to evaluate
+
+- **Filling hands over after the fill.** A new adapter flag, `handsOverAfterFill`, makes the engine fill each saved field once on the sign-in page, tap nothing, and then wait on the page's address as "I type the login" does. The person does the CAPTCHA, OTP, checkbox or date of birth and taps the site's own Login. Without the flag, the engine drives every page after the fill itself, and the OTP pages of EPFO and SBI (six one-digit boxes) and ICICI's reCAPTCHA would end the login as layout_changed.
+- **Eight providers offer filling, none new offers fully automatic.** EPFO, Protean CRA, ICICI, SBI, Canara, Zerodha, MF Central and Tata AIA. Fully automatic needs the app to tap Login and to tell a refused login from a puzzle, and no wrong-password page of these eight was captured. HDFC and PNB are unchanged.
+- **A saved "Fully automatic" on a hand-over provider runs as filling.** The engine records `requested: auto, used: autofill` and never taps Login. The Add dialog and Change offer only the modes the registry lists, so only a row written outside the app reaches it.
+- **Tata AIA fills the username only.** Its sign-in form asks for the date of birth, which the vault does not save.
+- **Groww stays at typing, and its PIN mapping was fixed.** The vault's password field holds the Groww PIN. The old `loginForm` mapped it onto Groww's login password, which would have typed the PIN as the password in any mode above typing.
+- **No data migration.** New logins of the eight start at filling (`defaultLoginMode`), as kupraki decided for HDFC and PNB. Existing logins keep their mode. `logins-fill-by-default.static.test.ts` now pins the shipped migration's list (HDFC, PNB) instead of following the registry, so the test stays true to the migration that ran.
+- **The engine checks every target before typing.** A field is typed only when its selector matches exactly one element, the password only into an INPUT of type password, and only while the page's address is the sign-in page, on the page read and again on the page typed on. Anything else types nothing and the person is told to type the login.
+- **MF Central fills only on /investor/signin.** Every /investor route is signed out, and no other one was captured.
+- **A page with no form yet is waited for.** MF Central opens on an intro with its own Login. The fill gives up only on a form it will not type into, or a page that keeps changing, after three tries.
+- **A quick login right after the fill still fails as a session left open.** It fails closed. The case needs the person to finish within one poll of the fill.
+- **The dev page covers two shapes.** `/dev/refresh-login-modes` runs EPFO (CAPTCHA, then an OTP page) and Zerodha (no CAPTCHA, 2FA after Login) on made-up stand-in pages and vault entries.
+- **The before state came from a throwaway worktree at 8ea72fe.** Its server was stopped and the worktree removed after use.
+- **L1-A6 accepted.** "The app could not fill your saved login" stays, though one field may be in. In the common case nothing was typed.
+
+## Left to kupraki
+
+- **L1-S5: a saved password the site refused is filled again on the next run.** The person taps Login each time, so no extra attempt is made by the app. A fix needs a capture of each provider's refusal page.

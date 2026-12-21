@@ -1,69 +1,71 @@
-# Findings: Refresh waits on the HDFC page and never fills the login
+# Findings: login modes for every provider with a reader
 
 ## Outcome
 
-The fix and kupraki's option D are on branch `pf-refresh-autofill`, merged with origin/main 6219497 (the vault change), local commits only, none pushed. LIVE in the dev preview and in Vitest with made-up data. On a real device, unproven (no emulator).
+Eight more providers now offer "Fill my login, I tap Login" in the Add dialog and under "Logs in:" with Change. The screens are unchanged. New logins start at filling, and existing logins keep their mode. Branch pf-login-modes-all, on 8ea72fe (v0.0.2), committed and not pushed.
 
-- New HDFC and PNB logins start at "Fill my login, I tap Login": Refresh asks for the vault passphrase, fills the saved login and waits for the person to tap Login (LIVE).
-- The Add dialog offers the three modes, in BankrollTracker's words (LIVE in tests).
-- The login card shows one line, "Logs in: Fill my login, I tap Login", with Change opening a sheet of the three modes ([after-d-sheet-desktop-dark.png](after-d-sheet-desktop-dark.png), [after-d-card-phone-light.png](after-d-card-phone-light.png); LIVE in the dev preview).
-- The screenshots predate the review fixes (wording and focus); the fixes are LIVE in tests only.
-- The switch kupraki described, a "Fully automatic" login going to manual after it fails, is the security-prompt cap BankrollTracker has, and this app's engine already had (see below).
+| Provider | Highest mode | Why not higher |
+|---|---|---|
+| HDFC, PNB | Fully automatic | Unchanged |
+| EPFO | Fill | OTP is six separate boxes; refusal page not captured |
+| SBI | Fill | Same as EPFO |
+| ICICI | Fill | Invisible reCAPTCHA can raise a picture puzzle |
+| MF Central | Fill | reCAPTCHA, then a security question |
+| Protean CRA | Fill | A terms checkbox the engine cannot tick |
+| Canara, Zerodha | Fill | No captured wrong-password page |
+| Tata AIA | Fill, username only | Date of birth is not in the vault |
+| Groww | Typing | The vault's password field holds the PIN; the login password is not saved |
 
 ## Cause
 
-- Every login gets `login_mode = 'user_types'` from the column default ([supabase/DB_Setup.sql:98](supabase/DB_Setup.sql)), and nothing at origin/main 80961f8 writes the column (LIVE, code read and falsifier).
-- With every login at user_types, Refresh asks for no vault and the engine fills nothing, then ends the step with `login_timeout`, as kupraki saw (LIVE in test, INFERRED for the APK).
-- Ruled out: R8 stripping and the HDFC adapter ([baseline-hdfc-engine.log](baseline-hdfc-engine.log)) (LIVE).
+Before this change only HDFC and PNB offered a mode above typing. For the other providers, the engine's filling mode drove every page after the fill itself. That ends the login as layout_changed on a six-box OTP (EPFO, SBI) or a reCAPTCHA (ICICI, MF Central). The new adapter flag `handsOverAfterFill` makes the engine fill once, tap nothing, and wait for the person to finish on the page. The Groww adapter mapped the saved PIN onto Groww's login password; that mapping is removed.
 
-## Confidence and falsifiers
+## Confidence and falsifier
 
-HIGH. The falsifier drives Settings and Refresh against the fake backend: red at main ([falsifier-red.log](falsifier-red.log)), green with the fix ([falsifier-green.log](falsifier-green.log)) (LIVE). Option D: [d-red.log](d-red.log), [d-green.log](d-green.log). Each review round's fixes went red without them and green with them: [d1-red.log](d1-red.log)/[d1-green.log](d1-green.log), [d1-sql-red.log](d1-sql-red.log)/[d1-sql-green.log](d1-sql-green.log), [d2-red.log](d2-red.log)/[d2-green.log](d2-green.log), [d3-red.log](d3-red.log)/[d3-green.log](d3-green.log) (LIVE).
+HIGH for the fill on all eight.
 
-## The switch to typing, as in BankrollTracker
+- LIVE: on HEAD, each adapter's `loginForm`, run on kupraki's real sign-in page, names exactly the saved fields. Each selector matches one element, and each password box is `type=password`. The pages were read locally, one provider per call. Nothing from them is in git, fixtures, logs or evidence.
+- LIVE: dev-preview runs on made-up vault entries and stand-in pages filled EPFO and Zerodha, tapped nothing, and finished once the person did the rest. HDFC still finishes in Fully automatic.
+- LIVE: every ci.yml step exits 0 on 4c95d90, with 2636 tests passing. Each fix was red on the code before it.
+- INFERRED: the Android WebView does the same. It was not driven, and the fake host stands in for it.
 
-- BankrollTracker (read only, HEAD 22369fa) lowers a login only after a bank security prompt: `capAfterSecurityPrompt` caps it at "I type the login" for 7 days and keeps the person's choice (INFERRED from BankrollTracker's code).
-- A rejected password, a wrong CAPTCHA or a locked account does not lower the mode there; it blocks retries until `clearLoginBlock` (INFERRED from BankrollTracker's code). This app does the same.
-- New test: a "Fully automatic" HDFC login lands on the password-reset prompt; the run stops, the row keeps `auto` with a `user_types` cap, the card reads "Logs in: I type the login" with a Paused badge and the prompt's date, and the next run asks for no passphrase and fills nothing (LIVE in Vitest).
+The falsifier: a real sign-in page where a selector matches no element or two, or where the password box is not `type=password`. In that case the engine types nothing and the person types the login.
 
-## kupraki's answers
+## Recommendation
 
-- "all logins should autofill. This is the point of having vault": new logins start at filling (LIVE, fea9c32).
-- Picked option D and asked for BankrollTracker's behaviour; built in 752bcc9 without another ask.
-
-## Saved logins and the data
-
-- Every login saved before this release is at user_types (INFERRED from the code; the live database was not read).
-- [20261224000000_logins_fill_by_default.sql](20261224000000_logins_fill_by_default.sql) moves existing HDFC and PNB logins to filling, with [verify_20261224_logins_fill_by_default.sql](verify_20261224_logins_fill_by_default.sql) and [ROLLBACK_20261224_logins_fill_by_default.md](ROLLBACK_20261224_logins_fill_by_default.md). Data only; a capped login keeps its cap (LIVE, schema read; static checks).
-- Applied by kupraki in the Supabase SQL editor, then its check script: all 7 rows true, "all checks" true (LIVE, kupraki's pasted output in [DECISIONS.md](DECISIONS.md)). The refresh-autofill worker ran no SQL.
-- The rows match the check script at f1fe3ba; the current one adds two rows not in that run (INFERRED from the names).
+Merge as is. Revisit Fully automatic per provider only once that provider's wrong-password and wrong-CAPTCHA pages are captured.
 
 ## Decisions to evaluate
 
-Full list in [DECISIONS.md](DECISIONS.md). The main ones: the Add dialog starts at "Fill my login, I tap Login"; the card shows the mode the next run uses; while paused the sheet checks the saved choice, where BankrollTracker checks "I type the login".
+- The hand-over flag. Fully automatic on these providers runs as filling and never taps Login.
+- Tata AIA fills the username only. Groww stays at typing.
+- No migration. The fill-by-default test now pins the shipped list (HDFC, PNB).
+- The engine types a field only into exactly one match, and the password only into a password box, while the address is the sign-in page. It checks this on the page it reads and again on the page it types on. MF Central fills only on /investor/signin.
+- A page with no form yet is waited for, as on MF Central's intro. A form that fails the checks above is given up after three tries.
+- A quick login within one poll of the fill still fails as a session left open (fails closed).
+
+Details: DECISIONS.md, "Decisions: login modes for every provider with a reader".
 
 ## Open questions
 
-- kupraki said push to main; the landing run had one test timeout, so nothing is pushed. Rerun and push, or not?
+- Should existing logins of the eight move from typing to filling? The default is no; that would need a data migration.
+- Fully automatic for any of the eight, once its refusal pages are captured?
+- L1-S5: should the app stop filling a saved password that the site refused, until the person saves a new one?
 
-## Review
+## Evidence
 
-The redesign had its own series of three rounds, D1 to D3, with four reviewers each (correctness, security, accessibility against the CCRs, BankrollTracker parity): 32, 24 and 19 findings. One blocker, in D1 (focus not returned to Change), fixed. No round came back clean; no should-fix is open; open nits and the earlier R1 to R6 series are in [code-review.md](code-review.md).
-
-## Checks
-
-Every ci.yml lane, each judged by its own log and exit code:
-- On fb68342 (after the review): every lane exit 0 (LIVE, `review-*.log`).
-- On a37d010, the merge of origin/main 6219497 (no conflicts): every lane exit 0, `npm test` 2568 passed on rerun after 5 load timeouts (LIVE, `merge-*.log`).
-- Landing 6840f4f (a fast-forward of origin/main 6219497): every lane exit 0 but `npm test`, 1 timeout in 2582 at load 36 (`land-*.log`); the test passes alone in 845 ms. Not pushed (LIVE).
+- Provider table and inventory: local notes only. The real-page runs are in local logs.
+- `zerodha-after-fill.png`, `zerodha-after-finished.png`, `epfo-after-fill.png`, `epfo-after-finished.png`, `login-handover-zerodha-epfo.mp4` (39 s, H.264).
+- `settings-accounts-after.png`, `settings-change-epfo-after.png`, `settings-change-sheet-epfo-after.png`, `settings-change-sheet-hdfc-after.png`.
+- `hdfc-fill-default.png`, `hdfc-auto-finished.png`, `hdfc-auto-unchanged.png`.
+- `login-modes-before-after.txt`: offered and default modes per provider, before and after.
+- `ci-results.txt`. `code-review.md`, Series L: 3 rounds, clean on round L3.
 
 ## Residuals
 
-- Native fill on a device is unproven.
-- R3-S1 and R6-S1: the hold after deleting a capped login is device-side, and a second login of the same bank starts uncapped. A full fix needs a schema change.
-- R3-S5: a refusal reads as host_error.
-- The migration cannot tell a choice from the old default when every HDFC and PNB login is at typing; a run-once mark in DB_Setup.sql would, but needs a schema change.
-
-## Scratch files
-
-scratch-*.png, mockups-option-a.png, earlier mockup-option-c/-d files and after-d-sheet-desktop-light*.png are superseded.
+- The Android WebView was not driven. The native fill takes the first match of a selector, so the one-match check runs one read earlier than the typing.
+- The EPFO stand-in page has no OTP step, so its video ends at the home page.
+- No "before" screenshot of the Add dialog was captured. The before state is the registry diff in `login-modes-before-after.txt`.
+- The local EPFO and ICICI capture tests fail with ENOENT on this machine, where a capture file they expect is missing. The CI-style run skips them.
+- `verify_20261224_logins_fill_by_default.sql` holds only right after that migration. Once an EPFO or other login is saved at filling, its "no other provider" row reads false. The migration files were not edited.
+- Dev-preview page nits: contrast, landmarks and no status role. These match the sibling dev pages. Pre-existing: no warning near the end of the 5 minutes.
