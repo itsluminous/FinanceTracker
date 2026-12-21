@@ -17,9 +17,12 @@
  * menu button opens a list that holds Holdings and Logout.
  *
  * Rules kept here, not in the engine:
- * - user_types only (registry maxLoginMode). The person types the user ID, password and the app
- *   code or OTP, and taps Kite's buttons. The app fills nothing and sends no key: Kite's keys open
- *   order windows.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ *   the saved user ID and password into Kite's sign-in form once; the person taps Login and types
+ *   the app code or OTP on the 2FA step Kite draws on the same page (its field reuses the id
+ *   userid as a number field, which the username selector never matches). The app taps nothing
+ *   until the URL says logged in. Not fully automatic: no refused-password page has been seen.
+ *   The app presses no key: Kite's keys open order windows, and the fill's keyup carries no key.
  * - Kite is a trading site. The reader taps only the menu button, the Holdings link, the All tab and
  *   Logout. It never taps a holding's symbol (it opens the sell window), a row, the market watch,
  *   a sort button, the search, Authorisation, Family, Analytics, Download, Basket or anything else.
@@ -335,6 +338,7 @@ export const zerodhaAdapter: ProviderAdapter = {
   layouts: ['desktop', 'mobile'],
   views: ['login', 'home', 'accounts', 'security_prompt', 'unknown'],
   maxLoginMode: ZERODHA_ENTRY.maxLoginMode,
+  handsOverAfterFill: true,
   maxCaptchaAttempts: ZERODHA_ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: ZERODHA_ENTRY.loginAttemptLimit,
   blockers: BLOCKERS,
@@ -397,7 +401,7 @@ export const zerodhaAdapter: ProviderAdapter = {
     return null;
   },
 
-  // Described for completeness. With maxLoginMode user_types the engine never fills them.
+  // In autofill the engine types the user ID and password here once; Login is the person's tap.
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login' || isLoggedIn(page.doc)) return null;
     const doc = page.doc;

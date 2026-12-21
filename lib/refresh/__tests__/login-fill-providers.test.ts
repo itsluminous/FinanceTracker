@@ -25,6 +25,8 @@ import { sbiAdapter } from '../adapters/sbi';
 import { SBI, SBI_FIXTURES, sbiHost, sbiLogin, sbiPerson, SEL as SBI_SEL } from '../testing/sbi-scenario';
 import { canaraAdapter } from '../adapters/canara';
 import { CANARA, CANARA_FIXTURES, canaraHost, canaraLogin, canaraPerson, SEL as CANARA_SEL } from '../testing/canara-scenario';
+import { zerodhaAdapter } from '../adapters/zerodha';
+import { KITE, ZERODHA_FIXTURES, zerodhaHost, zerodhaLogin, zerodhaPerson, SEL as ZERODHA_SEL } from '../testing/zerodha-scenario';
 import { PROTEAN, PROTEAN_FIXTURES, proteanHost, proteanLogin, proteanPerson, SEL as PROTEAN_SEL } from '../testing/protean-scenario';
 
 blockNetwork();
@@ -87,6 +89,17 @@ const CASES: Case[] = [
     loginFile: path.join(CANARA_FIXTURES, 'mobile/login.html'),
     fills: [CANARA_SEL.username, CANARA_SEL.password],
     codes: ['login=done', 'read:balances=done', 'read:deposits=done'],
+  },
+  {
+    provider: 'zerodha',
+    adapter: zerodhaAdapter,
+    host: (clock, secrets) => zerodhaHost(clock, { secrets }),
+    person: (clock, host) => zerodhaPerson(clock, host),
+    login: (loginMode) => zerodhaLogin('zerodha-1', { loginMode }),
+    loginUrl: KITE.login,
+    loginFile: path.join(ZERODHA_FIXTURES, 'mobile/login.html'),
+    fills: [ZERODHA_SEL.username, ZERODHA_SEL.password],
+    codes: ['login=done', 'read:holdings=done'],
   },
 ];
 

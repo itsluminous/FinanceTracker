@@ -327,8 +327,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     typedCategories: ['bonds', 'us_stocks'],
   },
   {
-    // Kite on the web (kupraki's capture, 2026-12-18). User ID and password, then the app code or an
-    // SMS or email OTP, all typed by the person on Kite's page; no CAPTCHA. Every page loads from one
+    // Kite on the web (kupraki's capture, 2026-12-18). User ID and password (filled by the app in
+    // autofill), then the app code or an SMS or email OTP typed by the person; no CAPTCHA. Every page loads from one
     // origin, and the holdings come by XHR from it. Its fonts come from Google's font hosts, not page loads.
     id: 'zerodha',
     categories: ['stocks', 'mutual_funds', 'gold'],
@@ -338,7 +338,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://kite.zerodha.com'],
     loginUrl: 'https://kite.zerodha.com/',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],

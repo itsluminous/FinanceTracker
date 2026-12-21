@@ -22,7 +22,7 @@ const fund = (fundCategory: string, isin = FUND): ZerodhaInstrument => ({ isin, 
 describe('the Zerodha reader file', () => {
   it('is read with the person typing every login field, from Kite only', () => {
     expect(ZERODHA_ENTRY.reader).toBe('ported');
-    expect(ZERODHA_ENTRY.maxLoginMode).toBe('user_types');
+    expect(ZERODHA_ENTRY.maxLoginMode).toBe('autofill');
     expect(ZERODHA_ENTRY.origins).toEqual(['https://kite.zerodha.com']);
     expect(ADAPTER_CODE.zerodha.provider).toBe('zerodha');
   });

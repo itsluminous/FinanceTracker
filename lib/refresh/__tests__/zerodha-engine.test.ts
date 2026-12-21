@@ -126,6 +126,6 @@ describe('Zerodha pages', () => {
     expect(zerodhaAdapter.loginForm(p, c)).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit });
     expect(zerodhaAdapter.otpForm(p, c)).toBeNull();
     expect(zerodhaAdapter.recoverUrl('mobile')).toBeNull();
-    expect(zerodhaAdapter.maxLoginMode).toBe('user_types');
+    expect(zerodhaAdapter.maxLoginMode).toBe('autofill');
   });
 });
