@@ -10,7 +10,7 @@ describe('LoginBlockNotice: a failed login', () => {
     render(<LoginBlockNotice block={block(0)} where="start" onClear={async () => true} canClear />);
     const notice = screen.getByTestId('block-epfo-1');
     expect(notice).toHaveTextContent('EPFO - Ravi is skipped');
-    expect(notice).toHaveTextContent('The last login to EPFO did not go through, so the app will not log in to it again until you check.');
+    expect(notice).toHaveTextContent('The last login to EPFO did not finish, so the app will not log in to it again until you check.');
     expect(notice).toHaveTextContent('This refresh skips this login.');
     fireEvent.click(screen.getByRole('button', { name: 'I checked. Try this login again' }));
     // A provider with no attempt limit: no count of tries is promised.

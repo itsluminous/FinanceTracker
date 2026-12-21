@@ -234,7 +234,7 @@
   "refresh.block.captcha_wrong": "{provider} did not accept the CAPTCHA, and each try sends the password again. So that {provider} does not lock the account, the app will not try again. Log in to {provider} yourself to make sure the account is not locked.",
   "refresh.block.locked": "{provider} says this login is locked. The app will not enter the password again. Unlock it with {provider}, then log in to {provider} yourself once.",
   "refresh.block.attempts_used": "The app already entered the {provider} password without getting in, and {provider} locks a login after {limit} wrong tries. The app will not try again until you check. Log in to {provider} yourself to make sure the account is not locked, or check the password in Settings.",
-  "refresh.block.login_failed": "The last login to {provider} did not go through, so the app will not log in to it again until you check. If the password may be wrong, fix it in Settings. Or log in to {provider} yourself to see what it asks for.",
+  "refresh.block.login_failed": "The last login to {provider} did not finish, so the app will not log in to it again until you check. If the password may be wrong or could not be read, enter it again in Settings. If {provider} was down, wait until it is back. Or log in to {provider} yourself to see what it asks for.",
   "refresh.block.offerNote": "Retry failed only and Full refresh both skip this login.",
   "refresh.block.startNote": "This refresh skips this login.",
   "refresh.block.summaryNote": "The next refresh, retry or full, skips this login.",

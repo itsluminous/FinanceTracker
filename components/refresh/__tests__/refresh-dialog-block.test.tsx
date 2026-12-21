@@ -169,7 +169,7 @@ describe('Refresh dialog: a refused PNB login is not retried automatically', () 
     await settleUi();
     await pump(deps.clock, () => !!screen.queryByTestId('summary'));
     const block = screen.getByTestId(/^block-/);
-    expect(block).toHaveTextContent('did not go through');
+    expect(block).toHaveTextContent('did not finish');
     expect(screen.queryByRole('button', { name: 'Retry failed only' })).toBeNull();
     fireEvent.click(within(block).getByRole('button', { name: 'I checked. Try this login again' }));
     await press(within(block).getByRole('button', { name: 'Try this login again' }));
