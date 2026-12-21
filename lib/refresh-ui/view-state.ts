@@ -225,6 +225,8 @@ export type BarStep =
 
 export function barStep(view: RunView): BarStep {
   if (view.securityStop) return { kind: 'security' };
+  // While the app types a hand-over login under the lock, the line says so, not "Needs you".
+  if (view.pageLocked && view.prompt?.kind === 'login' && !view.summary) return { kind: 'locked' };
   if (view.prompt && !view.summary) return { kind: 'needs', what: view.prompt.kind };
   if (view.pageLocked) return { kind: 'locked' };
   const row = currentRow(view);

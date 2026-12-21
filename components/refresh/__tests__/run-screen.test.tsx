@@ -303,6 +303,43 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
     expect(hint).not.toHaveTextContent('Type your login');
   });
 
+  it.each([
+    ['handover_wait', 'The app fills your saved login when the site shows its login form. If the page shows another step first, such as its own Login button, do that step.'],
+    ['handover_filled', "The app filled your saved login on the page. Do the rest there: type or tick anything else it asks for, such as a CAPTCHA or a date of birth, then tap the site's own Login button."],
+    ['handover_finish', 'Finish the login on the page, such as an OTP or a notice to close. If the site shows its login form empty again, type your login there.'],
+    ['handover_not_filled', 'The app could not fill your saved login. Type it on the page and finish the login there.'],
+  ] as const)('a hand-over login (%s): its own hint, in the one status region', (loginHelp, text) => {
+    const clock = new FakeClock();
+    const s = step({ status: 'needs_user' });
+    show(
+      viewOf([
+        ...started([s]),
+        { type: 'needs_user', at: 1, runId: RUN, stepId: s.id, loginId: LOGIN, kind: 'login', inApp: false, attempt: 1, maxAttempts: 1, deadline: clock.now() + 300_000, loginHelp },
+      ]),
+      {},
+      clock,
+    );
+    const hint = screen.getByTestId('login-prompt');
+    expect(hint.closest('[role="status"]')).toBe(screen.getByTestId('run-hint'));
+    expect(hint).toHaveTextContent(text);
+  });
+
+  it('a hand-over login typed under the lock: the step line says the app is typing, not "Needs you"', () => {
+    const clock = new FakeClock();
+    const s = step({ status: 'needs_user' });
+    show(
+      viewOf([
+        ...started([s]),
+        { type: 'needs_user', at: 1, runId: RUN, stepId: s.id, loginId: LOGIN, kind: 'login', inApp: false, attempt: 1, maxAttempts: 1, deadline: clock.now() + 300_000, loginHelp: 'handover_wait' },
+        { type: 'page_lock', at: 2, runId: RUN, stepId: s.id, locked: true },
+      ]),
+      {},
+      clock,
+    );
+    expect(screen.getByTestId('bar-step')).not.toHaveTextContent('Needs you');
+    expect(screen.getByTestId('page-locked')).toHaveTextContent('The page is locked for a moment while the app types the login.');
+  });
+
   it('Steps opens the per-login cards as a drawer above the page, and closes it again', () => {
     const odd = step({ id: 's-x', order: 1, kind: 'fd_detail' as never, target: null });
     show(viewOf(started([step({ status: 'running' }), odd])), { providerOf: (id) => (id === LOGIN ? 'PNB' : undefined) });

@@ -67,9 +67,14 @@ export type NeedsUserKind = 'login' | 'otp' | 'captcha';
  * tap_login: the app just filled the saved login, and the person taps the bank's own Login button
  * (typing anything else the form asks for, such as a picture code, first).
  * finish: a step of the bank's own login (an OTP choice, a "continue here") with nothing to fill.
+ * A hand-over login (ProviderAdapter.handsOverAfterFill), where the person does the rest:
+ * handover_wait: the app fills when the site shows its sign-in form; any step before it is theirs.
+ * handover_filled: the app filled the saved login; they type or tick the rest and tap Login.
+ * handover_finish: the page moved on after the fill (an OTP step, or the form shown again empty).
+ * handover_not_filled: the app could not fill, so they type the login.
  * Absent in user_types, where the person types the login.
  */
-export type LoginHelp = 'tap_login' | 'finish';
+export type LoginHelp = 'tap_login' | 'finish' | 'handover_wait' | 'handover_filled' | 'handover_finish' | 'handover_not_filled';
 
 export type RefreshEvent =
   | { type: 'run_started'; at: number; runId: string; recordDate: string; mode: RunMode; parentRunId: string | null; steps: StepView[] }

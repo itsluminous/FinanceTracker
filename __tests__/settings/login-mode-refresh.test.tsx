@@ -336,7 +336,7 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
     await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
-    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('This login starts at "I type the login", because the app could not check whether a login of this bank was paused. You can change how it logs in after you save.');
+    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('This login starts at "I type the login", because the app could not check whether a login of this provider was paused. You can change how it logs in after you save.');
     type('Customer ID', SENTINEL.username, dialog);
     type('Password', SENTINEL.password, dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
@@ -474,7 +474,7 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(within(dialog).queryByRole('radio', { name: 'Fully automatic' })).toBeNull();
     expect(within(dialog).queryByRole('radio', { name: 'Fill my login, I tap Login' })).toBeNull();
     // No date: the database starts the new login's 7-day cool-off when it saves it (D2-S2).
-    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('A login of this bank was paused after a security prompt, so this one starts at "I type the login". Filling stays paused for at least 7 days after you save it. The login\'s card shows when you can allow filling again.');
+    expect(within(dialog).getByTestId('add-login-mode-held')).toHaveTextContent('A login of this provider was paused after a security prompt, so this one starts at "I type the login". Filling stays paused for at least 7 days after you save it. The login\'s card shows when you can allow filling again.');
     expect(within(dialog).getByRole('group', { name: 'How the app logs in' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Save login' })).toHaveAccessibleDescription(/starts at "I type the login"/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));

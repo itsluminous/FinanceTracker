@@ -3,6 +3,7 @@
 import { useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Eye, Hand, Loader2, Lock, Minus, ShieldAlert, Square, X } from 'lucide-react';
 import type { Clock } from '@/lib/refresh';
+import type { LoginHelp } from '@/lib/refresh/events';
 import type { BankPageProps } from '@/lib/refresh-ui/deps';
 import { rt as t } from '@/lib/refresh-ui/i18n';
 import { barStep, currentRow, progress, type RunView } from '@/lib/refresh-ui/view-state';
@@ -46,6 +47,18 @@ export interface RunScreenProps {
  * it the whole time, and automation keeps going. Only while the app types a login does native
  * lock it (the engine's page lock), which the bar announces.
  */
+
+/** The hint under a login prompt, by what the person does on the page (LoginHelp; none in user_types). */
+const LOGIN_HINT: Record<LoginHelp | 'none', string> = {
+  none: 'refresh.bankPage.loginHint',
+  tap_login: 'refresh.bankPage.loginHintFilled',
+  finish: 'refresh.bankPage.loginHintFinish',
+  handover_wait: 'refresh.bankPage.loginHintHandoverWait',
+  handover_filled: 'refresh.bankPage.loginHintHandoverFilled',
+  handover_finish: 'refresh.bankPage.loginHintHandoverFinish',
+  handover_not_filled: 'refresh.bankPage.loginHintHandoverNotFilled',
+};
+
 function PageArea({ view, BankPage }: { view: RunView; BankPage: ComponentType<BankPageProps> }) {
   return (
     <section className="relative min-h-0 flex-1 bg-background" aria-label={t('refresh.bankPage.title')} data-testid="bank-page-area" data-locked={String(view.pageLocked)}>
@@ -214,7 +227,7 @@ export function RunScreen(props: RunScreenProps) {
   } else if (prompt && prompt.kind === 'login') {
     hint = (
       <div className="space-y-1 rounded-sm bg-primary/20 px-2 py-1" data-testid="login-prompt">
-        <p className="text-xs font-medium">{t(prompt.loginHelp === 'tap_login' ? 'refresh.bankPage.loginHintFilled' : prompt.loginHelp === 'finish' ? 'refresh.bankPage.loginHintFinish' : 'refresh.bankPage.loginHint')}</p>
+        <p className="text-xs font-medium">{t(LOGIN_HINT[prompt.loginHelp ?? 'none'])}</p>
         <Countdown deadline={prompt.deadline} clock={clock} compact />
       </div>
     );

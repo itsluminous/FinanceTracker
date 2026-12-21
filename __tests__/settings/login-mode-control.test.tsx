@@ -347,7 +347,7 @@ describe('after a security prompt capped the login', () => {
     const notice = screen.getByTestId(`login-mode-cap-${loginId}`);
     expect(notice).not.toHaveTextContent('Your saved choice');
     // The sheet words it as kept, as the card does (D2-B2).
-    expect(notice).toHaveTextContent('Filling is paused for this login after a bank security prompt on 19 Dec 2026.');
+    expect(notice).toHaveTextContent('Filling is paused for this login after the site showed a security prompt on 19 Dec 2026.');
     expect(notice).not.toHaveTextContent('is back to');
   });
 
@@ -378,7 +378,7 @@ describe('after a security prompt capped the login', () => {
     cap(NOW - DAY, NOW + 6 * DAY);
     renderOpen(<LoginModeControl db={db()} loginId={loginId} loginName="HDFC Bank, Savings" mode="autofill" provider={hdfc} now={() => NOW} />);
     const notice = await screen.findByTestId(`login-mode-cap-${loginId}`);
-    expect(notice).toHaveTextContent('The bank showed a security prompt on 19 Dec 2026');
+    expect(notice).toHaveTextContent('The site showed a security prompt on 19 Dec 2026');
     expect(notice).toHaveTextContent('You can allow filling your login again from 26 Dec 2026.');
     expect(screen.queryByRole('button', { name: /Allow filling my login again/ })).toBeNull();
     // The choice made before the cap is paused but still choosable, so it does not read as unavailable
