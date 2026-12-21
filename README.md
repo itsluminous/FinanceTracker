@@ -85,6 +85,7 @@ On the phone it matches the status bar to the theme.
 It also has the native parts for the app lock (fingerprint, face or screen lock, and no screenshots while the lock is on) and for opening website links in the app.
 The screens that use them come with the app lock and links work.
 While a refresh runs, the screen does not time out. The power button still turns it off.
+The phone also does not lock itself during a refresh, so press the power button if you put it down.
 
 You need Node.js 22, JDK 21 and the Android SDK (platform 36).
 
@@ -97,6 +98,13 @@ cd android
 The debug APK is in `android/app/build/outputs/apk/debug/`.
 CI uploads one from each run. A push to `main` or `develop` can sign in, a pull request build of this repository's code cannot. See [Test a CI build on your phone](docs/android-release.md#test-a-ci-build-on-your-phone).
 Releases are built and signed on GitHub. See [docs/android-release.md](docs/android-release.md).
+
+The instrumented tests need a phone or an emulator, and CI does not run them:
+
+```bash
+cd android
+./gradlew --no-daemon connectedDebugAndroidTest
+```
 
 ## Technology Stack
 
