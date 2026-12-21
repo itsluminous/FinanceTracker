@@ -10,6 +10,8 @@ import { loadFixtureSet, parsePage } from '../testing/fixture-harness';
 import { EPFO_FIXTURES } from '../testing/epfo-scenario';
 import { blockNetwork } from '../testing/network-guard';
 import { stepCodes } from '../testing/rig';
+import { fixedSecrets } from '../testing/fake-host';
+import { offeredLoginModes, providerById, type ProviderEntry } from '@/lib/providers/registry';
 
 blockNetwork();
 
@@ -22,12 +24,40 @@ const HOLDINGS = [
   { ref: 'mid-2345', kind: 'epf_account', label: 'EPF account', valuePaise: 0 },
 ];
 
-function epfoRig(sc: EpfoScenario = {}, person = true) {
-  const login = epfoLogin();
+function epfoRig(sc: EpfoScenario = {}, person = true, loginMode: 'user_types' | 'autofill' | 'auto' = 'user_types') {
+  const login = epfoLogin('epfo-1', { loginMode });
   const r = adapterRig({ adapter: epfoAdapter, host: (c) => epfoHost(c, sc), logins: [login] });
   if (person) epfoPerson(r.clock, r.host, sc);
   return r;
 }
+
+/** Made-up values only. */
+const SAVED = fixedSecrets({ 'epfo-1': { username: 'made-up-uan', password: 'made-up-pass' } });
+
+describe('EPFO fill (autofill: the app types the UAN and password, the person does the rest)', () => {
+  it('offers typing and filling, not fully automatic', () => {
+    const entry = providerById('epfo') as ProviderEntry;
+    expect(offeredLoginModes(entry)).toEqual(['user_types', 'autofill']);
+    expect(epfoAdapter.handsOverAfterFill).toBe(true);
+  });
+
+  it('types the saved UAN and password once on the sign-in page and taps nothing there; the person types the CAPTCHA and OTP', async () => {
+    const r = epfoRig({ secrets: SAVED }, true, 'autofill');
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
+    expect(r.host.log.filter((a) => a.op === 'click' && (a as { url: string }).url.startsWith(EPFO.login))).toEqual([]);
+    expect(r.prompter.requests).toEqual([]);
+    expect(r.sink.saves[0].holdings).toEqual(HOLDINGS);
+  });
+
+  it('fully automatic is run as filling: the app never taps Sign In', async () => {
+    const r = epfoRig({ secrets: SAVED }, true, 'auto');
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.host.clicks()).toEqual([SEL.logout]);
+  });
+});
 
 describe('EPFO end to end (user_types)', () => {
   it('the person signs in on EPFO\'s page; the app fills nothing, reads every member ID on the home and logs out', async () => {
@@ -143,13 +173,13 @@ describe('EPFO adapter details', () => {
     expect(next).toEqual({ type: 'waitFor', condition: { kind: 'selector', selector: `${SEL.total}:not(:empty)` }, timeoutMs: 15_000, label: 'EPFO balances' });
   });
 
-  it('describes the login form (never filled in user_types) and no OTP field', () => {
+  it('describes the login form (filled in autofill only) and no OTP field', () => {
     const p = page('synthetic/passbook-login.html');
     const c = epfoAdapter.classify(p);
     expect(epfoAdapter.loginForm(p, c)).toEqual({ username: SEL.username, password: SEL.password, submit: SEL.loginSubmit, captcha: { input: SEL.captchaInput, image: SEL.captchaImage } });
     const otp = page('synthetic/passbook-login-otp.html');
     expect(epfoAdapter.otpForm(otp, epfoAdapter.classify(otp))).toBeNull();
-    expect(epfoAdapter.maxLoginMode).toBe('user_types');
+    expect(epfoAdapter.maxLoginMode).toBe('autofill');
   });
 
   it('logs out from a logged-in page only, and never under a dialog', () => {

@@ -15,10 +15,12 @@
  * session. The Passbook site's home shows every balance the reader needs in one place.
  *
  * Rules kept here, not in the engine:
- * - user_types only (registry maxLoginMode). The person types the UAN, password, CAPTCHA and OTP on
- *   EPFO's page. The app fills and clicks nothing until EPFO shows a logged-in page: the sign-in
- *   is a script that encrypts the password into a hidden field, and the OTP is six separate boxes,
- *   neither of which the engine's fill can drive.
+ * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
+ *   the saved UAN and password into the visible fields once (EPFO's script encrypts the password
+ *   from that field when Sign In is tapped). The person types the CAPTCHA, taps Sign In and types
+ *   the OTP in its six boxes, which the engine's fill cannot drive; the app taps nothing until EPFO
+ *   shows a logged-in page. Not fully automatic: no refused-password or wrong-CAPTCHA page has been
+ *   seen, so the app could not tell a refusal from a slow answer.
  * - What is read: the home page's "Member Wise Balance" card. One holding per member ID (one per
  *   employer), worth the balance EPFO shows for it, and those balances must add up to the card's
  *   "Total Balance" (#bal-total2). Any doubt (a row that does not read, a sum that does not match,
@@ -187,6 +189,7 @@ export const epfoAdapter: ProviderAdapter = {
   layouts: ['desktop'],
   views: ['login', 'otp', 'home', 'accounts', 'security_prompt', 'unknown'],
   maxLoginMode: ENTRY.maxLoginMode,
+  handsOverAfterFill: true,
   maxCaptchaAttempts: ENTRY.maxCaptchaAttempts,
   loginAttemptLimit: ENTRY.loginAttemptLimit,
   blockers: BLOCKERS,
@@ -250,7 +253,7 @@ export const epfoAdapter: ProviderAdapter = {
     return null;
   },
 
-  // Described for completeness; with maxLoginMode user_types the engine never fills them.
+  // In autofill the engine types the UAN and password here once; the CAPTCHA is the person's.
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login') return null;
     const doc = page.doc;

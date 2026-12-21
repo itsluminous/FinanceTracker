@@ -283,7 +283,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   // EPF.
   {
     // The EPFO Member Passbook site (kupraki's pick, 2026-12-14). Its own login: UAN, password,
-    // CAPTCHA, then an OTP. The person types all of it on the page; the app only reads after.
+    // CAPTCHA, then an OTP in six boxes. In autofill the app types the UAN and password; the person
+    // types the CAPTCHA and OTP and taps Sign In (adapters/epfo.ts).
     id: 'epfo',
     categories: ['epf'],
     displayName: 'EPFO',
@@ -292,7 +293,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     origins: ['https://passbook.epfindia.gov.in'],
     loginUrl: 'https://passbook.epfindia.gov.in/MemberPassBook/login',
     maintenancePages: [],
-    maxLoginMode: 'user_types',
+    maxLoginMode: 'autofill',
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
