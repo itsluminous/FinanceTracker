@@ -44,7 +44,7 @@ Full list in [DECISIONS.md](DECISIONS.md). The main ones: the Add dialog starts 
 
 ## Open questions
 
-- Push to main is kupraki's call, on its own card. Nothing is pushed.
+- kupraki said push to main; the landing run had one test timeout, so nothing is pushed. Rerun and push, or not?
 
 ## Review
 
@@ -53,8 +53,9 @@ The redesign had its own series of three rounds, D1 to D3, with four reviewers e
 ## Checks
 
 Every ci.yml lane, each judged by its own log and exit code:
-- On fb68342 (after the review): lint, typecheck, `npm test` 2564 passed in 139 files, publish script 40 passed, build and check-export, cap sync, Gradle, check-apk all exit 0 (LIVE, `review-*.log`). It first failed on 5d87f98 (a guard counted a new test file); fixed in fb68342.
+- On fb68342 (after the review): every lane exit 0 (LIVE, `review-*.log`).
 - On a37d010, the merge of origin/main 6219497 (no conflicts): every lane exit 0, `npm test` 2568 passed on rerun after 5 load timeouts (LIVE, `merge-*.log`).
+- Landing 6840f4f (a fast-forward of origin/main 6219497): every lane exit 0 but `npm test`, 1 timeout in 2582 at load 36 (`land-*.log`); the test passes alone in 845 ms. Not pushed (LIVE).
 
 ## Residuals
 
