@@ -266,7 +266,9 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(steps.some((s) => s.kind === 'read' && s.status === 'done')).toBe(true);
   }, 120_000);
 
-  it('a mode picked for HDFC does not carry over to a bank that offers only typing (D1-C6)', async () => {
+  it('a mode picked for HDFC does not carry over to a bank that cannot run it (D1-C6)', async () => {
+    // ICICI fills and hands over, but never runs fully automatic. Switching to it starts at its own
+    // default, so "Fully automatic" picked for HDFC is neither offered nor saved for ICICI.
     await addHdfcLoginInSettings();
     fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
     const dialog = await screen.findByRole('dialog');
@@ -276,12 +278,29 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     fireEvent.click(within(within(dialog).getByRole('group', { name: 'How the app logs in' })).getByRole('radio', { name: 'Fully automatic' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'ICICI Bank' }));
     await within(dialog).findByLabelText('User ID', {}, { timeout: 10_000 });
-    expect(within(dialog).queryByRole('group', { name: 'How the app logs in' })).toBeNull();
+    const modes = within(dialog).getByRole('group', { name: 'How the app logs in' });
+    expect(within(modes).queryByRole('radio', { name: 'Fully automatic' })).toBeNull();
+    expect(within(modes).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
     type('User ID', SENTINEL.username, dialog);
     type('Password', SENTINEL.password, dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
     await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(2));
-    expect((fake.snapshot().provider_logins ?? []).find((l) => l.provider === 'icici')).toMatchObject({ login_mode: 'user_types' });
+    expect((fake.snapshot().provider_logins ?? []).find((l) => l.provider === 'icici')).toMatchObject({ login_mode: 'autofill' });
+  }, 120_000);
+
+  it('a provider that offers only typing shows no mode choice (D1-C6)', async () => {
+    // Groww is the one provider whose reader cannot fill: its vault password field holds the PIN.
+    await addHdfcLoginInSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
+    await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'How the app logs in' })).getByRole('radio', { name: 'Fully automatic' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Stocks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Groww' }));
+    await within(dialog).findByLabelText('Email or phone number', {}, { timeout: 10_000 });
+    expect(within(dialog).queryByRole('group', { name: 'How the app logs in' })).toBeNull();
   }, 120_000);
 
   it('while the Add dialog saves, its mode radios stay focusable and keep the choice (D1-A4, D2-A2)', async () => {

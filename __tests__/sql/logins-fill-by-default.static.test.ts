@@ -3,12 +3,18 @@
  * Postgres server runs here, so the SQL is read as text). Whether it runs on a real database is
  * not covered here: it has not been run against any database.
  */
-import { offeredLoginModes, PROVIDERS } from '@/lib/providers/registry';
+import { offeredLoginModes, providerById } from '@/lib/providers/registry';
 import { markdownProse, readRepoFile, statementsOf, withoutStrings } from './sql-test-helpers';
 
 const MIGRATION = 'supabase/migrations/20261224000000_logins_fill_by_default.sql';
 const VERIFY = 'supabase/verify_20261224_logins_fill_by_default.sql';
 const ROLLBACK = 'supabase/ROLLBACK_20261224_logins_fill_by_default.md';
+/**
+ * The providers this migration moves, frozen as shipped in v0.0.2: the two whose readers could
+ * fill then. A provider that gains filling later is not added here, because a migration that has
+ * shipped is never edited. Its saved logins stay at typing unless a new migration moves them.
+ */
+const MIGRATED = ['hdfc', 'pnb'];
 
 describe('logins fill by default: migration', () => {
   const stmts = statementsOf(MIGRATION);
@@ -31,13 +37,14 @@ describe('logins fill by default: migration', () => {
     expect(sql.indexOf('insert into public.migration_20261224_login_mode_before')).toBeLessThan(sql.indexOf('update public.provider_logins'));
   });
 
-  it('touches exactly the providers whose reader can fill', () => {
-    const fillers = PROVIDERS.filter((p) => offeredLoginModes(p).includes('autofill')).map((p) => `'${p.id}'`).sort();
+  it('touches exactly the providers it shipped for, each of which can fill', () => {
+    for (const id of MIGRATED) expect(offeredLoginModes(providerById(id)!)).toContain('autofill');
+    const fillers = MIGRATED.map((id) => `'${id}'`);
     expect(sql).toContain(`where l.provider in(${fillers.join(',')})`);
   });
 
   it('stops with an error, before it makes or changes anything, when the app is already in use (D2-S1, D3-C1)', () => {
-    const fillers = PROVIDERS.filter((p) => offeredLoginModes(p).includes('autofill')).map((p) => `'${p.id}'`).sort().join(',');
+    const fillers = MIGRATED.map((id) => `'${id}'`).join(',');
     const guard = `if exists(select 1 from public.provider_logins where provider in(${fillers}) and login_mode <> 'user_types') then`;
     expect(sql).toContain(guard);
     expect(sql.slice(sql.indexOf(guard))).toMatch(/^[^;]*then\s+raise exception '[^']*'/);
