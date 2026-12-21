@@ -12,7 +12,10 @@ describe('the Groww login (typing only)', () => {
     expect(GROWW_ENTRY.secretFields.find((f) => f.field === 'password')?.label).toBe('providers.field.pin');
     for (const file of ['login-password.html', 'login-email.html', 'pin.html']) {
       const p = parsePage('https://groww.in/login', fs.readFileSync(path.join(__dirname, '../__fixtures__/groww/mobile', file), 'utf8'));
-      expect(growwAdapter.loginForm(p, growwAdapter.classify(p))?.password).toBeUndefined();
+      const form = growwAdapter.loginForm(p, growwAdapter.classify(p));
+      expect(form?.password).toBeUndefined();
+      // The email page still gives its form, so the check above is not passing on a null form.
+      if (file === 'login-password.html') expect(Object.keys(form ?? {}).sort()).toEqual(['submit', 'username']);
     }
     expect(growwAdapter.handsOverAfterFill).toBeUndefined();
   });

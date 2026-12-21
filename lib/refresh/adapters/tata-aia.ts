@@ -113,7 +113,9 @@ const SEL = {
   modal: 'div.MuiModal-root',
   kycClose: 'div.MuiModal-root img.rotate-45[alt="close"]',
   // The sign-in form (kupraki's capture, 2026-12-19): the mobile number, email or policy number,
-  // then the date of birth and "Login With OTP" (the person's tap, never the app's).
+  // then the date of birth and "Login With OTP" (the person's tap, never the app's). loginSubmit is
+  // there because LoginForm needs one; it matches no button on that form (both are type="button"),
+  // and the hand-over login never taps it.
   username: 'input[name="searchOptionValue"]',
   loginSubmit: 'form:has(input[name="searchOptionValue"]) button:not([type="button"])',
 } as const;

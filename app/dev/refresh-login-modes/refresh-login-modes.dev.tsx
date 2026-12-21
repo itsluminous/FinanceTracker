@@ -29,7 +29,7 @@ import { zerodhaAdapter, ZERODHA_SEL } from '@/lib/refresh/adapters/zerodha';
 import { FakeHost, type FakePage, type Transition } from '@/lib/refresh/testing/fake-host';
 import type { BankPageProps, RefreshDeps, RefreshPlatform } from '@/lib/refresh-ui/deps';
 import { vaultUnlocker } from '@/lib/refresh-ui/vault-resolver';
-import { defaultLoginMode, offeredLoginModes, providerById, type ProviderEntry } from '@/lib/providers/registry';
+import { defaultLoginMode, offeredLoginModes, providerById, type LoginMode, type ProviderEntry } from '@/lib/providers/registry';
 import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
 import { SHAPE_URLS, type ShapeId } from './urls';
 
@@ -96,6 +96,10 @@ img{max-width:120px}
 </style>`;
 
 /** The page's HTML with each field the app filled marked as filled, showing dots, never its value. */
+
+/** The login modes by the names Settings shows. */
+const MODE_NAME: Record<LoginMode, string> = { user_types: 'I type the login', autofill: 'Fill my login, I tap Login', auto: 'Fully automatic' };
+
 function marked(html: string, filled: string[]): string {
   if (filled.length === 0) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -271,7 +275,7 @@ function Inner({ deps, host, pages, shape, entry, open, setOpen, gate }: { deps:
       <main className="space-y-4 p-6">
         <h1 className="text-xl font-semibold">Fill my login, I tap Login: {entry.displayName} (dev preview)</h1>
         <p className="max-w-prose text-sm text-muted-foreground">
-          Offered: {offeredLoginModes(entry).join(', ')}. The app fills the saved {entry.secretFields.map((f) => f.field).join(' and ')} on the page and taps nothing. Then, on the page, you {shape.personDoes}. The page is a made-up stand-in.
+          Offered: {offeredLoginModes(entry).map((m) => MODE_NAME[m]).join(', ')}. The app fills the saved {entry.secretFields.map((f) => f.field).join(' and ')} on the page and taps nothing. Then, on the page, you {shape.personDoes}. The page is a made-up stand-in.
         </p>
         <Button onClick={() => setOpen(true)}>Refresh</Button>
       </main>
