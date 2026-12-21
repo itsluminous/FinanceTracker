@@ -17,7 +17,9 @@
  *
  * Rules kept here, not in the engine:
  * - user_types only (registry maxLoginMode). The person taps "Log in/Sign up", types the email,
- *   the password, the OTP and the PIN, and taps Groww's buttons. The app fills nothing.
+ *   the password, the OTP and the PIN, and taps Groww's buttons. The app fills nothing: the vault
+ *   holds the email and the PIN, the PIN goes in separate boxes the fill cannot drive, and Groww's
+ *   login password is not saved.
  * - Groww is a trading and investing site. The reader taps only the Dashboard tab, the bottom bar's
  *   Stocks and Mutual Funds, and the two column switches (they only change which number each row
  *   shows). It never taps a row (a fund's row opens a sheet with Redeem and Invest more), Sort, All
@@ -526,11 +528,13 @@ export const growwAdapter: ProviderAdapter = {
     return null;
   },
 
-  // Described for completeness. With maxLoginMode user_types the engine never fills them.
+  // Typing only (maxLoginMode user_types), so the engine never fills this. The vault's password field
+  // holds the Groww PIN, which goes in separate boxes, never Groww's login password: only the email
+  // is described, so no mode could type the PIN into the password field.
   loginForm(page: ParsedPage, c: Classification): LoginForm | null {
     if (c.view !== 'login') return null;
     const doc = page.doc;
-    return doc.querySelector(SEL.password) && doc.querySelector('input#login_email2') ? { username: 'input#login_email2', password: SEL.password, submit: 'button.mint-btn-default' } : null;
+    return doc.querySelector(SEL.password) && doc.querySelector('input#login_email2') ? { username: 'input#login_email2', submit: 'button.mint-btn-default' } : null;
   },
 
   // The OTP and the PIN are typed by the person on Groww's pages, never by the app.

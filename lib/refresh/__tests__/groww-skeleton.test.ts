@@ -5,6 +5,18 @@ import { GROWW_ENTRY, GROWW_UNREADABLE, growwAdapter, holdsEmail } from '../adap
 import { typedEntryProviders, typedRegistryCategories } from '@/lib/providers/registry';
 import { ADAPTER_CODE } from '../adapters';
 import { cleanHoldings } from '../engine';
+import { parsePage } from '../testing/fixture-harness';
+
+describe('the Groww login (typing only)', () => {
+  it('never maps the saved PIN onto Groww\'s login password: the vault\'s password field is the PIN', () => {
+    expect(GROWW_ENTRY.secretFields.find((f) => f.field === 'password')?.label).toBe('providers.field.pin');
+    for (const file of ['login-password.html', 'login-email.html', 'pin.html']) {
+      const p = parsePage('https://groww.in/login', fs.readFileSync(path.join(__dirname, '../__fixtures__/groww/mobile', file), 'utf8'));
+      expect(growwAdapter.loginForm(p, growwAdapter.classify(p))?.password).toBeUndefined();
+    }
+    expect(growwAdapter.handsOverAfterFill).toBeUndefined();
+  });
+});
 
 describe('the Groww reader file', () => {
   it('is ported on one Groww origin, run by its adapter, with bonds and US stocks left to be typed in', () => {
