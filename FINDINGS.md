@@ -48,7 +48,7 @@ Details: DECISIONS.md, "Decisions: login modes for every provider with a reader"
 
 ## Open questions
 
-- Should existing logins of the eight move from typing to filling? The default is no; that would need a data migration.
+- Answered by kupraki on 21 Dec 2026: existing logins of the eight keep their mode ("Keep existing logins as they are"). No migration.
 - Fully automatic for any of the eight, once its refusal pages are captured?
 - L1-S5: should the app stop filling a saved password that the site refused, until the person saves a new one?
 

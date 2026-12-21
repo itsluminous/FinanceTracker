@@ -69,6 +69,10 @@ kupraki asked, on v0.0.2, for every provider with a reader to offer the login mo
 - **The before state came from a throwaway worktree at 8ea72fe.** Its server was stopped and the worktree removed after use.
 - **L1-A6 accepted.** "The app could not fill your saved login" stays, though one field may be in. In the common case nothing was typed.
 
+## Decided by kupraki
+
+- **Existing logins keep their mode.** Asked whether existing logins of the eight should move from typing to filling, kupraki answered on 21 Dec 2026: "Keep existing logins as they are". No migration is written; each login can be switched with Change.
+
 ## Left to kupraki
 
 - **L1-S5: a saved password the site refused is filled again on the next run.** The person taps Login each time, so no extra attempt is made by the app. A fix needs a capture of each provider's refusal page.
