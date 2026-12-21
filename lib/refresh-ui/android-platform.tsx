@@ -5,7 +5,8 @@
  * (from the registry), the native BankWebView host, and the provider page placed
  * inside the Refresh screen. Only built when isRefreshAvailable() (Android app with
  * the plugin); the web app has no platform. Ported from BankrollTracker; there is no
- * SMS reading and no screen-awake plugin (the person types the OTP).
+ * SMS reading (the person types the OTP). The screen stays on while a run is in progress
+ * (screen-awake.ts).
  */
 import { useEffect, useRef, type ComponentType } from 'react';
 import { t } from '@/lib/i18n';
@@ -22,6 +23,7 @@ import {
 import type { BankPageProps, RefreshPlatform } from './deps';
 import { getDiagnosticsPlugin, listenBankPageEvents, nativeEnv, type DiagnosticsPlugin } from '@/lib/diagnostics/native';
 import { getBankWebViewPlugin } from '@/lib/refresh/hosts/bank-webview-plugin';
+import { createScreenHolder, getScreenAwakePlugin, type ScreenAwakePlugin } from './screen-awake';
 import { intIn, oneOf } from '@/lib/diagnostics/allowlist';
 import { isAppCovered, subscribeAppCovered } from '@/lib/app-lock/lock-cover';
 
@@ -219,9 +221,10 @@ function makeBankPage(getHost: () => PlacedBankHost | null): ComponentType<BankP
 }
 
 /** Tests pass fake plugins; the app uses the registered native ones. */
-export function createAndroidRefreshPlatform(o: { plugin?: BankWebViewPlugin; diagnostics?: DiagnosticsPlugin } = {}): RefreshPlatform {
+export function createAndroidRefreshPlatform(o: { plugin?: BankWebViewPlugin; screenAwake?: ScreenAwakePlugin; diagnostics?: DiagnosticsPlugin } = {}): RefreshPlatform {
   let current: PlacedBankHost | null = null;
   const getHost = () => current;
+  const screen = createScreenHolder(() => o.screenAwake ?? getScreenAwakePlugin());
   return {
     device: ANDROID_DEVICE,
     adapters: ANDROID_ADAPTERS,
@@ -244,6 +247,7 @@ export function createAndroidRefreshPlatform(o: { plugin?: BankWebViewPlugin; di
       current = null;
       if (h) await h.close();
     },
+    holdScreenOn: () => screen.hold(),
     diagnostics: {
       async env() {
         const env = await nativeEnv(o.diagnostics ?? getDiagnosticsPlugin()).catch(() => ({}));

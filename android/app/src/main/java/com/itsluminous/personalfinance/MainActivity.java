@@ -27,6 +27,7 @@ import com.itsluminous.personalfinance.apptheme.ThemeMode;
 import com.itsluminous.personalfinance.bankwebview.BankWebViewPlugin;
 import com.itsluminous.personalfinance.diagnostics.DiagnosticsPlugin;
 import com.itsluminous.personalfinance.navigation.BackNavigation;
+import com.itsluminous.personalfinance.screenawake.ScreenAwakePlugin;
 
 public class MainActivity extends BridgeActivity {
     /** Saved-state key of an in-app link the page has not taken yet (AppLinksPlugin). */
@@ -44,6 +45,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppLinksPlugin.class);
         registerPlugin(DiagnosticsPlugin.class);
         registerPlugin(BankWebViewPlugin.class);
+        registerPlugin(ScreenAwakePlugin.class);
         // Added now, before the bridge loads its plugins, and without a lifecycle owner (with one it
         // would join the queue only at ON_START, after them). The dispatcher asks the newest callback
         // first, so the provider page's own Back handling (BankWebViewController, added while the

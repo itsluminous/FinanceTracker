@@ -13,6 +13,9 @@ import { productionRefreshDeps } from '@/lib/refresh-ui/production-deps';
 import { RefreshButton } from '@/components/refresh/refresh-button';
 import '@/lib/i18n';
 
+// Every value the app sends to its ScreenAwake plugin, through the plugin it registers itself.
+const screenAwakeCalls = vi.hoisted(() => [] as boolean[]);
+
 vi.mock('@capacitor/core', async () => {
   const actual = await vi.importActual<typeof import('@capacitor/core')>('@capacitor/core');
   return {
@@ -23,8 +26,15 @@ vi.mock('@capacitor/core', async () => {
       getPlatform: () => 'android',
       isPluginAvailable: (name: string) => name === 'BankWebView',
     },
-    // Nothing in these tests reaches the native plugin.
-    registerPlugin: () => ({}),
+    // Only ScreenAwake is answered: no other native plugin is reached in these tests.
+    registerPlugin: (name: string) =>
+      name === 'ScreenAwake'
+        ? {
+            setKeepScreenOn: async ({ on }: { on: boolean }) => {
+              screenAwakeCalls.push(on);
+            },
+          }
+        : {},
   };
 });
 
@@ -51,6 +61,10 @@ describe('refresh inside the Android app', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
   });
 
+  beforeEach(() => {
+    screenAwakeCalls.length = 0;
+  });
+
   it('builds the Android platform from the call the app makes', () => {
     const deps = productionRefreshDeps({ client: seeded().client, userId: FAKE_USER_ID, getUnlockedVault: async () => null });
     expect(deps.platform).not.toBeNull();
@@ -71,5 +85,7 @@ describe('refresh inside the Android app', () => {
     expect(screen.queryByText('Refresh runs in the Android app')).not.toBeInTheDocument();
     expect(screen.getByTestId('vault-locked')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
+    // The run held the screen on through the app's ScreenAwake plugin and let it go when it stopped.
+    expect(screenAwakeCalls).toEqual([true, false]);
   });
 });

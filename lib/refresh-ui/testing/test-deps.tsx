@@ -9,13 +9,14 @@ import { exampleAdapter } from '@/lib/refresh/adapters/example';
 import { exampleHost, exampleLogin, type ExampleScenario } from '@/lib/refresh/testing/scenario';
 import type { FakeHost } from '@/lib/refresh/testing/fake-host';
 import type { BankPageProps, RefreshDeps } from '../deps';
+import { createScreenHolder } from '../screen-awake';
 
 export interface TestDeps extends RefreshDeps {
   clock: FakeClock;
   sink: MemoryResultSink;
   hosts: FakeHost[];
   vaultCalls: number;
-  /** Every hold (true) and release (false) of the platform's holdScreenOn, in order. */
+  /** Every keep-screen-on value sent to the (fake) ScreenAwake plugin, in order. */
   screenCalls: boolean[];
 }
 
@@ -41,16 +42,13 @@ export function testDeps(o: {
   const logins = o.logins ?? [exampleLogin()];
   const sink = new MemoryResultSink();
   const vault: SecretResolver = { resolve: async () => 'unused: the example host has its own vault' };
-  // PF's app has no screen-awake plugin. The fake records the controller's hold and release.
-  const holdScreenOn = () => {
-    deps.screenCalls.push(true);
-    let held = true;
-    return () => {
-      if (!held) return;
-      held = false;
-      deps.screenCalls.push(false);
-    };
-  };
+  // The real holder over a fake ScreenAwake plugin that records each value sent to it.
+  const screen = createScreenHolder(() => ({
+    setKeepScreenOn: async ({ on }: { on: boolean }) => {
+      deps.screenCalls.push(on);
+    },
+  }));
+  const holdScreenOn = () => screen.hold();
   const deps: TestDeps = {
     clock,
     sink,
