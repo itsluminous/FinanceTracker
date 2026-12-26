@@ -269,6 +269,19 @@ describe('CodePrompt', () => {
     expect(onSubmit).toHaveBeenCalledWith('s1', '7k');
   });
 
+  it('says the last answer was not sent when the site replaced the CAPTCHA picture, and reads it with the field', () => {
+    const clock = new FakeClock();
+    render(<CodePrompt prompt={otp(clock, { kind: 'captcha', maxAttempts: 3, image: { mime: 'image/png', base64: PNG }, pictureChanged: true })} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} />);
+    const note = screen.getByText('The site showed a new picture, so the last answer was not sent. Type the new characters.');
+    expect((screen.getByLabelText('CAPTCHA') as HTMLInputElement).getAttribute('aria-describedby')).toContain(note.id);
+  });
+
+  it('shows no such line on a first ask', () => {
+    const clock = new FakeClock();
+    render(<CodePrompt prompt={otp(clock, { kind: 'captcha', maxAttempts: 3, image: { mime: 'image/png', base64: PNG } })} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} />);
+    expect(screen.queryByText(/the last answer was not sent/)).toBeNull();
+  });
+
   it('shows the try limit the engine sends, not a fixed count (PNB allows 2)', () => {
     const clock = new FakeClock(0);
     render(<CodePrompt prompt={otp(clock, { kind: 'captcha', attempt: 2, maxAttempts: 2, image: { mime: 'image/png', base64: PNG } })} providerName="PNB - User3" clock={clock} onSubmit={() => true} onSkip={() => undefined} />);

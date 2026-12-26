@@ -24,6 +24,8 @@ export interface PromptView {
   appFinishes?: boolean;
   /** login only, outside user_types: what the person does on the bank page (see LoginHelp). */
   loginHelp?: LoginHelp;
+  /** In-app CAPTCHA only: the site replaced its picture, so the last answer was not sent. */
+  pictureChanged?: boolean;
 }
 
 /** stopped: halted by a security prompt. cancelled: the user pressed Stop; nothing failed. */
@@ -162,6 +164,7 @@ export function reduceRunView(view: RunView | null, e: RefreshEvent): RunView | 
           ...(e.image ? { image: e.image } : {}),
           ...(e.appFinishes ? { appFinishes: true } : {}),
           ...(e.loginHelp ? { loginHelp: e.loginHelp } : {}),
+          ...(e.pictureChanged ? { pictureChanged: true } : {}),
         },
       };
     case 'needs_user_cleared': {

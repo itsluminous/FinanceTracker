@@ -1159,6 +1159,9 @@ export class RefreshEngine {
         await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx), hasFields);
         return;
       }
+      // A sign-in route whose form is not drawn yet (Tata AIA's Next.js page reads as the sign-in
+      // page by its address alone): the same bounded wait as for an unknown page, then the next round.
+      if (await this.awaitLateLoginPage(ctx, r)) return;
       return fail('layout_changed');
     }
 
@@ -1393,6 +1396,12 @@ export class RefreshEngine {
     if (kind === 'captcha' && state.attempts >= max) fail('captcha_wrong');
     const deadline = (state.deadline ??= this.clock.now() + this.opts.userWaitMs);
     const timeoutCode: ErrorCode = kind === 'otp' ? 'otp_timeout' : 'captcha_timeout';
+    // The CAPTCHA picture the person is shown (its address in the page, compared in memory only, never
+    // logged). A site that replaces it while the person answers (Canara) would refuse the old answer.
+    let shown = kind === 'captcha' && imageSelector ? pictureOf(r.page.doc, imageSelector) : null;
+    let pictureChanges = 0;
+    // The next ask follows a replaced picture: the prompt says the last answer was not sent.
+    let pictureChanged = false;
 
     for (let ask = 0; ; ask++) {
       if (this.clock.now() >= deadline) fail(timeoutCode);
@@ -1423,7 +1432,8 @@ export class RefreshEngine {
         deadline,
         image,
       };
-      await this.needsUser(ctx, kind, true, req.attempt, max, deadline, image);
+      await this.needsUser(ctx, kind, true, req.attempt, max, deadline, image, undefined, undefined, pictureChanged);
+      pictureChanged = false;
       let result: WaitOutcome;
       try {
         result = await this.raceUser(ctx, req, r.state);
@@ -1447,6 +1457,8 @@ export class RefreshEngine {
           if (now.c.view === r.c.view && now.c.notice === 'code_resent') {
             r = now;
             imageSelector = kind === 'captcha' ? (ctx.adapter.captchaForm(now.page, now.c)?.image ?? imageSelector) : undefined;
+            // The person asked for the new picture: it is the one compared from now on.
+            shown = kind === 'captcha' && imageSelector ? pictureOf(now.page.doc, imageSelector) : null;
             continue;
           }
           state.attempts += 1; // The user submitted on the bank page
@@ -1464,6 +1476,16 @@ export class RefreshEngine {
           if (!SAME(now.state, r.state)) {
             state.attempts += 1;
             return null;
+          }
+          // The site replaced the picture while the person answered: nothing is typed or submitted, and
+          // the new picture is asked (not a try). A picture that keeps changing stops the login.
+          if (shown !== null && imageSelector && pictureOf(now.page.doc, imageSelector) !== shown) {
+            if (++pictureChanges > MAX_CAPTCHA_PICTURE_CHANGES) return fail('captcha_changed');
+            this.act(ctx, 'The CAPTCHA changed, ask it again');
+            r = now;
+            shown = pictureOf(now.page.doc, imageSelector);
+            pictureChanged = true;
+            continue;
           }
           state.attempts += 1;
           state.lastValue = value;
@@ -1817,7 +1839,7 @@ export class RefreshEngine {
    * or once the adapter no longer calls the page unknown and reads the same verdict and form on two
    * polls in a row (a form caught half drawn is not acted on). When the bound ends it returns true
    * if the last poll read a page the adapter knows (the caller acts on it as on any read), else
-   * false. False, without waiting, in user_types or a hand-over login, after anything was typed,
+   * false. Also called for a sign-in page whose form is not drawn yet (handleLoginPage). False, without waiting, in user_types or a hand-over login, after anything was typed,
    * submitted or asked, or on an address that is not the sign-in page: the caller then stops the
    * login. A dialog or maintenance refusal during the wait ends the step with its own code.
    */
@@ -2344,6 +2366,8 @@ export class RefreshEngine {
     appFinishes?: boolean,
     /** login on the bank page, outside user_types: what the person does there (see LoginHelp). */
     loginHelp?: LoginHelp,
+    /** In-app CAPTCHA only: the site replaced the picture, so the person's last answer was not sent. */
+    pictureChanged?: boolean,
   ): Promise<void> {
     const rs = ctx.run;
     await this.setStatus(rs, ctx.step, { status: 'needs_user' });
@@ -2361,6 +2385,7 @@ export class RefreshEngine {
       ...(image ? { image } : {}),
       ...(appFinishes ? { appFinishes: true } : {}),
       ...(loginHelp ? { loginHelp } : {}),
+      ...(pictureChanged ? { pictureChanged: true } : {}),
     });
   }
 
@@ -2511,6 +2536,20 @@ const MAX_PASSWORD_STEP_SETTLE_MS = 3_000;
 const LOGIN_STEP_GRACE_MS = 60_000;
 /** How long, per login step, a sign-in address whose page is not drawn yet is waited on (awaitLateLoginPage). */
 const LATE_LOGIN_PAGE_MS = 20_000;
+/** CAPTCHA pictures a site may replace during one ask before the login stops (Canara replaces one now and then). */
+const MAX_CAPTCHA_PICTURE_CHANGES = 2;
+
+/** The address of the one picture `selector` names, or null (no single picture, or no address). */
+function pictureOf(doc: Document, selector: string): string | null {
+  try {
+    const all = doc.querySelectorAll(selector);
+    return all.length === 1 ? all[0].getAttribute('src') : null;
+  } catch {
+    // A selector the parser rejects: no picture to compare, the check is off for this ask.
+    return null;
+  }
+}
+
 /**
  * A hand-over login's fill tries on pages that changed under it, and its looks at a sign-in form
  * whose fields it will not type into, before it gives up and the person types.

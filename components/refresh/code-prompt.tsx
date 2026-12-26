@@ -253,6 +253,12 @@ export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, show
         <img src={imgSrc} alt={t('refresh.prompt.captchaAlt')} className={compact ? 'h-11 max-w-full rounded border bg-white object-contain p-1' : 'h-14 max-w-full rounded border bg-white object-contain p-1'} />
       )}
       <div className="space-y-1">
+        {/* Shown with the new picture and read with the field (the field takes the focus), so the person knows the last answer was not sent. */}
+        {!isOtp && prompt.pictureChanged && (
+          <p id={`${inputId}-changed`} className="text-xs font-medium">
+            {t('refresh.prompt.pictureChanged')}
+          </p>
+        )}
         <Label htmlFor={inputId}>{isOtp ? t('refresh.prompt.otpLabel') : t('refresh.prompt.captchaLabel')}</Label>
         <div className="flex gap-2">
           <Input
@@ -273,7 +279,7 @@ export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, show
             disabled={disabled}
             required
             aria-required="true"
-            aria-describedby={`${inputId}-hint`}
+            aria-describedby={!isOtp && prompt.pictureChanged ? `${inputId}-changed ${inputId}-hint` : `${inputId}-hint`}
           />
           <Button type="button" onClick={submit} disabled={!complete || submitting || expired}>
             {isOtp ? t('refresh.prompt.submitOtp') : t('refresh.prompt.submit')}

@@ -105,6 +105,8 @@ export type RefreshEvent =
       appFinishes?: boolean;
       /** login only, outside user_types: what the person does on the bank page. */
       loginHelp?: LoginHelp;
+      /** In-app CAPTCHA only: the site replaced its picture, so the last answer was not sent. */
+      pictureChanged?: boolean;
     }
   | { type: 'needs_user_cleared'; at: number; runId: string; stepId: string; outcome: 'answered' | 'page_moved_on' | 'timeout' | 'skipped' | 'cancelled' }
   /**

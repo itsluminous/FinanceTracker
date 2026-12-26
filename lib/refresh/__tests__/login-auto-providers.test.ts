@@ -442,6 +442,8 @@ function drawsLate(h: FakeHost, url: string, shell: string, afterMs: number): Fa
 }
 
 const SBI_SHELL = '<!DOCTYPE html><html><head></head><body><app-root></app-root></body></html>';
+// Tata AIA's Next.js sign-in route before its form is drawn: the route alone reads as the sign-in page.
+const TATA_SHELL = '<!DOCTYPE html><html><head></head><body><div id="__next"></div></body></html>';
 const CANARA_SHELL = '<!DOCTYPE html><html><head></head><body class="ANON"><div id="globalBody"></div></body></html>';
 
 function sbiAutoHost(c: FakeClock): FakeHost {
@@ -483,6 +485,42 @@ describe('a sign-in page the bank draws late, fully automatic', () => {
     expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
     expect(fills(r.host)).toEqual([CANARA_SEL.username, CANARA_SEL.password, CANARA_SEL.captchaInput, CANARA_SEL.otp]);
     noSecretLeaked(r);
+  });
+
+  it('Canara: a CAPTCHA picture the site replaces while the person answers is asked again, nothing typed for the old one (emulator run 3)', async () => {
+    let host: FakeHost | null = null;
+    const swap = () => {
+      const cfg = (host as unknown as { cfg: FakeHostConfig }).cfg;
+      cfg.pages[CANARA.login] = { ...cfg.pages[CANARA.login], html: cfg.pages[CANARA.login].html.replace('base64,SYNTHETIC"', 'base64,SYNTHETIC2"') };
+    };
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => (host = canaraAutoHost(c)), [{ value: 'K4M9P', onPage: swap }, { value: 'R2T8W' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha', 'captcha', 'otp']);
+    // One CAPTCHA typed, after the second ask (the host log keeps no values): the OTP answer reached the OTP box.
+    expect(r.host.log.filter((a) => a.op === 'fill' && a.selector === CANARA_SEL.captchaInput)).toHaveLength(1);
+    // The second ask says why it came, and the picture's address is in no event.
+    const asks = r.events.filter((e) => e.type === 'needs_user' && e.kind === 'captcha') as Array<{ pictureChanged?: boolean }>;
+    expect(asks.map((e) => e.pictureChanged === true)).toEqual([false, true]);
+    expect(JSON.stringify(r.events)).not.toContain('SYNTHETIC');
+    expect(fills(r.host)).toEqual([CANARA_SEL.username, CANARA_SEL.password, CANARA_SEL.captchaInput, CANARA_SEL.otp]);
+    noSecretLeaked(r);
+  });
+
+  it('Canara: a CAPTCHA picture that keeps changing before each answer stops the login with nothing typed', async () => {
+    let host: FakeHost | null = null;
+    let n = 0;
+    const swap = () => {
+      const cfg = (host as unknown as { cfg: FakeHostConfig }).cfg;
+      cfg.pages[CANARA.login] = { ...cfg.pages[CANARA.login], html: cfg.pages[CANARA.login].html.replace(/base64,SYNTHETIC[0-9]*"/, `base64,SYNTHETIC${++n}"`) };
+    };
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => (host = canaraAutoHost(c)), Array.from({ length: 8 }, (_, i) => ({ value: `A${i}B${i}C`, onPage: swap })));
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(captcha_changed)');
+    expect(blocksNextRun('captcha_changed')).toBe(true);
+    expect(r.prompter.requests).toHaveLength(3);
+    expect(fills(r.host)).toEqual([]);
+    expect(clicksOn(r.host, CANARA.login)).toEqual([]);
   });
 
   it('a frame that never draws a sign-in form still stops the login as layout_changed, with nothing typed or tapped', async () => {
@@ -670,6 +708,28 @@ describe('a sign-in page the bank draws late, fully automatic', () => {
     expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
     expect(clicksOn(r.host, SBI.login)).toEqual([SBI_SEL.loginSubmit]);
   });
+
+  it('Tata AIA: its sign-in route before the form is drawn is waited on, then the login goes on as usual (emulator run 3)', async () => {
+    // The route reads as the sign-in page at once; the form is drawn about 3 s later.
+    const r = run(tataAiaAdapter, tataLogin(), (c) => drawsLate(tataHost(c, { morph: 'tata:otp' }), TATA.login, TATA_SHELL, 3000), [{ value: OTP }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(fills(r.host)).toEqual([TATA_AIA_SEL.username, TATA_AIA_SEL.dateOfBirth, ...TATA_BOXES]);
+    expect(r.clock.now() - start).toBeLessThan(60_000);
+    noSecretLeaked(r);
+  });
+
+  it('Tata AIA: a sign-in route whose form never shows still stops as layout_changed, with nothing typed or tapped, within the bound', async () => {
+    const r = run(tataAiaAdapter, tataLogin(), (c) => drawsLate(tataHost(c, { morph: 'tata:otp' }), TATA.login, TATA_SHELL, 10 * 60 * 1000), []);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(fills(r.host)).toEqual([]);
+    expect(clicksOn(r.host, TATA.login)).toEqual([]);
+    expect(r.clock.now() - start).toBeLessThan(30_000);
+  });
+
 });
 
 describe('Groww, a route change the site makes a moment after Log in', () => {

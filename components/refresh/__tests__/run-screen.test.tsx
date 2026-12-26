@@ -202,6 +202,19 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
       expect(screen.getByLabelText('CAPTCHA')).toHaveFocus();
       expect(showKeyboard).toHaveBeenCalledTimes(2);
     });
+
+    it('the site replaced the picture after an in-app answer: the new ask says the answer was not sent, takes the focus, and the field reads that line', () => {
+      const showKeyboard = vi.fn();
+      const next = screenFor(showKeyboard);
+      expect(screen.queryByText(/the last answer was not sent/)).toBeNull();
+      fireEvent.change(screen.getByLabelText('CAPTCHA'), { target: { value: 'ABCDE' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+      next(cleared('answered'), { ...ask(1), pictureChanged: true } as RefreshEvent);
+      const note = screen.getByText('The site showed a new picture, so the last answer was not sent. Type the new characters.');
+      const field = screen.getByLabelText('CAPTCHA');
+      expect(field).toHaveFocus();
+      expect(field.getAttribute('aria-describedby')).toContain(note.id);
+    });
   });
 
   it.each(['otp', 'captcha'] as const)('a %s on the bank page: no app field takes the focus and the keyboard is not opened', (kind) => {

@@ -182,6 +182,8 @@ export const ERROR_CODES = [
   'otp_wrong',
   'captcha_timeout',
   'captcha_wrong',
+  // The site replaced its CAPTCHA picture more than twice while the person answered: nothing typed or sent.
+  'captcha_changed',
   'login_timeout',
   'login_rejected',
   'security_prompt',

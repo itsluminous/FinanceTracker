@@ -99,6 +99,7 @@ export const ENGINE_PHRASES: readonly string[] = [
   'Submit login',
   'Submit OTP',
   'Submit CAPTCHA',
+  'The CAPTCHA changed, ask it again',
   'Switch to the new provider tab',
   'Return to the provider tab',
   ...ADAPTERS.flatMap((a) => [`Open ${a.displayName} login page`, `Wait for ${a.displayName}'s page to load`]),
