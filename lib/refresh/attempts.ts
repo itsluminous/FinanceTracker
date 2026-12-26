@@ -22,7 +22,7 @@ export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
 /**
  * Why a login is not tried again. `attempts_used`: the submits the app allows itself are used up.
- * `login_failed`: the last login of it failed, any provider and any cause (failedLoginBlock).
+ * `login_failed`: the last login of it failed in a way the bank may have counted, any provider (failedLoginBlock).
  */
 export type BlockCause = LedgerCause | 'login_failed';
 
@@ -30,14 +30,19 @@ export type BlockCause = LedgerCause | 'login_failed';
 export type LedgerCause = RefusalCode | 'attempts_used';
 
 /**
- * Login step outcomes that do not stop the next try: the person stopped the run, the vault was
- * locked so nothing was typed, or the provider has no reader. Every other failed login does.
+ * Login step outcomes that stop the next try: a login the bank may have counted (kupraki, 26 Dec
+ * 2026, before that every failure did). The bank refused it, its OTP step failed after it took the
+ * password, it showed its security prompt, or a password went in with no answer the app could read
+ * (the engine records every such failure as login_unconfirmed). Any other code means the login
+ * stopped before a credential was sent (a page that did not draw, a field not saved, a CAPTCHA that
+ * changed), or that the person stopped the run, or that a new field after the bank took the earlier one
+ * could not be read from the vault, so it does not block. A failed step with no code blocks, so it fails closed.
  */
-const NOT_A_FAILURE: readonly ErrorCode[] = ['cancelled', 'vault_locked', 'no_adapter'];
+const BLOCKING_CODES: readonly ErrorCode[] = [...REFUSAL_CODES, 'otp_timeout', 'otp_wrong', 'security_prompt', 'login_unconfirmed', 'login_blocked'];
 
 /**
- * Any provider, as in BankrollTracker's refusal block but for every failure (kupraki, 21 Dec 2026):
- * a login whose newest ended login step failed is not run again, by "Retry failed only" or "Full
+ * Any provider, as in BankrollTracker's refusal block: a login whose newest ended login step
+ * failed with a BLOCKING_CODES code is not run again, by "Retry failed only" or "Full
  * refresh", until the user clears it with clearLoginBlock. A run that skips it stores its login
  * step as skipped login_blocked, which keeps it blocked, also on other devices. A login done since,
  * or the step the user cleared at (settledStepId), ends the block. Reads the history only: a login
@@ -54,13 +59,13 @@ export function failedLoginBlock(loginId: string, policy: LoginPolicy | null, hi
       return false;
     }
     if (s.status === 'skipped' && s.errorCode === 'login_blocked') return true;
-    if (s.status === 'failed' && !(s.errorCode !== null && NOT_A_FAILURE.includes(s.errorCode))) return true;
+    if (s.status === 'failed' && blocksNextRun(s.errorCode)) return true;
   }
   return false;
 }
 
 /** A login step that blocks the next run under failedLoginBlock. */
-export const blocksNextRun = (code: ErrorCode | null): boolean => !(code !== null && NOT_A_FAILURE.includes(code));
+export const blocksNextRun = (code: ErrorCode | null): boolean => code === null || BLOCKING_CODES.includes(code);
 
 /** Login step outcomes that show the bank accepted the password (the next page was the OTP page). */
 const ACCEPTED_CODES: readonly ErrorCode[] = ['otp_timeout', 'otp_wrong'];
@@ -232,7 +237,7 @@ export function attemptState(
     if (s.errorCode === 'login_blocked') blockedSeen = true;
     // Never started (a run cut off before it), skipped, or no adapter: no password was submitted.
     // Nor session_open or provider_maintenance: the engine ends a step that way only before it filled
-    // any password (it records a step that did as layout_changed instead), and a password the
+    // any password (it records a step that did as login_unconfirmed instead), and a password the
     // person typed is never counted in any mode.
     if (s.status === 'pending' || s.status === 'skipped' || s.errorCode === 'no_adapter' || s.errorCode === 'session_open' || s.errorCode === 'provider_maintenance') continue;
     refused += stepSubmitMax(adapter, engineCaptchaMax);

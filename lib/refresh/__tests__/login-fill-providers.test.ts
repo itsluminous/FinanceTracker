@@ -201,10 +201,11 @@ describe.each(CASES)('$provider: fill, then the person finishes on the page', (c
     expect(clicksOn(auto.host, c.loginUrl)).toEqual([]);
   });
 
-  it('the person never finishes: login_timeout, the login typed once', async () => {
+  it('the person never finishes: the login typed once, and login_unconfirmed, since the person may have tapped Login (a date of birth counts as a credential)', async () => {
     const r = rig(c, 'autofill', false);
     const summary = await r.run();
-    expect(stepCodes(summary)[0]).toBe('login=failed(login_timeout)');
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(summary.blockedLogins).toHaveLength(1);
     expect(fills(r.host)).toEqual(c.fills);
   });
 });

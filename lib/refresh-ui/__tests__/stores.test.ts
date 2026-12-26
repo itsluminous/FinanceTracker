@@ -124,12 +124,12 @@ describe('SupabaseRefreshStore', () => {
     await expect(store.createRun(run, [clash])).rejects.toMatchObject({ code: '23505' });
   });
 
-  it('reads an unknown error code from another app version as host_error', () => {
+  it('reads an unknown error code from another app version as no code, which blocks like an unknown failure', () => {
     const [x] = fromDbSteps(
       [{ id: uuid(), runId: 'r', stepOrder: 0, retryOf: null, loginId: LOGIN, kind: 'login', status: 'failed', errorCode: 'future_code', startedAt: null, finishedAt: null }],
       targetsOf,
     );
-    expect(x.errorCode).toBe('host_error');
+    expect(x.errorCode).toBeNull();
   });
 
   it('gives null targets to a login whose stored reads do not match its targets in number', () => {

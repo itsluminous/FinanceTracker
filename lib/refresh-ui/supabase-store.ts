@@ -59,10 +59,13 @@ function isDuplicateKey(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === '23505';
 }
 
-/** A code written by another app version that this one does not know reads as host_error. */
+/**
+ * A code written by another app version that this one does not know reads as null: a failed login
+ * step with no code blocks the next run (attempts.ts), so a newer version's blocking code stays one.
+ */
 function toErrorCode(code: string | null): ErrorCode | null {
   if (code === null) return null;
-  return (ERROR_CODES as readonly string[]).includes(code) ? (code as ErrorCode) : 'host_error';
+  return (ERROR_CODES as readonly string[]).includes(code) ? (code as ErrorCode) : null;
 }
 
 function fromDbRun(row: DbRun): RefreshRun {

@@ -1,3 +1,16 @@
 # Next release
 
 Rename this file to the version you tag, for example `0.2.0.md`, before you push the tag.
+
+## Refresh
+
+- A sign-in page that a site draws late (SBI, Canara, Tata AIA) is waited on for up to 20 seconds before the app types anything.
+- Groww: the app taps "Use other email ID" itself, and goes on to the password step at once.
+- A CAPTCHA of 2 letters (NPS, Protean) is taken.
+- If a site changes its CAPTCHA picture while you answer, the app types nothing and asks the new one.
+- A login that needs a field not saved yet says so, and names Settings, Accounts.
+- A failed login now skips the next refresh only when the site may have counted it as a login try: the site turned it down, its OTP step failed, the site showed its security prompt, or the login stopped after your login details may have been sent. A page that did not load, a field that is not saved, or a CAPTCHA skipped before anything was typed no longer needs "I checked. Try this login again".
+
+## Before you install
+
+This release needs no database change.

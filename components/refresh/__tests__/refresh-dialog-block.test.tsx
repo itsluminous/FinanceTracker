@@ -163,16 +163,12 @@ describe('Refresh dialog: a refused PNB login is not retried automatically', () 
     expect(n.getByText('The next refresh, retry or full, skips this login.')).toBeInTheDocument();
   });
 
-  it('a CAPTCHA timeout is a failed login: skipped until cleared, then "Retry failed only" is offered', async () => {
+  it('a CAPTCHA timeout before any submit blocks nothing: "Retry failed only" is offered at once (kupraki, 26 Dec 2026)', async () => {
     const deps = pnbProductionDeps({ policies: memoryPolicies() });
     render(<Harness deps={deps} />);
     await settleUi();
     await pump(deps.clock, () => !!screen.queryByTestId('summary'));
-    const block = screen.getByTestId(/^block-/);
-    expect(block).toHaveTextContent('did not finish');
-    expect(screen.queryByRole('button', { name: 'Retry failed only' })).toBeNull();
-    fireEvent.click(within(block).getByRole('button', { name: 'I checked. Try this login again' }));
-    await press(within(block).getByRole('button', { name: 'Try this login again' }));
+    expect(screen.queryByTestId(/^block-/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Retry failed only' })).toBeInTheDocument();
   }, CAPTCHA_TIMEOUT_RUN_MS);
 });

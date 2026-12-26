@@ -200,8 +200,8 @@ describe('hand-over login (fill, then the person finishes on the page)', () => {
     const r = rig({ noPerson: true });
     void r.clock.sleep(500).then(() => r.host.userNavigate(EPFO.home));
     const summary = await r.run();
-    // session_open, reported as layout_changed because the password was already typed (counted).
-    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    // session_open, reported as login_unconfirmed because the password was already typed (counted).
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
     expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
     expect(r.sink.saves).toEqual([]);
   });
@@ -251,10 +251,10 @@ describe('hand-over login (fill, then the person finishes on the page)', () => {
     expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
   });
 
-  it('the person never finishes: login_timeout, the login typed once and never again', async () => {
+  it('the person never finishes: login_unconfirmed, the login typed once and never again', async () => {
     const r = rig({ noPerson: true });
     const summary = await r.run();
-    expect(stepCodes(summary)).toEqual(['login=failed(login_timeout)', 'read:holdings=skipped(login_failed)']);
+    expect(stepCodes(summary)).toEqual(['login=failed(login_unconfirmed)', 'read:holdings=skipped(login_failed)']);
     expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
     expect(loginPageClicks(r.host)).toBe(0);
   });
@@ -286,13 +286,13 @@ describe('hand-over login (fill, then the person finishes on the page)', () => {
   });
 });
 
-describe('a failed login is skipped next time until the person clears it (kupraki, 21 Dec 2026)', () => {
+describe('a login the bank may have counted is skipped next time until the person clears it (kupraki, 26 Dec 2026)', () => {
   const blocksNow = (r: ReturnType<typeof rig>) => loginBlocks(r.store, [handOver], [epfoLogin('epfo-1', { loginMode: 'autofill' })], '2026-12-05', 3);
 
   it('the person never finished: the next run types nothing and says why; after the clear it fills again', async () => {
     const r = rig({ noPerson: true });
     const first = await r.run();
-    expect(stepCodes(first)[0]).toBe('login=failed(login_timeout)');
+    expect(stepCodes(first)[0]).toBe('login=failed(login_unconfirmed)');
     expect(first.blockedLogins).toEqual([{ loginId: 'epfo-1', loginLabel: expect.any(String), providerName: 'EPFO', cause: 'login_failed', limit: 0 }]);
     expect((await blocksNow(r)).map((b) => b.cause)).toEqual(['login_failed']);
     const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });

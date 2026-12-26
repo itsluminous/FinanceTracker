@@ -14,7 +14,6 @@
  * the same URL from the same host, so "nothing typed" is the redirect's doing, not an empty rig.
  * No browser and no network.
  */
-import { clearLoginBlock } from '../attempts';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProviderAdapter } from '../adapter';
@@ -121,12 +120,12 @@ describe('PNB login URL redirected to the maintenance page', () => {
     expect(fills(r.host)).toEqual([]);
   });
 
-  it('a maintenance stop is not a password try, but it is a failed login: the next run skips it until cleared', async () => {
+  it('a maintenance stop is not a password try, so the next run tries again (kupraki, 26 Dec 2026)', async () => {
     const store = new MemoryRefreshStore();
     const first = await rig('stays', { store }).run();
     expect(stepCodes(first)[0]).toBe('login=failed(provider_maintenance)');
-    // Any failed login blocks the next run (kupraki, 21 Dec 2026), a maintenance stop too.
-    expect(first.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
+    // Only a login the bank may have counted blocks the next run (kupraki, 26 Dec 2026).
+    expect(first.blockedLogins).toEqual([]);
     const again = adapterRig({
       adapter: pnbAdapter,
       host: (c) => pnbHost(c, {}, ['pnb-1']),
@@ -134,15 +133,13 @@ describe('PNB login URL redirected to the maintenance page', () => {
       store,
       answers: [{ value: SENTINEL.captcha }, { value: SENTINEL.otp }],
     });
-    expect(stepCodes(await again.run())[0]).toBe('login=skipped(login_blocked)');
-    // Cleared: PNB is back, and the login runs with no submit counted for the stop.
-    await clearLoginBlock(store, 'pnb-1', '2026-12-05', again.clock.now());
+    // PNB is back: the login runs with no submit counted for the stop, and nothing to clear.
     const summary = await again.run();
     expect(summary.blockedLogins).toEqual([]);
     expect(stepCodes(summary)[0]).toBe('login=done');
   });
 
-  it("another phone's maintenance stop blocks this phone as a failed login, not as attempts used", async () => {
+  it("another phone's maintenance stop does not block this phone, as a failed login or as attempts used", async () => {
     // Phone A's run and steps are shared; its login policy (attempt ledger) is not.
     const runs = new MemoryRefreshStore();
     const phoneA: RefreshStore = Object.assign(Object.create(runs) as RefreshStore, {
@@ -159,11 +156,12 @@ describe('PNB login URL redirected to the maintenance page', () => {
       answers: [{ value: SENTINEL.captcha }, { value: SENTINEL.otp }],
     });
     const onB = await phoneB.run();
-    expect(onB.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
-    expect(stepCodes(onB)[0]).toBe('login=skipped(login_blocked)');
+    // Not blocked on this phone either: nothing was sent (kupraki, 26 Dec 2026).
+    expect(onB.blockedLogins).toEqual([]);
+    expect(stepCodes(onB)[0]).not.toBe('login=skipped(login_blocked)');
   });
 
-  it('a maintenance stop after the password was typed is recorded as layout_changed, which counts as a try', async () => {
+  it('a maintenance stop after the password was typed is recorded as login_unconfirmed, which counts as a try and blocks', async () => {
     const r = adapterRig({
       adapter: pnbAdapter,
       host: (c) => pnbHost(c, {}, ['pnb-1']),
@@ -174,7 +172,8 @@ describe('PNB login URL redirected to the maintenance page', () => {
       if (fills(r.host).includes(SEL.password)) throw new ProviderMaintenanceError();
     };
     const summary = await r.run();
-    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(summary.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
   });
 });
 

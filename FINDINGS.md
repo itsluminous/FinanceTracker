@@ -50,7 +50,7 @@ Details: DECISIONS.md, "Decisions: login modes for every provider with a reader"
 
 - Answered by kupraki on 21 Dec 2026: existing logins of the eight keep their mode ("Keep existing logins as they are"). No migration.
 - Fully automatic for any of the eight, once its refusal pages are captured?
-- Answered by kupraki on 21 Dec 2026: any failed login, of any provider, is now skipped until kupraki taps "I checked. Try this login again" (6b22ee8, 877bd21). A cancelled run, a locked vault and a provider with no reader do not count.
+- Answered by kupraki on 21 Dec 2026: any failed login, of any provider, is now skipped until kupraki taps "I checked. Try this login again" (6b22ee8, 877bd21). A cancelled run, a locked vault and a provider with no reader do not count. Superseded on 26 Dec 2026: only a login the site may have counted is skipped (DECISIONS.md, `login_unconfirmed`).
 
 ## Evidence
 

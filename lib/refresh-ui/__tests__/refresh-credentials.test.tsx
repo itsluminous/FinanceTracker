@@ -308,7 +308,7 @@ describe('refresh credentials from the vault (production deps)', () => {
     expect(stored?.error_code).toBe('credentials_unreadable');
   });
 
-  it('an unreadable password counts no submit on this device; the failed login is then skipped until cleared', async () => {
+  it('an unreadable password counts no submit on this device and does not block the next run', async () => {
     const r = rig({ bank: 'PNB', unlock: freshVault });
     await seedLogin(r.sb, PNB_A, 'PNB', { username: SENTINEL.username, password: SENTINEL.password }, 'auto', 0);
     const rowA = secretsOf(r.sb, PNB_A).password;
@@ -319,8 +319,8 @@ describe('refresh credentials from the vault (production deps)', () => {
       const { result, unmount } = renderHook(() => useRefreshController(r.deps));
       await startRun(r, result);
       expect(phase(result)).toBe('finished');
-      // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
-      expect(loginStep(result, PNB_A)).toMatchObject(run === 0 ? { status: 'failed', errorCode: 'credentials_unreadable' } : { status: 'skipped', errorCode: 'login_blocked' });
+      // Nothing was typed, so the next run tries again (kupraki, 26 Dec 2026): each run stops the same way.
+      expect(loginStep(result, PNB_A)).toMatchObject({ status: 'failed', errorCode: 'credentials_unreadable' });
       unmount();
     }
     expect(fillsOf(r.hosts).some((f) => f.selector === PNB_SEL.password)).toBe(false);

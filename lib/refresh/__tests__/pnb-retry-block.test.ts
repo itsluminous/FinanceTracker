@@ -63,10 +63,10 @@ describe('PNB password submits are counted across a run and its retries', () => 
     // Run 1: a wrong CAPTCHA (one password submit), then no answer for 5 minutes.
     const r = pnbRig({ answers: [{ value: 'AAAA' }, { never: true }, { value: 'BBBB' }, { value: 'CCCC' }] });
     const first = await r.run();
-    expect(first.steps[0]).toMatchObject({ status: 'failed', errorCode: 'captcha_timeout' });
+    expect(first.steps[0]).toMatchObject({ status: 'failed', errorCode: 'login_unconfirmed' });
     expect(loginSubmits(r.host)).toBe(1);
 
-    // Any failed login blocks the next run until the person clears it (kupraki, 21 Dec 2026).
+    // A login the bank may have counted blocks the next run until the person clears it (kupraki, 26 Dec 2026).
     const retry = await r.run({ mode: 'retry_failed', parentRunId: first.runId });
     expect(retry.steps[0]).toMatchObject({ status: 'skipped', errorCode: 'login_blocked' });
     expect(loginSubmits(r.host)).toBe(1);

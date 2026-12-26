@@ -179,6 +179,17 @@ interface StepCtx {
   lateLoginUntil: number | null;
   /** Set right before the app asks the host to type anything into the page in this step (a field or keypad keys). */
   typed: boolean;
+  /** Set once a button was tapped or the page moved on or was submitted while a credential was in (credentialSent). */
+  mayHaveSent: boolean;
+  /** The person submitted a sign-in form with a password field themselves (during the CAPTCHA prompt). */
+  personSentPassword: boolean;
+  /** The passwords, PINs and dates of birth the app typed in this step, also on a page that then changed mid-fill. */
+  credentialTyped: Set<SecretField>;
+  /**
+   * The page asks again, after a send, for a credential already typed in this step (a second CAPTCHA
+   * try, a form drawn again): a field the vault cannot give then does not keep its own code (runStep).
+   */
+  retypeAfterSend: boolean;
   /** Polls in a row on which the focused URL was a sign-in page; 2 or more: the person had a sign-in page. */
   preLoginPolls: number;
   /**
@@ -218,8 +229,9 @@ interface RunState {
   /** Password-submit counts of the logins in this run whose bank declares an attempt-lock limit. */
   attempts: Map<string, LoginAttemptRun>;
   /**
-   * Logins of this run blocked because their last login failed (failedLoginBlock), and logins
-   * whose login failed in this run: the next run skips both until the user clears them.
+   * Logins of this run blocked because their last login failed in a way the bank may have counted
+   * (failedLoginBlock), and logins whose login failed so in this run: the next run skips both until
+   * the user clears them.
    */
   failed: Map<string, { loginLabel: string; providerName: string; limit: number }>;
   /** Numbers the run's traced waits (diag_wait), so a wait's end is matched to its start. */
@@ -302,6 +314,22 @@ function keypadPassword(form: LoginForm | null): readonly string[] | null {
 /** A password went in front of the provider in this step: counted, or typed into a field. */
 function passwordIn(ctx: StepCtx): boolean {
   return ctx.passwordCounted || ctx.credentialsFilled.has('password') || ctx.credentialsFilled.has('login_password');
+}
+
+/** A secret the bank checks went into the page in this step: a password, a PIN, or a date of birth (Tata AIA). */
+function credentialIn(ctx: StepCtx): boolean {
+  return passwordIn(ctx) || ctx.credentialTyped.size > 0 || ctx.credentialsFilled.has('date_of_birth');
+}
+
+/**
+ * A credential of this step may have reached the bank: one went in and then the app tapped a button,
+ * the page moved on or was submitted (the person's tap, the site's own script), or the mode is
+ * autofill or hand-over, where the person's tap is not seen. In auto a credential typed on a page that
+ * never moved has not. The stricter reading wins: an OTP or PIN tap after the bank took the password
+ * counts too.
+ */
+function credentialSent(ctx: StepCtx): boolean {
+  return ctx.personSentPassword || (credentialIn(ctx) && (ctx.mayHaveSent || ctx.mode !== 'auto'));
 }
 
 type WaitOutcome = { outcome: 'answered'; value: string } | { outcome: 'page_moved_on' } | { outcome: 'timeout' } | { outcome: 'skipped' };
@@ -395,7 +423,7 @@ export class RefreshEngine {
       if (a.blocked && a.blocked !== 'attempts_used') a.ledger.refusedWith ??= a.blocked;
       attempts.set(login.id, a);
     }
-    // Any provider: a login whose last login failed is skipped until the user clears it.
+    // Any provider: a login whose last login failed in a way the bank may have counted is skipped until the user clears it.
     const failed = new Map<string, { loginLabel: string; providerName: string; limit: number }>();
     for (const login of input.logins) {
       const adapter = this.adapters.get(login.provider);
@@ -534,7 +562,7 @@ export class RefreshEngine {
     if (attempts && !attempts.blocked) await this.refreshAttempts(rs, login, adapter, attempts);
     if (attempts?.blocked || rs.failed.has(login.id)) {
       // Stored skipped at run start; kept here as a second guard. The bank refused this login before,
-      // the tries the app allows itself are used, or its last login failed: the password is not
+      // the tries the app allows itself are used, or its last login failed so the bank may have counted it: the password is not
       // submitted again, whatever the run mode, until the user clears the login.
       await this.finishStep(rs, loginStep, 'skipped', 'login_blocked');
       for (const s of rest) await this.finishStep(rs, s, 'skipped', 'login_failed');
@@ -677,6 +705,10 @@ export class RefreshEngine {
       graceUsed: false,
       lateLoginUntil: null,
       typed: false,
+      mayHaveSent: false,
+      personSentPassword: false,
+      credentialTyped: new Set(),
+      retypeAfterSend: false,
       preLoginPolls: 0,
       handOver: step.kind === 'login' && mode === 'autofill' && adapter.handsOverAfterFill === true,
     };
@@ -787,10 +819,14 @@ export class RefreshEngine {
       // The bank's server sent the window to its maintenance page (refused): the bank is down.
       else if (e instanceof ProviderMaintenanceError) code = 'provider_maintenance';
       else code = 'host_error';
-      // Invariant kept here, not only by the fail sites: session_open and provider_maintenance mean no
-      // password went in, and attempts.ts does not count them, so a step that filled one is recorded
-      // as layout_changed, which is counted.
-      if ((code === 'session_open' || code === 'provider_maintenance') && passwordIn(ctx)) code = 'layout_changed';
+      // A login step whose credential may have reached the bank and that failed with a code that does
+      // not say how the bank answered is recorded as login_unconfirmed: the bank may have counted it, so
+      // it blocks the next run (attempts.ts) and is counted (kupraki, 26 Dec 2026).
+      const own = OWN_CODE_AFTER_PASSWORD.includes(code) && !(VAULT_CODES.includes(code) && (ctx.retypeAfterSend || ctx.personSentPassword));
+      if (step.kind === 'login' && credentialSent(ctx) && !own) code = 'login_unconfirmed';
+      // Kept from before: session_open and provider_maintenance mean no password went in (attempts.ts
+      // does not count them), so a step that typed one, sent or not, is recorded as login_unconfirmed.
+      if (step.kind === 'login' && credentialIn(ctx) && (code === 'session_open' || code === 'provider_maintenance')) code = 'login_unconfirmed';
       // The host's own fixed code for the refusal, for the refresh log (host_error alone hides it).
       const native = nativeCodeOf(e);
       if (native) rs.emit({ type: 'diag_native', at: this.clock.now(), runId: rs.run.id, stepId: step.id, code: native });
@@ -1188,6 +1224,7 @@ export class RefreshEngine {
     // app allows itself (limit - 1, counted across runs) are used. A CAPTCHA refused on the last
     // allowed try is the bank's refusal; otherwise the app stopped on its own.
     const withPassword = present.some((k) => k.password);
+    if (credentialSent(ctx) && present.some((k) => ctx.credentialsFilled.has(k.field) || ctx.credentialTyped.has(k.field))) ctx.retypeAfterSend = true;
     const left = withPassword ? this.submitsLeft(ctx) : Infinity;
     if (left <= 0) fail(wrongCaptcha ? 'captcha_wrong' : 'login_blocked');
     // A bank that allows one Login tap per login (HDFC): a login page that would need another
@@ -1210,6 +1247,8 @@ export class RefreshEngine {
       const got = await this.askCode(ctx, 'captcha', r, form.captcha.image, wrongCaptcha, cap, onPage);
       if (got === null) {
         // The user submitted the login page themselves: count it as a password submit.
+        ctx.mayHaveSent = true;
+        if (withPassword) ctx.personSentPassword = true;
         if (withPassword) await this.countPasswordSubmit(ctx);
         return;
       }
@@ -1253,12 +1292,14 @@ export class RefreshEngine {
         const opts = field === counted ? { countPassword: true, shown: field === 'password' ? form.passwordStep?.shown : undefined } : {};
         const countedBefore = this.attemptsOf(ctx)?.ledger.refusedSubmits;
         const ok = keys !== null ? await this.typeKeysOnSamePage(ctx, state, keys, value, label, opts) : await this.fillOnSamePage(ctx, state, selector as string, value, label, opts);
+        if (ok && (field === 'password' || field === 'login_password' || field === 'date_of_birth')) ctx.credentialTyped.add(field);
         if (!ok) {
           // The page changed under us; the next round looks at it again. With the CAPTCHA typed on the
           // bank page, the page was the person's to use, so the change may be their own submit with a
           // password they typed there: count it, as askCode's caller does when the page moves on.
           // (Not when fillOnSamePage already counted this try before the host refused it.)
           if (field === counted && onPageCaptcha && this.attemptsOf(ctx)?.ledger.refusedSubmits === countedBefore) await this.countPasswordSubmit(ctx);
+          if (credentialIn(ctx)) ctx.mayHaveSent = true;
           return false;
         }
       }
@@ -1792,10 +1833,15 @@ export class RefreshEngine {
   ): Promise<void> {
     await this.settle(ctx);
     const now = await this.read(ctx);
-    if (!SAME(now.state, expect)) return; // The user already submitted on the page
+    if (!SAME(now.state, expect)) {
+      // The user already submitted on the page (or the site's own script did).
+      if (credentialIn(ctx)) ctx.mayHaveSent = true;
+      return;
+    }
     const btn = now.page.doc.querySelector(submit);
     if (!btn || !isTargetActionable(btn)) fail('layout_changed');
     this.act(ctx, label);
+    if (credentialIn(ctx)) ctx.mayHaveSent = true;
     beforeClick?.();
     try {
       await this.host.click(submit, this.guard(ctx, now.state, blockers), ctx.run.signal);
@@ -2536,6 +2582,20 @@ const MAX_PASSWORD_STEP_SETTLE_MS = 3_000;
 const LOGIN_STEP_GRACE_MS = 60_000;
 /** How long, per login step, a sign-in address whose page is not drawn yet is waited on (awaitLateLoginPage). */
 const LATE_LOGIN_PAGE_MS = 20_000;
+/** Fields the vault could not give: kept after a send only as a new field (OWN_CODE_AFTER_PASSWORD). */
+const VAULT_CODES: readonly ErrorCode[] = ['vault_locked', 'credentials_unreadable', 'credentials_missing'];
+/**
+ * Codes a login step keeps after a password went in: each says how the bank answered (a refusal, a
+ * lock, an OTP step after it took the password, its security prompt), or that the person stopped the
+ * run. A field the vault could not give (locked, unreadable, not saved) also keeps its code when it is a
+ * new field after a send (Groww's PIN shows only after the bank took the password, so a refusal would
+ * have shown first). Not on a second try of a form already sent (a wrong CAPTCHA), and not after the
+ * person submitted a password themselves: the try already sent may have counted. Any other failure after a credential may have reached the bank
+ * (credentialSent) is recorded as login_unconfirmed, a CAPTCHA timeout or skip after a submitted try
+ * too: for a bank with no known limit the block is what stops tries piling up across runs. A
+ * cancelled run keeps its code (the person stopped it and saw the page; recorded residual).
+ */
+const OWN_CODE_AFTER_PASSWORD: readonly ErrorCode[] = ['login_rejected', 'captcha_wrong', 'locked', 'otp_timeout', 'otp_wrong', 'security_prompt', 'cancelled', 'login_blocked', 'login_unconfirmed', ...VAULT_CODES];
 /** CAPTCHA pictures a site may replace during one ask before the login stops (Canara replaces one now and then). */
 const MAX_CAPTCHA_PICTURE_CHANGES = 2;
 

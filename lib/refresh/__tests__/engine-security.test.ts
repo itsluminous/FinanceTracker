@@ -51,7 +51,7 @@ describe('RefreshEngine: security prompt (HDFC reset-password modal)', () => {
   it('reopens the login as user_types on the retry and lets the user finish it on the bank page', async () => {
     const first = rig({ scenario: { captcha: false, otp: false, landing: '/app/welcome' } });
     const failed = await first.run();
-    // The failed login is skipped until the person clears it (kupraki, 21 Dec 2026).
+    // The failed login (its security prompt) is skipped until the person clears it.
     expect(failed.blockedLogins.map((b) => b.cause)).toEqual(['login_failed']);
     await clearLoginBlock(first.store, 'login-1', '2026-12-05', first.clock.now());
     const retry = rig({ scenario: { captcha: false, otp: false }, store: first.store, clock: first.clock });

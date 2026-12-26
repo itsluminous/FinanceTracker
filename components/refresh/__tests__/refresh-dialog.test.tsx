@@ -31,7 +31,7 @@ const press = (el: HTMLElement) =>
     await new Promise((r) => setTimeout(r, 0));
   });
 
-/** Any failed login is skipped until the person clears it (kupraki, 21 Dec 2026): clear it on screen. */
+/** A login the bank may have counted is skipped until the person clears it (kupraki, 26 Dec 2026): clear it on screen. */
 async function clearBlockOnScreen(loginId: string): Promise<void> {
   const block = screen.getByTestId(`block-${loginId}`);
   fireEvent.click(within(block).getByRole('button', { name: 'I checked. Try this login again' }));

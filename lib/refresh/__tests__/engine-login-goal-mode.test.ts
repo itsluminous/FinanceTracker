@@ -76,7 +76,7 @@ describe('E1: autofill waits on a page with nothing to fill', () => {
     const { r } = stubRig('autofill', { afterLogin: '/wait' }, { typesCredentials: false, leaveWaitPage: false });
     const t0 = r.clock.now();
     const summary = await r.run();
-    expect(stepCodes(summary)).toEqual(['login=failed(login_timeout)', 'read:balances=skipped(login_failed)']);
+    expect(stepCodes(summary)).toEqual(['login=failed(login_unconfirmed)', 'read:balances=skipped(login_failed)']);
     expect(summary.steps[0].finishedAt! - t0).toBeLessThan(5 * 60 * 1000 + 60_000);
     expect(r.host.clicks()).toEqual([]);
   });

@@ -77,7 +77,7 @@ describe('useRefreshController', () => {
     await act(() => result.current.open());
     const s = result.current.state;
     expect(s.phase === 'ready' && s.offer?.runId).toBe(parentId);
-    // Any failed login is skipped until the person clears it (kupraki, 21 Dec 2026).
+    // A login the site may have counted is skipped until the person clears it (kupraki, 26 Dec 2026).
     expect(result.current.blocks.map((b) => [b.loginId, b.cause])).toEqual([['login-2', 'login_failed']]);
     expect(await act(() => result.current.clearBlock('login-2'))).toBe(true);
     kick(() => result.current.start('retry'));
@@ -112,7 +112,7 @@ describe('useRefreshController', () => {
     expect(view(result)?.summary?.status).toBe('cancelled');
   });
 
-  it('a skipped prompt fails the step as skipped', async () => {
+  it('a prompt skipped after the password was sent fails the step as login_unconfirmed (kupraki, 26 Dec 2026)', async () => {
     const deps = testDeps({ scenario: { captcha: false } });
     const { result } = renderHook(() => useRefreshController(deps));
     await act(() => result.current.open());
@@ -122,7 +122,8 @@ describe('useRefreshController', () => {
       result.current.skip(view(result)!.prompt!.stepId);
     });
     await pump(deps.clock, () => phase(result) === 'finished');
-    expect(view(result)!.rows[0].failure).toBe('user_skipped');
+    // The stub bank asks its OTP after the password: the site may have counted the login.
+    expect(view(result)!.rows[0].failure).toBe('login_unconfirmed');
   });
 
   it('stays on the start screen and says the vault is locked, without starting', async () => {

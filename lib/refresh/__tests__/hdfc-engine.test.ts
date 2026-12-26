@@ -143,10 +143,10 @@ describe('HDFC end to end: autofill', () => {
     expect(fills(r.host).filter((s) => s === SEL.otp)).toHaveLength(1);
   });
 
-  it('the person never taps Login: login_timeout, and only the two credential fields were filled', async () => {
+  it('the person never taps Login: login_unconfirmed (the person may have tapped it), and only the two credential fields were filled', async () => {
     const r = hdfcRig('autofill', { person: false });
     const summary = await r.run();
-    expect(summary.steps[0]).toMatchObject({ status: 'failed', errorCode: 'login_timeout' });
+    expect(summary.steps[0]).toMatchObject({ status: 'failed', errorCode: 'login_unconfirmed' });
     expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
     expect(r.host.clicks()).toEqual([]);
   });

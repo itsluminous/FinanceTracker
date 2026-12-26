@@ -56,7 +56,7 @@ describe('RefreshEngine: OTP and CAPTCHA', () => {
     const r = rig({ answers: [{ value: 'AAAA', afterMs: 4 * 60 * 1000 }, { never: true }] });
     const t0 = r.clock.now();
     const summary = await r.run();
-    expect(summary.steps[0].errorCode).toBe('captcha_timeout');
+    expect(summary.steps[0].errorCode).toBe('login_unconfirmed');
     expect(summary.steps[0].finishedAt! - t0).toBeLessThan(FIVE_MIN + 60_000);
   });
 
@@ -106,14 +106,16 @@ describe('RefreshEngine: OTP and CAPTCHA', () => {
   it('does not click a disabled submit button', async () => {
     const r = rig({ scenario: { captcha: false, redirects: { [`${D}/login/otp`]: `${D}/login/otp?d=1` } }, answers: [{ value: SENTINEL.otp }] });
     const summary = await r.run();
-    expect(summary.steps[0].errorCode).toBe('layout_changed');
+    // The password was sent before the OTP page (kupraki, 26 Dec 2026): any unclear stop after it blocks.
+    expect(summary.steps[0].errorCode).toBe('login_unconfirmed');
     expect(submits(r.host.clicks(), '#otp-submit')).toBe(0);
   });
 
-  it('skips the step when the user dismisses the prompt', async () => {
+  it('skips the step when the user dismisses the prompt; the password went in before it, so the stop is login_unconfirmed and blocks', async () => {
     const r = rig({ answers: [{ skip: true }] });
     const summary = await r.run();
-    expect(summary.steps[0].errorCode).toBe('user_skipped');
+    expect(summary.steps[0].errorCode).toBe('login_unconfirmed');
+    expect(summary.blockedLogins).toHaveLength(1);
     expect(summary.status).toBe('partial');
   });
 

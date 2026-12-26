@@ -114,13 +114,15 @@ describe('EPFO, fully automatic', () => {
     noSecretLeaked(r);
   });
 
-  it('a page it does not know after Sign In stops the login there: no second tap, layout_changed, and the next run skips the login', async () => {
+  it('a page it does not know after Sign In stops the login there: no second tap, login_unconfirmed (the password was sent), and the next run skips the login', async () => {
     const r = run(epfoAdapter, epfoLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => epfoAutoHost(c, { goto: `${EPFO.login}?fx=unknown` }), [{ value: 'AB12CD' }]);
     const summary = await r.run();
-    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
     expect(clicksOn(r.host, EPFO.login)).toEqual([EPFO_SEL.loginSubmit]);
     expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha']);
-    expect(blocksNextRun('layout_changed')).toBe(true);
+    expect(blocksNextRun('login_unconfirmed')).toBe(true);
+    // The same stop before anything was typed does not block (the late-page tests).
+    expect(blocksNextRun('layout_changed')).toBe(false);
   });
 
   it('the sign-in form shown again after Sign In is a refusal: nothing is typed or tapped again', async () => {
@@ -151,14 +153,15 @@ describe('EPFO, fully automatic', () => {
     ['an empty blocker list', { blockers: [] }],
     ['an empty blocker selector', { blockers: [''] }],
   ];
-  it.each(bad)('an OTP form with %s stops the login: layout_changed, the OTP never asked', async (_name, change) => {
+  it.each(bad)('an OTP form with %s stops the login: login_unconfirmed (the password was sent), the OTP never asked', async (_name, change) => {
     const adapter: ProviderAdapter = { ...epfoAdapter, otpForm: (page, c) => {
       const f = epfoAdapter.otpForm(page, c);
       return f ? ({ ...f, ...change } as typeof f) : f;
     } };
     const r = run(adapter, epfoLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => epfoAutoHost(c, { morph: 'epfo:otp' }), [{ value: 'AB12CD' }, { value: OTP }]);
     const summary = await r.run();
-    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    // The password was sent before the OTP step (kupraki, 26 Dec 2026): login_unconfirmed, which blocks.
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
     expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha']);
     expect(fills(r.host).some((s) => EPFO_BOXES.includes(s))).toBe(false);
     expect(clicksOn(r.host, EPFO.login)).toEqual([EPFO_SEL.loginSubmit]);
@@ -399,7 +402,7 @@ describe('Groww, fully automatic', () => {
     expect(JSON.stringify(r.events)).not.toContain('numpad98Id');
   });
 
-  it('a login saved before the login password field existed stops at the password step: credentials_missing, nothing more typed or tapped, and the next run skips it', async () => {
+  it('a login saved before the login password field existed stops at the password step: credentials_missing, nothing more typed or tapped, and the next run tries again', async () => {
     // The real vault resolver throws credentials_missing for a field with no row (vault-resolver.ts).
     const noLoginPassword = (c: FakeClock) => {
       const h = host(c);
@@ -422,8 +425,27 @@ describe('Groww, fully automatic', () => {
     // NEXT on the email step only: SUBMIT is never tapped with an empty password box.
     expect(clicksOn(r.host, GROWW.landing, GROWW.login)).toEqual([GROWW_SEL.landingLogin, GROWW_SEL.otherEmail, GROWW_SEL.loginButton]);
     expect(r.host.log.some((a) => a.op === 'typeKeys')).toBe(false);
-    expect(blocksNextRun('credentials_missing')).toBe(true);
+    expect(blocksNextRun('credentials_missing')).toBe(false);
     noSecretLeaked(r);
+  });
+
+  it.each(['vault_locked', 'credentials_unreadable', 'credentials_missing'] as const)('Groww: the PIN is not given by the vault (%s), after the password and the OTP were sent: that code, not blocked', async (code) => {
+    const pinLocked = (c: FakeClock) => {
+      const h = host(c);
+      const has = fixedSecrets({ [LOGIN_ID]: VAULT });
+      (h as unknown as { cfg: { secrets: SecretResolver } }).cfg.secrets = {
+        async resolve(ref, signal) {
+          if (ref.field === 'password') throw new SecretUnavailableError(code);
+          return has.resolve(ref, signal);
+        },
+      };
+      return h;
+    };
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), pinLocked, [{ value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe(`login=failed(${code})`);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['otp']);
+    expect(summary.blockedLogins).toEqual([]);
   });
 });
 
@@ -468,6 +490,123 @@ function canaraAutoHost(c: FakeClock): FakeHost {
     },
   });
 }
+
+describe('a failed login blocks the next run only when the bank may have counted it (kupraki, 26 Dec 2026)', () => {
+  it.each(['vault_locked', 'credentials_unreadable', 'credentials_missing'] as const)('EPFO: the person submits the sign-in form during the CAPTCHA prompt, the form shows again, and the vault cannot give a field on the app\'s try (%s): login_unconfirmed, and blocked', async (code) => {
+    const host = (c: FakeClock) => {
+      const h = epfoAutoHost(c);
+      const has = fixedSecrets({ [LOGIN_ID]: VAULT });
+      (h as unknown as { cfg: { secrets: SecretResolver } }).cfg.secrets = {
+        async resolve(ref, signal) {
+          if (ref.field === 'username') throw new SecretUnavailableError(code);
+          return has.resolve(ref, signal);
+        },
+      };
+      return h;
+    };
+    const r = run(epfoAdapter, epfoLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ never: true }, { value: 'AB12CD' }]);
+    const watch = setInterval(() => {
+      if (r.prompter.requests.length === 1) {
+        clearInterval(watch);
+        r.host.userSubmits(EPFO.login, 500);
+      }
+    }, 0);
+    const summary = await r.run();
+    clearInterval(watch);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha', 'captcha']);
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(summary.blockedLogins).toHaveLength(1);
+  });
+
+  it.each(['vault_locked', 'credentials_unreadable', 'credentials_missing'] as const)('SBI: a wrong CAPTCHA after a sent try, then the vault cannot give a field on the second try (%s): login_unconfirmed, and blocked (the first try may have counted)', async (code) => {
+    let usernames = 0;
+    const host = (c: FakeClock) => {
+      const h = extend(sbiAutoHost(c), {
+        pages: { 'sbi:wrong': { html: SBI_LOGIN.replace('disabled="" class="login-button-invalid"', 'class="login-button"').replace(/(<form[^>]*>)/, '$1<span class="in-line-err-msg">Please enter the correct captcha</span>'), title: 'YONO SBI' } },
+        clicks: { [SBI.login]: { [SBI_SEL.loginSubmit]: { morph: 'sbi:wrong' } } },
+      });
+      const has = fixedSecrets({ [LOGIN_ID]: VAULT });
+      (h as unknown as { cfg: { secrets: SecretResolver } }).cfg.secrets = {
+        async resolve(ref, signal) {
+          if (ref.field === 'username' && ++usernames === 2) throw new SecretUnavailableError(code);
+          return has.resolve(ref, signal);
+        },
+      };
+      return h;
+    };
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }, { value: 'K4M9P' }]);
+    const summary = await r.run();
+    expect(clicksOn(r.host, SBI.login)).toEqual([SBI_SEL.loginSubmit]);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha', 'captcha']);
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(summary.blockedLogins).toHaveLength(1);
+  });
+
+  it('EPFO: the CAPTCHA prompt skipped before anything was typed keeps user_skipped and does not block', async () => {
+    const r = run(epfoAdapter, epfoLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => epfoAutoHost(c), [{ skip: true }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(user_skipped)');
+    expect(fills(r.host)).toEqual([]);
+    expect(summary.blockedLogins).toEqual([]);
+  });
+
+  it('SBI: the page moves on by itself after the fill, before the app taps Login: login_unconfirmed, and blocked', async () => {
+    const host = (c: FakeClock) =>
+      extend(sbiHost(c), { fills: { [SBI.login]: { [SBI_SEL.captchaInput]: { goto: `${SBI.login}?fx=unknown` } } } });
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(clicksOn(r.host, SBI.login)).toEqual([]);
+    expect(summary.blockedLogins).toHaveLength(1);
+  });
+
+  it('SBI: the page changes right after the password is typed, mid-fill: login_unconfirmed, and blocked', async () => {
+    const host = (c: FakeClock) =>
+      extend(sbiHost(c), { fills: { [SBI.login]: { [SBI_SEL.password]: { goto: `${SBI.login}?fx=unknown` } } } });
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(summary.blockedLogins).toHaveLength(1);
+  });
+
+  it('EPFO (no attempt limit): the person submits the page during the CAPTCHA prompt, then a page the reader does not know: login_unconfirmed, and the next run is blocked', async () => {
+    const r = run(epfoAdapter, epfoLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => epfoAutoHost(c), [{ never: true }]);
+    const watch = setInterval(() => {
+      if (r.prompter.requests.length === 1) {
+        clearInterval(watch);
+        r.host.userSubmits(`${EPFO.login}?fx=unknown`, 500);
+      }
+    }, 0);
+    const summary = await r.run();
+    clearInterval(watch);
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(summary.blockedLogins).toHaveLength(1);
+  });
+
+  it('a login the person types on the page themselves (user_types) that never finishes keeps login_timeout and does not block', async () => {
+    const r = run(epfoAdapter, epfoLogin(LOGIN_ID, { loginMode: 'user_types' }), (c) => epfoAutoHost(c), []);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_timeout)');
+    expect(fills(r.host)).toEqual([]);
+    expect(summary.blockedLogins).toEqual([]);
+  });
+
+  it('SBI: a password typed but never submitted (Login stays disabled) keeps its own code and does not block', async () => {
+    // The sign-in page never enables Login, so the app's tap is refused before anything is sent.
+    const host = (c: FakeClock) =>
+      extend(sbiHost(c), {
+        pages: { 'sbi:otp': { html: SBI_OTP, title: 'YONO SBI' } },
+        clicks: { [SBI.login]: { [SBI_SEL.loginSubmit]: { morph: 'sbi:otp' } } },
+      });
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(fills(r.host)).toEqual([SBI_SEL.username, SBI_SEL.password, SBI_SEL.captchaInput]);
+    expect(clicksOn(r.host, SBI.login)).toEqual([]);
+    expect(summary.blockedLogins).toEqual([]);
+    noSecretLeaked(r);
+  });
+});
 
 describe('a sign-in page the bank draws late, fully automatic', () => {
   it('SBI: its empty frame 3 s after the load is waited on, then the login goes on as usual', async () => {
@@ -517,7 +656,7 @@ describe('a sign-in page the bank draws late, fully automatic', () => {
     const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => (host = canaraAutoHost(c)), Array.from({ length: 8 }, (_, i) => ({ value: `A${i}B${i}C`, onPage: swap })));
     const summary = await r.run();
     expect(stepCodes(summary)[0]).toBe('login=failed(captcha_changed)');
-    expect(blocksNextRun('captcha_changed')).toBe(true);
+    expect(blocksNextRun('captcha_changed')).toBe(false);
     expect(r.prompter.requests).toHaveLength(3);
     expect(fills(r.host)).toEqual([]);
     expect(clicksOn(r.host, CANARA.login)).toEqual([]);
@@ -535,14 +674,14 @@ describe('a sign-in page the bank draws late, fully automatic', () => {
     expect(r.clock.now() - start).toBeLessThan(30_000);
   });
 
-  it('a page the reader does not know after the password was typed, before the CAPTCHA, stops at once: one CAPTCHA asked, nothing submitted (review R1-1)', async () => {
+  it('a page the reader does not know after the password was typed, before the CAPTCHA, stops at once: one CAPTCHA asked, nothing tapped, and login_unconfirmed since the page moved with the password in (review R1-1)', async () => {
     // SBI has no attempt limit, so no password count is kept: the guard must see the typing itself.
     const host = (c: FakeClock) =>
       extend(sbiAutoHost(c), { pages: { 'sbi:odd': { html: SBI_SHELL, title: '' } }, fills: { [SBI.login]: { [SBI_SEL.password]: { morph: 'sbi:odd' } } } });
     const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }, { value: 'X7Y2Z' }]);
     const start = r.clock.now();
     const summary = await r.run();
-    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
     expect(r.prompter.requests.length).toBeLessThanOrEqual(1);
     expect(r.host.log.some((a) => a.op === 'click')).toBe(false);
     expect(r.clock.now() - start).toBeLessThan(15_000);
@@ -705,7 +844,7 @@ describe('a sign-in page the bank draws late, fully automatic', () => {
     const host = (c: FakeClock) => extend(sbiAutoHost(c), { pages: { 'sbi:odd': { html: SBI_SHELL, title: '' } }, clicks: { [SBI.login]: { [SBI_SEL.loginSubmit]: { morph: 'sbi:odd' } } } });
     const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }]);
     const summary = await r.run();
-    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
     expect(clicksOn(r.host, SBI.login)).toEqual([SBI_SEL.loginSubmit]);
   });
 

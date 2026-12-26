@@ -186,6 +186,8 @@ export const ERROR_CODES = [
   'captcha_changed',
   'login_timeout',
   'login_rejected',
+  // A failure after a password went in, with no answer the app could read: the bank may have counted it.
+  'login_unconfirmed',
   'security_prompt',
   'locked',
   'session_lost',
@@ -195,9 +197,9 @@ export const ERROR_CODES = [
   'session_open',
   'login_failed',
   /**
-   * Not run: this login's last login failed (any provider, any cause but a cancelled run, a locked
-   * vault or no reader), the bank refused it, or the app used the password tries it allows itself on
-   * a bank that locks after a few, so the password is not submitted again until the user clears it.
+   * Not run: this login's last login failed in a way the bank may have counted (attempts.ts
+   * BLOCKING_CODES, any provider), the bank refused it, or the app used the password tries it allows
+   * itself on a bank that locks after a few, so the password is not submitted again until the user clears it.
    */
   'login_blocked',
   'save_failed',
@@ -218,13 +220,13 @@ export const ERROR_CODES = [
   'page_dialog',
   /**
    * The bank's page was still loading after the step's bound (EngineOptions.pageLoadMs). Nothing was
-   * typed on that page, but the step may have submitted earlier (the attempt ledger counts it as any failure).
+   * typed on that page. A step that sent a credential earlier is recorded as login_unconfirmed instead.
    */
   'page_not_loaded',
   /**
    * The bank's server sent its page to the bank's own maintenance page (ProviderAdapter.maintenancePages),
    * which the app does not load: the bank's site is down. Recorded only before any password went in
-   * (the engine records a step that had filled one as layout_changed), so it never counts as a try.
+   * (the engine records a step that had filled one as login_unconfirmed), so it never counts as a try.
    */
   'provider_maintenance',
   'no_adapter',

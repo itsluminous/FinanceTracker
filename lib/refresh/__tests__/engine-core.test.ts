@@ -99,11 +99,11 @@ describe('RefreshEngine: full refresh', () => {
     await expect(r.run({ mode: 'retry_failed', parentRunId: 'nope' })).rejects.toThrow('parent run not found');
   });
 
-  it('fails an unrecognized page as layout_changed and skips that login\'s reads', async () => {
+  it('fails an unrecognized page after the password went in as login_unconfirmed and skips that login\'s reads', async () => {
     const r = rig({ scenario: { captcha: false, otp: false, landing: '/maintenance' } });
     const summary = await r.run();
     expect(stepCodes(summary)).toEqual([
-      'login=failed(layout_changed)',
+      'login=failed(login_unconfirmed)',
       'read:balances=skipped(login_failed)',
       'read:deposits=skipped(login_failed)',
     ]);
