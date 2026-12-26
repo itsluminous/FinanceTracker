@@ -113,7 +113,9 @@ function makeDeps(scene: Scene, clock: FakeClock, store: MemoryRefreshStore, sin
           ? { wrongPasswordFor: ['login-pnb'] }
           : scene === 'maintenance'
             ? { maintenance: true }
-            : {};
+            : scene === 'late-login'
+              ? { captcha: false, otp: false, lateLogin: true }
+              : {};
   const platform: RefreshPlatform = {
     device: 'Preview',
     adapters: [exampleAdapter, PREVIEW_LOCKING_BANK, PREVIEW_MAINTENANCE_BANK],
@@ -276,6 +278,9 @@ async function drive(scene: Scene, clock: FakeClock, ctl: () => RefreshControlle
       return;
     case 'maintenance':
       await until(() => c().state.phase === 'finished', answer(['login-hdfc'], ['otp', 'captcha']));
+      return;
+    case 'late-login':
+      await until(() => c().state.phase === 'finished');
       return;
     case 'blocked-summary':
       await until(() => c().state.phase === 'finished', answer(['login-hdfc'], ['otp', 'captcha']));

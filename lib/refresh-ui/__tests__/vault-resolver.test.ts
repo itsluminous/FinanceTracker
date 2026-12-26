@@ -148,7 +148,7 @@ describe('vaultCredentialResolver', () => {
     expect(decrypt).not.toHaveBeenCalled();
   });
 
-  it('no such row, a malformed row or a malformed ref: credentials_unreadable', async () => {
+  it('no such login, a malformed row or a malformed ref: credentials_unreadable', async () => {
     const v = await unlock();
     const sb = await seeded();
     const r = vaultCredentialResolver(sb.client, v);
@@ -157,6 +157,18 @@ describe('vaultCredentialResolver', () => {
     expect(await code(r.resolve({ loginId: ID, field: 'password' } as never))).toBe('credentials_unreadable');
     sb.tables.provider_login_secrets.find((r) => r.field === 'password')!.iv = 'zz';
     expect(await code(r.resolve(secretRef(ID, 'password')))).toBe('credentials_unreadable');
+  });
+
+  it('a field the login has no saved value for (saved before the field existed, emulator run 2026-12-26): credentials_missing, nothing decrypted', async () => {
+    const v = await unlock();
+    const decrypt = vi.spyOn(v, 'decryptField');
+    const r = vaultCredentialResolver((await seeded()).client, v);
+    // Tata AIA's date of birth and Groww's login password came with 0.0.3-rc.2: older logins have no row.
+    expect(await code(r.resolve(secretRef(ID, 'date_of_birth')))).toBe('credentials_missing');
+    expect(await code(r.resolve(secretRef(ID, 'login_password')))).toBe('credentials_missing');
+    expect(decrypt).not.toHaveBeenCalled();
+    // The fields it has still resolve.
+    expect(await r.resolve(secretRef(ID, 'username'))).toBe(CREDS.username);
   });
 
   it('a vault of another user (AAD bound to the user): credentials_unreadable', async () => {
@@ -179,7 +191,7 @@ describe('vaultCredentialResolver', () => {
   });
 
   it('error messages are fixed text', () => {
-    for (const c of ['vault_locked', 'credentials_unreadable'] as const) {
+    for (const c of ['vault_locked', 'credentials_unreadable', 'credentials_missing'] as const) {
       const e = new SecretUnavailableError(c);
       expect(e.message).not.toMatch(/SYNTH|\\x/);
       expect(JSON.stringify(e)).not.toMatch(/SYNTH/);

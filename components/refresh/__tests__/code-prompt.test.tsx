@@ -255,6 +255,20 @@ describe('CodePrompt', () => {
     expect(screen.getByText('Try 2 of 3')).toBeInTheDocument();
   });
 
+  it('takes a CAPTCHA of 2 characters (Protean showed one on 2026-12-26), but not 1', () => {
+    const clock = new FakeClock();
+    const onSubmit = vi.fn(() => true);
+    render(<CodePrompt prompt={otp(clock, { kind: 'captcha', maxAttempts: 3, image: { mime: 'image/png', base64: PNG } })} providerName="Bank A" clock={clock} onSubmit={onSubmit} onSkip={() => undefined} />);
+    const cap = () => screen.getByLabelText('CAPTCHA') as HTMLInputElement;
+    const submit = () => screen.getByRole('button', { name: 'Submit' });
+    fireEvent.change(cap(), { target: { value: '7' } });
+    expect(submit()).toBeDisabled();
+    fireEvent.change(cap(), { target: { value: '7k' } });
+    expect(submit()).not.toBeDisabled();
+    fireEvent.click(submit());
+    expect(onSubmit).toHaveBeenCalledWith('s1', '7k');
+  });
+
   it('shows the try limit the engine sends, not a fixed count (PNB allows 2)', () => {
     const clock = new FakeClock(0);
     render(<CodePrompt prompt={otp(clock, { kind: 'captcha', attempt: 2, maxAttempts: 2, image: { mime: 'image/png', base64: PNG } })} providerName="PNB - User3" clock={clock} onSubmit={() => true} onSkip={() => undefined} />);

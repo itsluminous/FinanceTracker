@@ -45,13 +45,17 @@ export interface SecretResolver {
  * - vault_locked: the vault was locked (or the run had no vault); nothing was decrypted.
  * - credentials_unreadable: the stored login could not be read or decrypted
  *   (a changed or damaged row, another key version, a row bound to another
- *   user or login, or no such row). No other value is tried instead.
+ *   user or login, or no such login). No other value is tried instead.
+ * - credentials_missing: the login has no saved value for this field (a login saved before the
+ *   provider's form asked for it: Groww's login password, Tata AIA's date of birth). Nothing was
+ *   decrypted for it.
  */
-export type SecretUnavailableCode = 'vault_locked' | 'credentials_unreadable';
+export type SecretUnavailableCode = 'vault_locked' | 'credentials_unreadable' | 'credentials_missing';
 
 const UNAVAILABLE_MESSAGES: Readonly<Record<SecretUnavailableCode, string>> = {
   vault_locked: 'The vault is locked, so the saved login was not filled.',
   credentials_unreadable: 'The saved login could not be decrypted, so it was not filled.',
+  credentials_missing: 'A field the login needs is not saved, so it was not filled.',
 };
 
 export class SecretUnavailableError extends Error {

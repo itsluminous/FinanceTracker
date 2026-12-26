@@ -20,7 +20,7 @@ const settledAt = (s: RefreshStep): LoginPolicy => ({
 
 describe('failedLoginBlock', () => {
   it('blocks after any failed login, whatever the code', () => {
-    for (const code of ['login_rejected', 'login_timeout', 'otp_timeout', 'layout_changed', 'security_prompt', 'provider_maintenance', 'credentials_unreadable', null] as const) {
+    for (const code of ['login_rejected', 'login_timeout', 'otp_timeout', 'layout_changed', 'security_prompt', 'provider_maintenance', 'credentials_unreadable', 'credentials_missing', null] as const) {
       expect(failedLoginBlock(LOGIN, null, [step('failed', code), step('done')])).toBe(true);
     }
   });

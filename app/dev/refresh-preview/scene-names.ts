@@ -31,5 +31,10 @@ export const SCENES = [
   'vault-locked',
   /** The PNB login's page was sent to its maintenance page: its row says the site is down. */
   'maintenance',
+  /**
+   * Both banks' sign-in pages are the app's empty frame for a few seconds after the load: the
+   * run waits for the form and finishes, as SBI and Canara need on a phone.
+   */
+  'late-login',
 ] as const;
 export type Scene = (typeof SCENES)[number];

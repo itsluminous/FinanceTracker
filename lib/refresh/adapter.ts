@@ -286,7 +286,11 @@ export interface ProviderAdapter {
   /**
    * In autofill and auto, a login page with nothing to fill or tap (a bank's "continue here",
    * OTP-method or hand-over page) waits for the person instead of failing as layout_changed.
-   * Off unless set, so a bank whose login page changed is told at once.
+   * The wait also ends when the site changes that page in place and `next` then has a step of
+   * its own (a tap, a load, a code the app asks), as after a single-page app's route change. In
+   * auto, the wait after the engine's own Login tap also ends once the form is gone or names other
+   * fields (a next step drawn in place). Off unless set, so a bank whose login page changed is told
+   * at once.
    */
   waitsOnLoginSteps?: boolean;
   /**

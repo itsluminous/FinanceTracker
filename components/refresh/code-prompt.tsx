@@ -77,7 +77,8 @@ export function captchaSrc(image: CapturedImage | undefined): string | null {
 }
 
 const OTP_RE = /^\d{4,8}$/;
-const CAPTCHA_RE = /^[A-Za-z0-9]{3,12}$/;
+// From 2 characters: Protean's sign-in showed a CAPTCHA of 2 (emulator run, 2026-12-26).
+const CAPTCHA_RE = /^[A-Za-z0-9]{2,12}$/;
 
 export interface CodePromptProps {
   prompt: PromptView;

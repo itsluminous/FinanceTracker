@@ -172,6 +172,13 @@ interface StepCtx {
   sawLoginForm: boolean;
   /** The login window was already extended once for a late in-between page. */
   graceUsed: boolean;
+  /**
+   * Until when a sign-in address that shows no page the reader knows yet is waited on (a
+   * single-page app still drawing its sign-in form), set when the first such page is seen.
+   */
+  lateLoginUntil: number | null;
+  /** Set right before the app asks the host to type anything into the page in this step (a field or keypad keys). */
+  typed: boolean;
   /** Polls in a row on which the focused URL was a sign-in page; 2 or more: the person had a sign-in page. */
   preLoginPolls: number;
   /**
@@ -668,6 +675,8 @@ export class RefreshEngine {
       lastClicked: null,
       sawLoginForm: false,
       graceUsed: false,
+      lateLoginUntil: null,
+      typed: false,
       preLoginPolls: 0,
       handOver: step.kind === 'login' && mode === 'autofill' && adapter.handsOverAfterFill === true,
     };
@@ -767,7 +776,8 @@ export class RefreshEngine {
       if (e instanceof RefreshStoreError) throw e;
       if (rs.signal.aborted || (isAbortError(e) && rs.signal.aborted)) code = 'cancelled';
       else if (e instanceof StepFailure) code = e.code;
-      // The resolver refused before any value reached the page (vault locked, or a row that does not decrypt).
+      // The resolver refused this value before it reached the page (vault locked, a row that does not
+      // decrypt, or no saved row): earlier fields of the same step may already be typed.
       else if (e instanceof SecretUnavailableError) code = e.code;
       // The host refused the control itself before acting (missing, or not drawn on the real
       // layout): the page is not the one the adapter expects.
@@ -1085,6 +1095,9 @@ export class RefreshEngine {
           if (next.reason === 'security_prompt') fail('security_prompt');
           if (next.reason === 'locked') fail('locked');
           if (next.reason === 'session_lost') fail('session_lost');
+          // A sign-in page a single-page app has not drawn yet (its empty frame after the load went
+          // idle): waited on, bounded, before anything was typed. Any other unknown page still stops.
+          if (goal.kind === 'login' && next.reason === 'unknown_page' && (await this.awaitLateLoginPage(ctx, r))) continue;
           // An unrecognized page during a read: go back to a known logged-in page once, then retry.
           const back = goal.kind !== 'login' && !recovered ? ctx.adapter.recoverUrl(c.layout) : null;
           if (!back) fail('layout_changed');
@@ -1138,7 +1151,10 @@ export class RefreshEngine {
         // Also ends when the bank draws the credential fields into this page after it loaded.
         const hasFields = (x: Read) => {
           const f = ctx.adapter.loginForm(x.page, x.c);
-          return fieldsOf(f).length > 0 || keypadPassword(f) !== null;
+          if (fieldsOf(f).length > 0 || keypadPassword(f) !== null) return true;
+          // Also when the site changed the page in place (a route change keeps the document, so the
+          // page state reads the same) and the adapter now has a step of its own to take there.
+          return this.adapterActs(ctx, x);
         };
         await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx), hasFields);
         return;
@@ -1214,7 +1230,17 @@ export class RefreshEngine {
     // form): the view stays 'login', so the wait also ends once the adapter no longer reads the
     // page as a form to fill. Only for an adapter that waits on such a page (waitsOnLoginSteps):
     // for any other a login page with nothing to fill is layout_changed, so its wait stays as it was.
-    const formGone = ctx.adapter.waitsOnLoginSteps === true ? (x: Read) => ctx.adapter.loginForm(x.page, x.c) === null : undefined;
+    // It also ends once the form names other fields than the ones just filled (Groww's NEXT draws
+    // its password step in place of the email step): the site answered, and the next round looks
+    // at that page (it fills a step with a field not yet filled, and refuses one it already filled).
+    const asked = JSON.stringify(fieldsOf(form).map((f) => f.key));
+    const formGone =
+      ctx.adapter.waitsOnLoginSteps === true
+        ? (x: Read) => {
+            const now = ctx.adapter.loginForm(x.page, x.c);
+            return now === null || JSON.stringify(fieldsOf(now).map((f) => f.key)) !== asked;
+          }
+        : undefined;
     // Locked from the first value the app types until the bank answered the submit (autofill: until
     // the last field is in, since the person taps the bank's button there).
     const filled = await this.withPageLock(ctx, async () => {
@@ -1249,6 +1275,16 @@ export class RefreshEngine {
       return true;
     });
     if (filled && ctx.mode === 'autofill') await this.waitOnPage(ctx, 'login', state, this.loginDeadline(ctx), formGone, 'tap_login');
+  }
+
+  /**
+   * The adapter would now tap, load or finish on this login page, or has a code step the app asks
+   * itself (an OTP or CAPTCHA drawn in place), rather than leave the page to the person.
+   */
+  private adapterActs(ctx: StepCtx, x: Read): boolean {
+    const tapped = ctx.tapped.get(docKey(x.state));
+    const d = ctx.adapter.next({ kind: 'login', mode: ctx.mode, tapped: tapped ? [...tapped] : [] }, x.page, x.c);
+    return d.type === 'click' || d.type === 'navigate' || d.type === 'ready' || (d.type === 'needs_user' && d.kind !== 'login');
   }
 
   /**
@@ -1650,6 +1686,7 @@ export class RefreshEngine {
     if (opts.countPassword) await this.countPasswordSubmit(ctx);
     this.act(ctx, label);
     try {
+      ctx.typed = true;
       await this.host.fill(selector, value, this.guard(ctx, now.state, opts.blockers), ctx.run.signal);
     } catch (e) {
       // Refused before anything was typed: the vault could not give the password (locked, or the
@@ -1704,6 +1741,7 @@ export class RefreshEngine {
     if (opts.countPassword) await this.countPasswordSubmit(ctx);
     this.act(ctx, label);
     try {
+      ctx.typed = true;
       await this.host.typeKeys(keys, value, this.guard(ctx, now.state, opts.blockers), ctx.run.signal);
     } catch (e) {
       // Refused before any key was tapped: no digit reached the page, so the count is taken back.
@@ -1766,6 +1804,68 @@ export class RefreshEngine {
       const left = end - this.clock.now();
       if (left <= 0) return;
       await this.clock.sleep(Math.min(this.opts.pollMs, left), ctx.run.signal);
+    }
+  }
+
+  /**
+   * A login page the adapter does not know yet, on the provider's sign-in address, before the app
+   * typed anything, submitted, or asked a code in this step: a single-page app may still be drawing
+   * its form after the load went idle (SBI's and Canara's frames on a phone). Taps the adapter made
+   * on its own (Groww's "Log in") do not count: they type and submit nothing. Waits, bounded by
+   * LATE_LOGIN_PAGE_MS per step, and returns true for the caller to read the page again once a new
+   * document is there, once the page says a stop of its own (a security prompt, a lock, a refusal),
+   * or once the adapter no longer calls the page unknown and reads the same verdict and form on two
+   * polls in a row (a form caught half drawn is not acted on). When the bound ends it returns true
+   * if the last poll read a page the adapter knows (the caller acts on it as on any read), else
+   * false. False, without waiting, in user_types or a hand-over login, after anything was typed,
+   * submitted or asked, or on an address that is not the sign-in page: the caller then stops the
+   * login. A dialog or maintenance refusal during the wait ends the step with its own code.
+   */
+  private async awaitLateLoginPage(ctx: StepCtx, r: Read): Promise<boolean> {
+    if (ctx.mode === 'user_types' || ctx.handOver) return false;
+    if (ctx.typed || ctx.credentialsFilled.size > 0 || ctx.passwordCounted || ctx.loginSubmits > 0) return false;
+    if (ctx.captcha.deadline !== null || ctx.otp.deadline !== null || ctx.captcha.attempts > 0) return false;
+    const url = r.page.url;
+    if (!this.isAllowedUrl(ctx.adapter, url) || ctx.adapter.urlState(url) !== 'pre_login') return false;
+    if (ctx.lateLoginUntil === null) {
+      ctx.lateLoginUntil = this.clock.now() + LATE_LOGIN_PAGE_MS;
+      this.act(ctx, `Wait for ${ctx.adapter.displayName}'s page to load`);
+    }
+    // What the adapter makes of the page (its verdict and form selectors, never page text), from the last poll.
+    let known: string | null = null;
+    for (;;) {
+      const left = ctx.lateLoginUntil - this.clock.now();
+      // A known page still settling when the bound ends goes back to the caller, which acts on it as on any read.
+      if (left <= 0) return known !== null;
+      await this.clock.sleep(Math.min(this.opts.pollMs, left), ctx.run.signal);
+      let now: Read;
+      try {
+        now = await this.read(ctx, ctx.run.signal, false);
+      } catch (e) {
+        // A page the engine cannot use: the caller reads it again and decides.
+        if (e instanceof StepFailure) return true;
+        if (isAbortError(e) || ctx.run.signal.aborted) throw e;
+        // The window takes no more reads (a dialog left to the person, the bank's maintenance page):
+        // the step ends with its own code (runStep maps both).
+        if (e instanceof PageDialogError || e instanceof ProviderMaintenanceError) throw e;
+        // A transient host error: keep waiting within the bound, as waitOnPage does.
+        known = null;
+        continue;
+      }
+      if (now.state.loadId !== r.state.loadId || now.state.navSeq !== r.state.navSeq) return true;
+      // A stop the page itself says (a security prompt, a lock, a refusal): at once, so the caller fails with its own code.
+      if (now.c.view === 'security_prompt' || now.c.notice === 'locked' || now.c.notice === 'bad_credentials') return true;
+      const tapped = ctx.tapped.get(docKey(now.state));
+      const d = ctx.adapter.next({ kind: 'login', mode: ctx.mode, tapped: tapped ? [...tapped] : [] }, now.page, now.c);
+      if (d.type === 'blocked') {
+        if (d.reason !== 'unknown_page') return true;
+        known = null;
+        continue;
+      }
+      // The same verdict and form on two polls in a row: the page is drawn (a form caught half drawn is not acted on).
+      const seen = JSON.stringify([d, ctx.adapter.loginForm(now.page, now.c)]);
+      if (known === seen) return true;
+      known = seen;
     }
   }
 
@@ -2409,6 +2509,8 @@ const PASSWORD_STEP_WAIT_MS = 10_000;
 const MAX_PASSWORD_STEP_SETTLE_MS = 3_000;
 /** In autofill, a login page with nothing to fill gets at least this long, even late in the login window. */
 const LOGIN_STEP_GRACE_MS = 60_000;
+/** How long, per login step, a sign-in address whose page is not drawn yet is waited on (awaitLateLoginPage). */
+const LATE_LOGIN_PAGE_MS = 20_000;
 /**
  * A hand-over login's fill tries on pages that changed under it, and its looks at a sign-in form
  * whose fields it will not type into, before it gives up and the person types.

@@ -29,9 +29,11 @@ function checkAbort(signal?: AbortSignal): void {
  *
  * - The vault locked (by the user, auto-lock or a sign-out): vault_locked.
  *   Locking is final for this resolver, so no later fill of the run happens.
- * - A row that is missing, damaged, changed, of another key version or bound
- *   (by the AAD) to another user, row or field: credentials_unreadable. No
- *   other row or value is ever tried instead.
+ * - A login that is missing, or a row that is damaged, changed, of another key
+ *   version or bound (by the AAD) to another user, row or field:
+ *   credentials_unreadable. No other row or value is ever tried instead.
+ * - A login with no saved row for the field (saved before its provider's form
+ *   asked for it): credentials_missing. Nothing is decrypted.
  * - A login whose saved mode is user_types, or which is capped at user_types
  *   after a security prompt, is never decrypted: the app types nothing for it.
  * - A failed read is a plain error (the engine records host_error).
@@ -58,7 +60,7 @@ export function vaultCredentialResolver(client: SupabaseClient, vault: UnlockedV
       if (loginModeOf(m.login_mode) === 'user_types' || !capOk) throw new Error('This login is typed by the person; the app fills nothing');
       const row = await getLoginSecretField(client, loginId, ref.field);
       checkAbort(signal);
-      if (!row) throw new SecretUnavailableError('credentials_unreadable');
+      if (!row) throw new SecretUnavailableError('credentials_missing');
       if (vault.isLocked()) throw new SecretUnavailableError('vault_locked');
       let plain: string | null = null;
       try {

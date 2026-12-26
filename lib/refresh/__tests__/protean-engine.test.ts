@@ -155,7 +155,7 @@ describe('Protean pages', () => {
       username: SEL.username,
       password: SEL.password,
       submit: SEL.loginSubmit,
-      captcha: { input: SEL.captchaInput, image: SEL.captchaImage, length: 4 },
+      captcha: { input: SEL.captchaInput, image: SEL.captchaImage },
     });
     expect(proteanAdapter.otpForm(p, c)).toBeNull();
     expect(proteanAdapter.recoverUrl('desktop')).toBeNull();

@@ -206,6 +206,8 @@ export const ERROR_CODES = [
   'vault_locked',
   /** The saved username or password could not be decrypted (damaged or changed row, other key); nothing was filled. */
   'credentials_unreadable',
+  /** The login has no saved value for a field its sign-in form asks for; nothing was filled into it. */
+  'credentials_missing',
   'host_error',
   /**
    * The bank page showed a dialog (alert, confirm or prompt) the app does not accept by itself. It

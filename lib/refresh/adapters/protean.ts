@@ -15,7 +15,7 @@
  *   the saved PRAN and password into the PRAN form once (Protean's script reads the password from
  *   that field before the post); the person types the CAPTCHA, ticks the checkbox and taps Submit.
  *   In auto the app ticks the checkbox (one tap per page load, which the snapshot cannot show
- *   afterwards), types the PRAN and password, asks the 4-character CAPTCHA in the app (its picture
+ *   afterwards), types the PRAN and password, asks the CAPTCHA in the app (2 or 4 characters seen; its picture
  *   copied from the PRAN form) and taps Submit. No refused-password or wrong-CAPTCHA page has been
  *   seen: the sign-in form shown again after Submit is taken as a refusal, and a page the reader
  *   does not know stops the login. Every login control is the PRAN form's own: the page holds the
@@ -469,7 +469,9 @@ export const proteanAdapter: ProviderAdapter = {
     if (!doc.querySelector(SEL.username) || !doc.querySelector(SEL.password) || doc.querySelectorAll(SEL.loginSubmit).length !== 1) return null;
     const form: LoginForm = { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
     if (doc.querySelectorAll(SEL.captchaInput).length === 1 && doc.querySelectorAll(SEL.captchaImage).length === 1) {
-      form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage, length: 4 };
+      // No fixed length: the site showed 4 characters (2026-12-17) and 2 (emulator run, 2026-12-26).
+      // Without one, a picture that cannot be copied into the app stops the login (layout_changed).
+      form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage };
     }
     return form;
   },

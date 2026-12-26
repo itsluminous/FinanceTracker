@@ -17,6 +17,7 @@ import { stepCodes } from '../testing/rig';
 import type { Answer } from '../testing/scenario';
 import type { LoginTarget } from '../types';
 import { SecretUnavailableError, type SecretResolver } from '../secrets';
+import { PageDialogError } from '../host';
 import { epfoAdapter } from '../adapters/epfo';
 import { EPFO, EPFO_FIXTURES, epfoHost, epfoLogin, SEL as EPFO_SEL } from '../testing/epfo-scenario';
 import { sbiAdapter } from '../adapters/sbi';
@@ -398,8 +399,8 @@ describe('Groww, fully automatic', () => {
     expect(JSON.stringify(r.events)).not.toContain('numpad98Id');
   });
 
-  it('a login saved before the login password field existed stops at the password step: credentials_unreadable, nothing more typed or tapped, and the next run skips it', async () => {
-    // The real vault resolver throws credentials_unreadable for a field with no row (vault-resolver.ts).
+  it('a login saved before the login password field existed stops at the password step: credentials_missing, nothing more typed or tapped, and the next run skips it', async () => {
+    // The real vault resolver throws credentials_missing for a field with no row (vault-resolver.ts).
     const noLoginPassword = (c: FakeClock) => {
       const h = host(c);
       const { login_password: _gone, ...rest } = VAULT;
@@ -407,7 +408,7 @@ describe('Groww, fully automatic', () => {
       const has = fixedSecrets({ [LOGIN_ID]: rest });
       (h as unknown as { cfg: { secrets: SecretResolver } }).cfg.secrets = {
         async resolve(ref, signal) {
-          if (ref.field === 'login_password') throw new SecretUnavailableError('credentials_unreadable');
+          if (ref.field === 'login_password') throw new SecretUnavailableError('credentials_missing');
           return has.resolve(ref, signal);
         },
       };
@@ -415,13 +416,348 @@ describe('Groww, fully automatic', () => {
     };
     const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), noLoginPassword, [{ value: OTP }]);
     const summary = await r.run();
-    expect(stepCodes(summary)[0]).toBe('login=failed(credentials_unreadable)');
+    expect(stepCodes(summary)[0]).toBe('login=failed(credentials_missing)');
     expect(r.prompter.requests).toEqual([]);
     expect(fills(r.host)).toEqual([GROWW_SEL.email]);
     // NEXT on the email step only: SUBMIT is never tapped with an empty password box.
     expect(clicksOn(r.host, GROWW.landing, GROWW.login)).toEqual([GROWW_SEL.landingLogin, GROWW_SEL.otherEmail, GROWW_SEL.loginButton]);
     expect(r.host.log.some((a) => a.op === 'typeKeys')).toBe(false);
-    expect(blocksNextRun('credentials_unreadable')).toBe(true);
+    expect(blocksNextRun('credentials_missing')).toBe(true);
+    noSecretLeaked(r);
+  });
+});
+
+// ---- Pages a single-page app draws late (emulator run, 2026-12-26) --------------------------
+//
+// On the phone, SBI's and Canara's sign-in pages are their apps' empty frames for a moment after
+// the load went idle, and Groww's \"Log in\" changes the route in place a moment after the tap.
+// The pages here are the hand-written fixtures; only the timing is the phone's.
+
+/** Draws `url`'s page only `afterMs` after its load: until then the window shows `shell`. */
+function drawsLate(h: FakeHost, url: string, shell: string, afterMs: number): FakeHost {
+  const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+  cfg.pages[`late:${url}`] = { html: shell, title: '' };
+  cfg.drawsLate = { ...cfg.drawsLate, [url]: { shell: `late:${url}`, afterMs } };
+  return h;
+}
+
+const SBI_SHELL = '<!DOCTYPE html><html><head></head><body><app-root></app-root></body></html>';
+const CANARA_SHELL = '<!DOCTYPE html><html><head></head><body class="ANON"><div id="globalBody"></div></body></html>';
+
+function sbiAutoHost(c: FakeClock): FakeHost {
+  return extend(sbiHost(c), {
+    pages: {
+      'sbi:login-ready': { html: SBI_LOGIN.replace('disabled="" class="login-button-invalid"', 'class="login-button"'), title: 'YONO SBI' },
+      'sbi:otp': { html: SBI_OTP, title: 'YONO SBI' },
+      'sbi:otp-ready': { html: SBI_OTP.replace(/ disabled="true"/g, ''), title: 'YONO SBI' },
+    },
+    fills: { [SBI.login]: { [SBI_SEL.captchaInput]: { morph: 'sbi:login-ready' }, [SBI_BOXES[5]]: { morph: 'sbi:otp-ready' } } },
+    clicks: { [SBI.login]: { [SBI_SEL.loginSubmit]: { morph: 'sbi:otp' }, [SBI_SEL.otpProceed]: whenBoxes(SBI_BOXES, { goto: SBI.home }) } },
+  });
+}
+
+function canaraAutoHost(c: FakeClock): FakeHost {
+  const otpUrl = `${CANARA.login}&page=login-otp`;
+  return extend(canaraHost(c), {
+    pages: { [otpUrl]: { html: fs.readFileSync(path.join(CANARA_FIXTURES, 'synthetic/login-otp.html'), 'utf8'), title: 'Canara Bank' } },
+    clicks: {
+      [CANARA.login]: { [CANARA_SEL.loginSubmit]: { goto: otpUrl } },
+      [otpUrl]: { [CANARA_SEL.otpSubmit]: { decide: (f) => (f.get(CANARA_SEL.otp) === OTP ? { goto: CANARA.landing } : null) } },
+    },
+  });
+}
+
+describe('a sign-in page the bank draws late, fully automatic', () => {
+  it('SBI: its empty frame 3 s after the load is waited on, then the login goes on as usual', async () => {
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 3000), [{ value: 'X7Y2Z' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(fills(r.host)).toEqual([SBI_SEL.username, SBI_SEL.password, SBI_SEL.captchaInput, ...SBI_BOXES]);
+    expect(clicksOn(r.host, SBI.login)).toEqual([SBI_SEL.loginSubmit, SBI_SEL.otpProceed]);
+    noSecretLeaked(r);
+  });
+
+  it('Canara: its empty frame 3 s after the load is waited on, then the login goes on as usual', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => drawsLate(canaraAutoHost(c), CANARA.login, CANARA_SHELL, 3000), [{ value: 'K4M9P' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(fills(r.host)).toEqual([CANARA_SEL.username, CANARA_SEL.password, CANARA_SEL.captchaInput, CANARA_SEL.otp]);
+    noSecretLeaked(r);
+  });
+
+  it('a frame that never draws a sign-in form still stops the login as layout_changed, with nothing typed or tapped', async () => {
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 10 * 60 * 1000), []);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(fills(r.host)).toEqual([]);
+    expect(r.host.log.some((a) => a.op === 'click')).toBe(false);
+    expect(r.prompter.requests).toEqual([]);
+    // Bounded by the 20 s wait for a late page, not the whole 5-minute login window.
+    expect(r.clock.now() - start).toBeLessThan(30_000);
+  });
+
+  it('a page the reader does not know after the password was typed, before the CAPTCHA, stops at once: one CAPTCHA asked, nothing submitted (review R1-1)', async () => {
+    // SBI has no attempt limit, so no password count is kept: the guard must see the typing itself.
+    const host = (c: FakeClock) =>
+      extend(sbiAutoHost(c), { pages: { 'sbi:odd': { html: SBI_SHELL, title: '' } }, fills: { [SBI.login]: { [SBI_SEL.password]: { morph: 'sbi:odd' } } } });
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }, { value: 'X7Y2Z' }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(r.prompter.requests.length).toBeLessThanOrEqual(1);
+    expect(r.host.log.some((a) => a.op === 'click')).toBe(false);
+    expect(r.clock.now() - start).toBeLessThan(15_000);
+  });
+
+  it('a frame whose markup changes on every poll does not use up the step: the login goes on once the form is drawn (review R1-2)', async () => {
+    const host = (c: FakeClock) => {
+      const h = drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 19_000);
+      // A loader in the frame that changes the markup on every read.
+      let n = 0;
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      h.onSnapshot = () => {
+        cfg.pages[`late:${SBI.login}`] = { html: SBI_SHELL.replace('<app-root></app-root>', `<app-root><div class="loader-${++n}"></div></app-root>`), title: '' };
+      };
+      return h;
+    };
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+  });
+
+  it('a form drawn in two stages (the CAPTCHA a poll later) is filled only once whole: the CAPTCHA is asked and typed (review R2-2)', async () => {
+    // SBI's form without its CAPTCHA: the username, password and Login, but no CAPTCHA field or picture yet.
+    const noCaptcha = SBI_LOGIN.replace(/<img[^>]*alt="captcha"[^>]*>/, '').replace(/<input[^>]*aria-label="enterCaptchaLabel"[^>]*>/, '');
+    const host = (c: FakeClock) => {
+      const h = drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 3000);
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      // 3 s: the form without its CAPTCHA, for less than one poll; 3.6 s: the whole form.
+      void c.sleep(3000).then(() => {
+        cfg.pages[`late:${SBI.login}`] = { html: noCaptcha, title: '' };
+      });
+      cfg.drawsLate = { [SBI.login]: { shell: `late:${SBI.login}`, afterMs: 3600 } };
+      return h;
+    };
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha', 'otp']);
+    expect(fills(r.host).slice(0, 3)).toEqual([SBI_SEL.username, SBI_SEL.password, SBI_SEL.captchaInput]);
+  });
+
+  it('a provider with no CAPTCHA and no attempt limit: an unknown page after the first field was typed stops at once, the next field never typed (review R2-2)', async () => {
+    const adapter: ProviderAdapter = {
+      ...sbiAdapter,
+      loginForm: (p, c) => {
+        const f = sbiAdapter.loginForm(p, c);
+        if (f) delete f.captcha;
+        return f;
+      },
+    };
+    const host = (c: FakeClock) => extend(sbiAutoHost(c), { pages: { 'sbi:odd': { html: SBI_SHELL, title: '' } }, fills: { [SBI.login]: { [SBI_SEL.username]: { morph: 'sbi:odd' } } } });
+    const r = run(adapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, []);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(fills(r.host)).toEqual([SBI_SEL.username]);
+    expect(r.clock.now() - start).toBeLessThan(15_000);
+  });
+
+  /** An SBI frame that never draws; at `atMs` the window does `then` (review round 3 tests). */
+  function sbiFrameThen(atMs: number, then: (h: FakeHost, cfg: FakeHostConfig) => void) {
+    return (c: FakeClock) => {
+      const h = drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 10 * 60 * 1000);
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      void c.sleep(atMs).then(() => then(h, cfg));
+      return h;
+    };
+  }
+
+  it('the bank\'s maintenance page during the wait ends the login as provider_maintenance, not layout_changed (review R3-S1)', async () => {
+    const host = sbiFrameThen(5000, (h) => {
+      const w = (h as unknown as { wins: Array<{ maintenance: boolean }> }).wins[0];
+      w.maintenance = true;
+    });
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, []);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(provider_maintenance)');
+    expect(fills(r.host)).toEqual([]);
+    expect(r.clock.now() - start).toBeLessThan(10_000);
+  });
+
+  it('a dialog the bank shows during the wait ends the login as page_dialog (review R3-S1)', async () => {
+    const host = sbiFrameThen(5000, (h) => {
+      h.snapshot = async () => {
+        throw new PageDialogError();
+      };
+    });
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, []);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(page_dialog)');
+    expect(r.clock.now() - start).toBeLessThan(10_000);
+  });
+
+  it('a transient host error during the wait does not end it: the form drawn a second later is filled (review R3-S2)', async () => {
+    const host = (c: FakeClock) => {
+      const h = drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 3000);
+      const snap = h.snapshot.bind(h);
+      let failed = false;
+      const t0 = c.now();
+      h.snapshot = async (signal) => {
+        if (!failed && c.now() - t0 >= 2000) {
+          failed = true;
+          throw new Error('bridge hiccup');
+        }
+        return snap(signal);
+      };
+      return h;
+    };
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+  });
+
+  it('a form first drawn on the last poll before the 20 s bound is still used (review R3-S2)', async () => {
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 19_500), [{ value: 'X7Y2Z' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+  });
+
+  it('a locked notice drawn in place during the wait ends the login as locked within about a poll (review R3-S2)', async () => {
+    const locked = SBI_LOGIN.replace('</form>', '<span class="in-line-err-msg">Your account is locked.</span></form>');
+    const adapter: ProviderAdapter = {
+      ...sbiAdapter,
+      classify: (p) => {
+        const c = sbiAdapter.classify(p);
+        return p.doc.querySelector('span.in-line-err-msg') ? { ...c, notice: 'locked' } : c;
+      },
+    };
+    const host = sbiFrameThen(5000, (_h, cfg) => {
+      cfg.pages[`late:${SBI.login}`] = { html: locked, title: '' };
+    });
+    const r = run(adapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, []);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(locked)');
+    expect(fills(r.host)).toEqual([]);
+    expect(r.clock.now() - start).toBeLessThan(5_800);
+  });
+
+  it('a security prompt drawn in place during the wait stops the login as security_prompt (review R2-1)', async () => {
+    const prompt = fs.readFileSync(path.join(SBI_FIXTURES, 'desktop/security-prompt.html'), 'utf8');
+    const host = (c: FakeClock) => {
+      const h = drawsLate(sbiAutoHost(c), SBI.login, SBI_SHELL, 10 * 60 * 1000);
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      void c.sleep(5000).then(() => {
+        cfg.pages[`late:${SBI.login}`] = { html: prompt, title: '' };
+      });
+      return h;
+    };
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, []);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(security_prompt)');
+    expect(fills(r.host)).toEqual([]);
+  });
+
+  it('a page the reader does not know after the password went in still stops at once: no wait, no second tap', async () => {
+    // After Login the bank shows a page the reader does not know on the sign-in address.
+    const host = (c: FakeClock) => extend(sbiAutoHost(c), { pages: { 'sbi:odd': { html: SBI_SHELL, title: '' } }, clicks: { [SBI.login]: { [SBI_SEL.loginSubmit]: { morph: 'sbi:odd' } } } });
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(layout_changed)');
+    expect(clicksOn(r.host, SBI.login)).toEqual([SBI_SEL.loginSubmit]);
+  });
+});
+
+describe('Groww, a route change the site makes a moment after Log in', () => {
+  it('asks the OTP in the app when SUBMIT changes the route in place and the keypad draws later (review R1-3)', async () => {
+    const growwRead = (f: string) => fs.readFileSync(path.join(GROWW_FIXTURES, 'mobile', f), 'utf8');
+    const otpUrl = `${GROWW.landing}login/device-register`;
+    const pinUrl = `${GROWW.landing}login/enter`;
+    const done = (step: string) => `${step} div.otpInput88Numpad div[id="numpad98Iddone"]`;
+    const host = (c: FakeClock) => {
+      const h = extend(growwHost(c), {
+        pages: {
+          'groww:email': { html: growwRead('login-email.html'), title: 'Groww' },
+          'groww:password': { html: growwRead('login-password.html'), title: 'Groww' },
+          [otpUrl]: { html: growwRead('otp.html'), title: 'Groww' },
+          [pinUrl]: { html: growwRead('pin.html'), title: 'Groww' },
+          'groww:otp-frame': { html: '<!DOCTYPE html><html><body><div id="__next"><div class="lils382Box"></div></div></body></html>', title: 'Groww' },
+        },
+        clicks: {
+          [GROWW.landing]: { [GROWW_SEL.landingLogin]: { goto: GROWW.login } },
+          [GROWW.login]: {
+            [GROWW_SEL.otherEmail]: { morph: 'groww:email' },
+            [GROWW_SEL.loginButton]: {
+              decide: (f) => (f.get(GROWW_SEL.password) === VAULT.login_password ? { morph: 'groww:route-otp' } : f.get(GROWW_SEL.email) === VAULT.username ? { morph: 'groww:password' } : null),
+            },
+          },
+          [otpUrl]: { [done(GROWW_SEL.otp)]: { decide: (f) => (f.get('keypad') === OTP ? { goto: pinUrl } : null) } },
+          [pinUrl]: { [done(GROWW_SEL.pin)]: { decide: (f) => (f.get('keypad') === VAULT.password ? { goto: GROWW.explore } : null) } },
+        },
+      });
+      // SUBMIT: the route changes in place to the OTP step at once, an empty frame first, its keypad 8 s later.
+      const click = h.click.bind(h);
+      h.click = async (selector, guard, signal) => {
+        const before = h.currentUrl;
+        await click(selector, guard, signal);
+        const w = (h as unknown as { wins: Array<{ url: string; content: string | null; loadId: string }> }).wins.find((x) => x.url === before);
+        if (w && w.content === 'groww:route-otp') {
+          w.url = otpUrl;
+          w.content = 'groww:otp-frame';
+          const loaded = w.loadId;
+          void c.sleep(8000).then(() => {
+            if (w.loadId === loaded) w.content = null;
+          });
+        }
+      };
+      return h;
+    };
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: OTP }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['otp']);
+    expect(r.clock.now() - start).toBeLessThan(60_000);
+  });
+
+  it('taps "Use other email ID" once /login is drawn, instead of waiting for the person', async () => {
+    const growwRead = (f: string) => fs.readFileSync(path.join(GROWW_FIXTURES, 'mobile', f), 'utf8');
+    const otpUrl = `${GROWW.landing}login/device-register`;
+    const pinUrl = `${GROWW.landing}login/enter`;
+    const done = (step: string) => `${step} div.otpInput88Numpad div[id="numpad98Iddone"]`;
+    const host = (c: FakeClock) =>
+      extend(growwHost(c), {
+        pages: {
+          'groww:email': { html: growwRead('login-email.html'), title: 'Groww' },
+          'groww:password': { html: growwRead('login-password.html'), title: 'Groww' },
+          [otpUrl]: { html: growwRead('otp.html'), title: 'Groww' },
+          [pinUrl]: { html: growwRead('pin.html'), title: 'Groww' },
+        },
+        clicks: {
+          // Next.js: the address and the page change in place 1.5 s after the tap (no new document).
+          [GROWW.landing]: { [GROWW_SEL.landingLogin]: { route: GROWW.login, afterMs: 1500 } },
+          [GROWW.login]: {
+            [GROWW_SEL.otherEmail]: { morph: 'groww:email' },
+            [GROWW_SEL.loginButton]: {
+              decide: (f) => (f.get(GROWW_SEL.password) === VAULT.login_password ? { goto: otpUrl } : f.get(GROWW_SEL.email) === VAULT.username ? { morph: 'groww:password' } : null),
+            },
+          },
+          [otpUrl]: { [done(GROWW_SEL.otp)]: { decide: (f) => (f.get('keypad') === OTP ? { goto: pinUrl } : null) } },
+          [pinUrl]: { [done(GROWW_SEL.pin)]: { decide: (f) => (f.get('keypad') === VAULT.password ? { goto: GROWW.explore } : null) } },
+        },
+      });
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: OTP }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(clicksOn(r.host, GROWW.landing, GROWW.login, otpUrl, pinUrl)).toEqual([GROWW_SEL.landingLogin, GROWW_SEL.otherEmail, GROWW_SEL.loginButton, GROWW_SEL.loginButton, done(GROWW_SEL.otp), done(GROWW_SEL.pin)]);
+    // NEXT draws the password step in place: the app goes on once it is there, not after the
+    // 30 s it gives a submit to answer (review R2, observation; the first rc.2 run took 39 s here).
+    expect(r.clock.now() - start).toBeLessThan(25_000);
     noSecretLeaked(r);
   });
 });

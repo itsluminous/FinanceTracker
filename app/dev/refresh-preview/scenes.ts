@@ -36,7 +36,12 @@ export interface PreviewScenario {
   wrongPasswordFor?: string[];
   /** The maintenance bank's login page is sent to its maintenance page (the host refuses it). */
   maintenance?: boolean;
+  /** The login page shows an empty app frame for a few seconds after its load, then its form. */
+  lateLogin?: boolean;
 }
+
+/** An app's empty frame before its script drew the page: made-up markup, no form. */
+const LATE_SHELL: FakePage = { html: '<!DOCTYPE html><html><head></head><body><div id="app-root"></div></body></html>', title: 'Example Bank' };
 
 /** The example bank as a stand-in for PNB's attempt-lock limit (3), for the blocked-login scenes. */
 export const PREVIEW_LOCKING_BANK: ProviderAdapter = { ...exampleAdapter, provider: 'example_locking', displayName: 'PNB', loginAttemptLimit: 3 };
@@ -121,8 +126,9 @@ export function previewHost(clock: Clock, pages: Record<string, FakePage>, login
   const fixed: Record<string, typeof CREDS> = {};
   for (const l of logins) fixed[l.id] = sc.wrongPasswordFor?.includes(l.id) ? { ...CREDS, password: 'SENTINEL-WRONG-0000' } : CREDS;
   const host = new FakeHost({
-    pages,
+    pages: sc.lateLogin ? { ...pages, 'preview:late-shell': LATE_SHELL } : pages,
     clicks,
+    drawsLate: sc.lateLogin ? { [`${D}/login`]: { shell: 'preview:late-shell', afterMs: 4000 } } : undefined,
     secrets: secrets ?? fixedSecrets(fixed),
     clock,
     maintenanceRedirects: sc.maintenance ? [PREVIEW_MAINTENANCE_BANK.loginUrl] : [],

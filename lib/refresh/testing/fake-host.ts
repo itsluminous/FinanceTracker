@@ -27,6 +27,12 @@ export type Transition =
   | { openWindow: string; delayMs?: number }
   /** A single-page app changing in place: the window shows `morph`'s page, same URL and loadId. */
   | { morph: string }
+  /**
+   * A single-page app's own route change (history.pushState), after `afterMs`: the window shows the
+   * page of `route` under that address, with the same loadId and navSeq, since no request started
+   * and no document committed (native WindowState counts neither).
+   */
+  | { route: string; afterMs?: number }
   | { decide: (fields: ReadonlyMap<string, string>) => { goto: string } | { openWindow: string; delayMs?: number } | { morph: string } | null };
 
 export interface FakeHostConfig {
@@ -71,6 +77,12 @@ export interface FakeHostConfig {
    * the bank's before it draws anything). Default: at once.
    */
   slowLoadsMs?: Record<string, number>;
+  /**
+   * URL to a page that a single-page app draws only after its script ran: once loaded (idle), the
+   * window shows the page `shell` (the app's empty frame) for `afterMs`, then its own page, in the
+   * same document (same loadId and navSeq).
+   */
+  drawsLate?: Record<string, { shell: string; afterMs: number }>;
 }
 
 export type LoggedAction =
@@ -212,7 +224,23 @@ export class FakeHost implements RefreshHost {
     this.apply(w, outcome);
   }
 
-  private apply(w: FakeWindow, outcome: { goto: string; afterMs?: number; thenMorph?: { page: string; afterMs: number } } | { openWindow: string; delayMs?: number } | { morph: string }): void {
+  private apply(
+    w: FakeWindow,
+    outcome: { goto: string; afterMs?: number; thenMorph?: { page: string; afterMs: number } } | { openWindow: string; delayMs?: number } | { morph: string } | { route: string; afterMs?: number },
+  ): void {
+    if ('route' in outcome) {
+      const loaded = w.loadId;
+      const to = outcome.route;
+      const change = () => {
+        if (w.loadId !== loaded) return;
+        w.url = to;
+        w.content = null;
+        w.overlay = '';
+      };
+      if (outcome.afterMs) void this.cfg.clock.sleep(outcome.afterMs).then(change);
+      else change();
+      return;
+    }
     if ('goto' in outcome && outcome.thenMorph && !outcome.afterMs) {
       const later = outcome.thenMorph;
       this.load(w, outcome.goto);
@@ -522,6 +550,14 @@ export class FakeHost implements RefreshHost {
     w.overlay = '';
     w.content = null;
     w.fields = new Map();
+    const late = this.cfg.drawsLate?.[w.url];
+    if (late) {
+      const loaded = w.loadId;
+      w.content = late.shell;
+      void this.cfg.clock.sleep(late.afterMs).then(() => {
+        if (w.loadId === loaded && w.content === late.shell) w.content = null;
+      });
+    }
   }
 
   private hasElement(w: FakeWindow, selector: string): boolean {

@@ -51,6 +51,7 @@ const FRAMES: Record<Scene, { has: string[]; not?: string[] }> = {
   'unlocked-progress': { has: ['Click "Deposits"', '3 of 6 steps · login 1 of 2'] },
   'vault-locked': { has: ['The vault locked during this refresh.'] },
   maintenance: { has: ['The site is down for maintenance'] },
+  'late-login': { has: ['Refresh finished', '6 done · 0 failed · 0 skipped'], not: ['The page looked different'] },
 };
 
 describe('refresh preview scenes', () => {
