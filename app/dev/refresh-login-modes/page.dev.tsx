@@ -64,6 +64,7 @@ const FILES: Record<ShapeId, Record<string, string>> = {
     [SHAPE_URLS.icici.login]: 'icici/synthetic/login.html',
     'icici:busy': 'icici/desktop/login-busy.html',
     'icici:puzzle': 'icici/desktop/login-puzzle.html',
+    'icici:login-again': 'icici/desktop/login-again.html',
     [SHAPE_URLS.icici.overview]: 'icici/synthetic/landing.html',
     [SHAPE_URLS.icici.shown]: 'icici/desktop/overview.html',
     [SHAPE_URLS.icici.menu]: 'icici/synthetic/mobile-phone-menu-open.html',

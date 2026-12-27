@@ -184,7 +184,10 @@ const SHAPES: Record<ShapeId, Shape> = {
       return {
         // ICICI checks the login for a few seconds, then shows the overview (seen 2026-12-27). Or its
         // reCAPTCHA draws the picture puzzle, or the stand-in shows a page the reader does not know.
-        [u.login]: { [ICICI_SEL.loginSubmit]: answer === 'puzzle' ? { morph: 'icici:puzzle' } : answer === 'unknown' ? { goto: u.unknown, afterMs: 2500 } : { goto: u.overview, afterMs: 3000 } },
+        [u.login]: {
+          [ICICI_SEL.loginSubmit]:
+            answer === 'puzzle' ? { morph: 'icici:puzzle' } : answer === 'unknown' ? { goto: u.unknown, afterMs: 2500 } : answer === 'refuses' ? { morph: 'icici:login-again' } : { goto: u.overview, afterMs: 3000 },
+        },
         [u.overview]: { [ICICI_SEL.eye]: { goto: u.shown } },
         [u.shown]: { [ICICI_SEL.menu]: { goto: u.menu } },
         [u.menu]: { [ICICI_SEL.menuDeposits]: { goto: u.menuDeposits }, [ICICI_SEL.menuLogout]: { goto: u.feedback } },
@@ -194,7 +197,7 @@ const SHAPES: Record<ShapeId, Shape> = {
         [u.feedback]: { [ICICI_SEL.feedbackSkip]: { goto: u.loggedOut } },
       };
     },
-    answers: ['accepts', 'puzzle', 'unknown'],
+    answers: ['accepts', 'puzzle', 'refuses', 'unknown'],
     fields: [ICICI_SEL.username, ICICI_SEL.password],
     // The picture puzzle is the person's: solved, ICICI finishes the login by itself.
     steps: [
@@ -223,7 +226,9 @@ const MADE_UP = {
 
 const PageCtx = createContext<{ host: FakeHost | null; pages: Record<string, FakePage>; shape: Shape | null; mode: LoginMode }>({ host: null, pages: {}, shape: null, mode: 'autofill' });
 
-const FRAME_STYLE = `<style>
+// Nothing in the stand-in loads: no script, image, frame, font or request reaches any site.
+const FRAME_STYLE = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>
 body{font:14px/1.5 Arial,Helvetica,sans-serif;margin:0;padding:16px;background:#fff;color:#1f2937}
 input{padding:6px;border:1px solid #9ca3af;border-radius:4px}
 input[data-filled]{border:2px solid #15803d;background:#f0fdf4}
@@ -458,7 +463,7 @@ function Inner({ deps, host, pages, shape, entry, mode, open, setOpen, gate }: {
         <p className="max-w-prose text-sm text-muted-foreground">
           Offered: {offeredLoginModes(entry).map((m) => MODE_NAME[m]).join(', ')}. Saved in the vault: {saved}.{' '}
           {mode === 'auto'
-            ? 'The app types every saved field and taps each sign-in button. It asks each CAPTCHA and OTP in the Refresh window. You type it there and tap Submit.'
+            ? 'The app types every saved field and taps each sign-in button. It asks each CAPTCHA and OTP in the Refresh window. You type it there and tap Submit. A picture puzzle (ICICI) is solved on the page.'
             : `The app fills the saved fields on the page and taps nothing. Then, on the page, you ${shape.personDoes}.`}{' '}
           The page is a made-up stand-in.
         </p>

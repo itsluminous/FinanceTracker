@@ -13,7 +13,8 @@ It reads no file. It writes two folders beside itself:
               and three deposits against a count of 0.
   desktop/    the overview and the Fixed Deposits list with made-up rows, and the pages one visit
               does not show: an offer dialog, a password prompt, the phone menu with its Deposits
-              section open, and each list the reader must refuse.
+              section open, each list the reader must refuse, and the sign-in page's states in
+              Fully automatic (ICICI checking the login, Google's picture puzzle shown and closed).
 
 ICICI sends one Angular app to a phone and a desktop, so there is one layout: the pages whose names
 start with "mobile-" differ only in which state of the app was saved.
@@ -459,8 +460,17 @@ def challenge(visible):
             '</div></div>\n')
 
 
+# The invisible reCAPTCHA's badge, on ICICI's sign-in page all along (2026-12-15 capture): an anchor
+# frame, never the puzzle.
+BADGE = ('<div><div class="grecaptcha-badge" data-style="bottomright" style="width: 256px; height: 60px; display: block; '
+         'transition: right 0.3s; position: fixed; bottom: 14px; right: -186px; box-shadow: gray 0px 0px 5px; border-radius: 2px; overflow: hidden;">'
+         '<div class="grecaptcha-logo"><iframe title="reCAPTCHA" width="256" height="60" role="presentation" name="a-madeup0000" frameborder="0" scrolling="no" '
+         'src="https://www.google.com/recaptcha/enterprise/anchor?ar=1&amp;k=MADE-UP-SITE-KEY&amp;size=invisible"></iframe></div></div></div>\n')
+
+
 def login_with(extra='', busy=False):
     html = login()
+    extra = BADGE + extra
     if busy:
         html = html.replace('name="username-l"', 'name="username-l" disabled="true"').replace('name="password-l"', 'name="password-l" disabled="true"')
         html = html.replace('</app-root>', '<app-new-loader><div class="loader"></div></app-new-loader>\n</app-root>')
@@ -471,3 +481,8 @@ def login_with(extra='', busy=False):
 write('desktop', 'login-busy.html', login_with(busy=True))
 write('desktop', 'login-puzzle.html', login_with(challenge(True), busy=True))
 write('desktop', 'login-puzzle-closed.html', login_with(challenge(False)))
+# ICICI still checking the login after the puzzle closed: Google's hidden wrapper stays in the page.
+write('desktop', 'login-busy-after-puzzle.html', login_with(challenge(False), busy=True))
+# The sign-in form back with its fields enabled after Login, as a refused login would leave it (the
+# notice ICICI shows with it has not been seen, so none is drawn).
+write('desktop', 'login-again.html', login_with())

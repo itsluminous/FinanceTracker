@@ -17,6 +17,7 @@ import { FakeHost, fixedSecrets, type FakePage, type Transition } from '../testi
 import { blockNetwork } from '../testing/network-guard';
 import { stepCodes } from '../testing/rig';
 import { ICICI, ICICI_FIXTURES, iciciHost, iciciLogin, SEL } from '../testing/icici-scenario';
+import { isRendered } from '../dom';
 import type { RefreshEvent } from '../events';
 import { providerById, offeredLoginModes, defaultLoginMode, type ProviderEntry } from '@/lib/providers/registry';
 
@@ -45,6 +46,8 @@ function autoHost(clock: FakeClock, onLogin: string): FakeHost {
     'icici:busy': read('desktop/login-busy.html'),
     'icici:puzzle': read('desktop/login-puzzle.html'),
     'icici:puzzle-closed': read('desktop/login-puzzle-closed.html'),
+    'icici:busy-after-puzzle': read('desktop/login-busy-after-puzzle.html'),
+    'icici:login-again': read('desktop/login-again.html'),
     [UNKNOWN]: read('synthetic/logged-out.html'),
   });
   i.cfg.clicks[ICICI.login] = { ...i.cfg.clicks[ICICI.login], [SEL.loginSubmit]: { morph: onLogin } };
@@ -126,9 +129,11 @@ describe('ICICI, fully automatic', () => {
     expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
     expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
     expect(r.prompter.requests).toEqual([]);
-    // The page was the person's while the puzzle showed: no lock held.
-    const locks = r.events.filter((e) => e.type === 'page_lock').map((e) => (e as { locked: boolean }).locked);
-    expect(locks[locks.length - 1]).toBe(false);
+    // The page was the person's while the puzzle showed: the lock was given back before the ask.
+    const ask = r.events.findIndex((e) => e.type === 'needs_user');
+    const locksBefore = r.events.slice(0, ask).filter((e) => e.type === 'page_lock').map((e) => (e as { locked: boolean }).locked);
+    expect(locksBefore.length).toBeGreaterThan(0);
+    expect(locksBefore[locksBefore.length - 1]).toBe(false);
     noSecretLeaked(r);
   });
 
@@ -139,6 +144,41 @@ describe('ICICI, fully automatic', () => {
     expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
     expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
     expect(blocksNextRun('login_unconfirmed')).toBe(true);
+    expect(summary.blockedLogins.map((b) => b.loginId)).toEqual([LOGIN_ID]);
+  });
+
+  it('a puzzle solved while ICICI goes on checking (Google\'s hidden wrapper still in the page) is waited on, then reads', async () => {
+    const r = rig('icici:puzzle', (c, h) =>
+      once(c, () => showing(h, 'icici:puzzle'), () => {
+        void c.sleep(15_000).then(() => {
+          h.pageMorph('icici:busy-after-puzzle');
+          route(c, h, ICICI.overview, 5000);
+        });
+      }),
+    );
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
+  });
+
+  it('ICICI checking the login without end stops it within one bounded wait: no second tap, login_unconfirmed', async () => {
+    const r = rig('icici:busy');
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
+    // Well inside the login window: the submit's answer wait and the one wait for a page after it.
+    const login = summary.steps.find((st) => st.kind === 'login');
+    expect((login?.finishedAt ?? Infinity) - start).toBeLessThan(2 * 60_000);
+  });
+
+  it('the sign-in form back with its fields enabled after Login is a refusal: nothing typed or tapped again, login_rejected', async () => {
+    const r = rig('icici:busy', (c, h) => once(c, () => showing(h, 'icici:busy'), () => void c.sleep(3000).then(() => h.pageMorph('icici:login-again'))));
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_rejected)');
+    expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
+    expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
+    expect(summary.blockedLogins.map((b) => b.loginId)).toEqual([LOGIN_ID]);
   });
 
   it('a puzzle never solved ends with the login window: nothing tapped again, login_unconfirmed', async () => {
@@ -155,7 +195,9 @@ describe('ICICI, fully automatic', () => {
     expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
     expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
     expect(r.prompter.requests).toEqual([]);
-    expect(stepCodes(summary).slice(1).every((s) => s.endsWith('=skipped') || s.includes('skipped'))).toBe(true);
+    expect(summary.blockedLogins.map((b) => b.loginId)).toEqual([LOGIN_ID]);
+    // The reads did not run.
+    expect(r.sink.saves).toEqual([]);
   });
 });
 
@@ -167,17 +209,31 @@ describe('ICICI puzzle and busy pages (adapter)', () => {
     expect(iciciAdapter.puzzleShows?.(page('desktop/login-puzzle-closed.html'))).toBe(false);
     expect(iciciAdapter.puzzleShows?.(page('synthetic/login.html'))).toBe(false);
     expect(iciciAdapter.puzzleShows?.(page('desktop/login-busy.html'))).toBe(false);
+    expect(iciciAdapter.puzzleShows?.(page('desktop/login-busy-after-puzzle.html'))).toBe(false);
+    // The reCAPTCHA badge's anchor frame, on every sign-in page, is never the puzzle.
+    expect(page('desktop/login-again.html').doc.querySelector('iframe[src*="recaptcha/enterprise/anchor"]')).not.toBeNull();
+    expect(iciciAdapter.puzzleShows?.(page('desktop/login-again.html'))).toBe(false);
   });
 
-  it('a visible puzzle blocks every tap the app might make', () => {
-    const doc = page('desktop/login-puzzle.html').doc;
-    expect(iciciAdapter.blockers.some((b) => doc.querySelector(b) !== null)).toBe(true);
+  it('the puzzle frame is a blocker of its own while drawn, and not once Google hides it', () => {
+    const frameOf = (rel: string) => page(rel).doc.querySelector('iframe[src*="bframe"]') as Element;
+    const own = iciciAdapter.blockers.filter((b) => frameOf('desktop/login-puzzle.html').matches(b));
+    // Matched by the puzzle selectors themselves, not only by the modal ICICI may show with it.
+    expect(own.length).toBeGreaterThan(0);
+    expect(isRendered(frameOf('desktop/login-puzzle.html'))).toBe(true);
+    expect(isRendered(frameOf('desktop/login-puzzle-closed.html'))).toBe(false);
+    // The badge's anchor frame blocks nothing.
+    const anchor = page('desktop/login-again.html').doc.querySelector('iframe[src*="anchor"]') as Element;
+    expect(iciciAdapter.blockers.some((b) => anchor.matches(b))).toBe(false);
   });
 
-  it('while ICICI is busy after Login the reader waits, and with the puzzle up it leaves the page to the person', () => {
+  it('while ICICI is busy after Login the page is not one to act on, and with the puzzle up it is the person\'s', () => {
     const busy = page('desktop/login-busy.html');
-    const d = iciciAdapter.next({ kind: 'login', mode: 'auto' }, busy, iciciAdapter.classify(busy));
-    expect(d.type).toBe('waitFor');
+    expect(iciciAdapter.next({ kind: 'login', mode: 'auto' }, busy, iciciAdapter.classify(busy))).toEqual({ type: 'blocked', reason: 'unknown_page' });
+    // One field disabled is not ICICI checking the login.
+    const one = page('desktop/login-again.html');
+    one.doc.querySelector(SEL.username)?.setAttribute('disabled', 'true');
+    expect(iciciAdapter.next({ kind: 'login', mode: 'auto' }, one, iciciAdapter.classify(one))).toEqual({ type: 'needs_user', kind: 'login' });
     const puzzle = page('desktop/login-puzzle.html');
     expect(iciciAdapter.next({ kind: 'login', mode: 'auto' }, puzzle, iciciAdapter.classify(puzzle))).toEqual({ type: 'needs_user', kind: 'login' });
   });

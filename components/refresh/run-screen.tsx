@@ -188,7 +188,8 @@ export function RunScreen(props: RunScreenProps) {
       break;
     case 'needs':
       icon = <AlertTriangle className="h-5 w-5 shrink-0 text-primary" aria-hidden />;
-      stepLine = t(`refresh.screen.needs_${step.what}`);
+      // A picture puzzle is the person's on the page: said as that, not as a login to type.
+      stepLine = step.what === 'login' && view.prompt?.loginHelp === 'solve_puzzle' ? t('refresh.screen.needs_puzzle') : t(`refresh.screen.needs_${step.what}`);
       break;
     case 'locked':
       icon = <Lock className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />;

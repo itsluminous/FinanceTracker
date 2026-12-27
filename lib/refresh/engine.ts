@@ -1440,12 +1440,19 @@ export class RefreshEngine {
    * recorded as login_unconfirmed once a password went in).
    */
   private async handOverPuzzle(ctx: StepCtx, r: Read): Promise<void> {
-    ctx.puzzleSeen = true;
-    this.act(ctx, 'Wait for the person to solve the picture puzzle');
+    // Only a puzzle that answered the app's Login tap stands between a sent login and the site's
+    // answer. One drawn before anything was sent changes nothing about how a later page is judged.
+    const afterSubmit = ctx.loginSubmits > 0;
+    if (afterSubmit) ctx.puzzleSeen = true;
+    this.act(ctx, 'Wait for the picture puzzle');
     await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx), (x) => !this.puzzleShows(ctx, x), 'solve_puzzle');
+    if (!afterSubmit) return;
     await this.settle(ctx);
     const now = await this.read(ctx);
-    if (SAME(now.state, r.state) && !this.puzzleShows(ctx, now)) await this.awaitResponse(ctx, now.state, (x) => this.puzzleShows(ctx, x));
+    if (SAME(now.state, r.state) && !this.puzzleShows(ctx, now)) {
+      this.act(ctx, 'Wait for the site to answer');
+      await this.awaitResponse(ctx, now.state, (x) => this.puzzleShows(ctx, x));
+    }
   }
 
   /**
