@@ -88,6 +88,7 @@ export const ADAPTER_LABELS: readonly string[] = [...new Set(ADAPTERS.flatMap((a
 /** The engine's own fixed action phrases (engine.ts act()); a test keeps them in step. */
 export const ENGINE_PHRASES: readonly string[] = [
   'Wait for the password field',
+  'Wait for the person to solve the picture puzzle',
   'Fill username',
   'Fill password',
   'Fill login password',

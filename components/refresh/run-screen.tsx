@@ -53,6 +53,7 @@ const LOGIN_HINT: Record<LoginHelp | 'none', string> = {
   handover_filled: 'refresh.bankPage.loginHintHandoverFilled',
   handover_finish: 'refresh.bankPage.loginHintHandoverFinish',
   handover_not_filled: 'refresh.bankPage.loginHintHandoverNotFilled',
+  solve_puzzle: 'refresh.bankPage.loginHintSolvePuzzle',
 };
 
 /**

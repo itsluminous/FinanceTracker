@@ -435,3 +435,39 @@ fds('deposits-phone-differs.html', phone=[(FDS[0][0], FDS[0][2]), (FDS[1][0], FD
 fds('deposits-bad-date.html', rows=[FDS[0], (FDS[1][0], 'Feb 30, 2028', FDS[1][2]), FDS[2]])
 fds('deposits-duplicate.html', rows=[FDS[0], ('000999991111', FDS[1][1], FDS[1][2]), FDS[2]])
 fds('deposits-no-count.html', with_count=False)
+
+
+# ---- desktop/: the sign-in in Fully automatic ---------------------------------------------------
+# Seen live on 2026-12-27 (structure only, kupraki signing in): after Login, ICICI disables both
+# fields, draws a loader and a modal with no text for 2 to 4 seconds, then routes to the overview.
+# The picture puzzle is Google reCAPTCHA Enterprise's own challenge, the same on every site: a
+# frame (recaptcha/enterprise/bframe) in a wrapper Google appends to the body, shown with
+# visibility: visible and hidden with visibility: hidden. ICICI showed none that day; the key is made up.
+
+
+def challenge(visible):
+    style = ('visibility: visible; position: absolute; width: 400px; left: 6px; top: 40px; z-index: 2000000000; '
+             'transition: visibility 0s linear 0s, opacity 0.3s linear 0s; opacity: 1;') if visible else (
+             'visibility: hidden; position: absolute; width: 100%; top: -10000px; left: 0px; right: 0px; '
+             'transition: visibility 0s linear 0.3s, opacity 0.3s linear 0s; opacity: 0;')
+    return (f'<div style="{style}">'
+            '<div style="width: 100%; height: 100%; position: fixed; top: 0px; left: 0px; z-index: 2000000000; background-color: rgb(255, 255, 255); opacity: 0.05;"></div>'
+            '<div style="border: 11px solid transparent; width: 0px; height: 0px; position: absolute; pointer-events: none; margin-top: -11px; z-index: 2000000000;"></div>'
+            '<div style="z-index: 2000000000; position: relative;">'
+            '<iframe title="recaptcha challenge expires in two minutes" name="c-madeup0000" frameborder="0" scrolling="no" '
+            'src="https://www.google.com/recaptcha/enterprise/bframe?hl=en&amp;v=MADEUP&amp;k=MADE-UP-SITE-KEY" style="width: 400px; height: 580px;"></iframe>'
+            '</div></div>\n')
+
+
+def login_with(extra='', busy=False):
+    html = login()
+    if busy:
+        html = html.replace('name="username-l"', 'name="username-l" disabled="true"').replace('name="password-l"', 'name="password-l" disabled="true"')
+        html = html.replace('</app-root>', '<app-new-loader><div class="loader"></div></app-new-loader>\n</app-root>')
+        extra = '<ngb-modal-window role="dialog" aria-modal="true" class="d-block modal fade show"><div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content"></div></div></ngb-modal-window>\n' + extra
+    return html.replace(FOOT, extra + FOOT)
+
+
+write('desktop', 'login-busy.html', login_with(busy=True))
+write('desktop', 'login-puzzle.html', login_with(challenge(True), busy=True))
+write('desktop', 'login-puzzle-closed.html', login_with(challenge(False)))

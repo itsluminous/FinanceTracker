@@ -72,9 +72,11 @@ export type NeedsUserKind = 'login' | 'otp' | 'captcha';
  * handover_filled: the app filled the saved login; they type or tick the rest and tap Login.
  * handover_finish: the page moved on after the fill (an OTP step, or the form shown again empty).
  * handover_not_filled: the app could not fill, so they type the login.
+ * solve_puzzle: in auto, after the app's Login tap the site drew its picture puzzle
+ * (ProviderAdapter.puzzleShows); the person solves it on the page and the app carries on.
  * Absent in user_types, where the person types the login.
  */
-export type LoginHelp = 'tap_login' | 'finish' | 'handover_wait' | 'handover_filled' | 'handover_finish' | 'handover_not_filled';
+export type LoginHelp = 'tap_login' | 'finish' | 'handover_wait' | 'handover_filled' | 'handover_finish' | 'handover_not_filled' | 'solve_puzzle';
 
 export type RefreshEvent =
   | { type: 'run_started'; at: number; runId: string; recordDate: string; mode: RunMode; parentRunId: string | null; steps: StepView[] }

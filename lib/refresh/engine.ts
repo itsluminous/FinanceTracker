@@ -185,6 +185,8 @@ interface StepCtx {
   typed: boolean;
   /** Set once a button was tapped or the page moved on or was submitted while a credential was in (credentialSent). */
   mayHaveSent: boolean;
+  /** In auto, the site drew its picture puzzle in this step and the page was handed to the person (puzzleShows). */
+  puzzleSeen: boolean;
   /** The sign-in form said "wrong CAPTCHA" before anything was typed or submitted: that notice is never trusted in this step. */
   captchaNoticeAtStart: boolean;
   /** The person submitted a sign-in form with a password field themselves (during the CAPTCHA prompt). */
@@ -713,6 +715,7 @@ export class RefreshEngine {
       afterActUntil: null,
       typed: false,
       mayHaveSent: false,
+      puzzleSeen: false,
       captchaNoticeAtStart: false,
       personSentPassword: false,
       credentialTyped: new Set(),
@@ -1201,6 +1204,13 @@ export class RefreshEngine {
       await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx));
       return;
     }
+    // The site's picture puzzle over its sign-in page (ICICI's reCAPTCHA): the page is the person's
+    // until the puzzle is gone or the page changed, in the same login window. Nothing is typed or
+    // tapped meanwhile, and a form still filled afterwards is never submitted again.
+    if (ctx.mode === 'auto' && this.puzzleShows(ctx, r)) {
+      await this.handOverPuzzle(ctx, r);
+      return;
+    }
     const form = ctx.adapter.loginForm(page, c);
     // Each saved field the form names, and the PIN when the page takes it on its own keypad.
     const keypad = keypadPassword(form);
@@ -1247,6 +1257,9 @@ export class RefreshEngine {
       // then showed its sign-in form again (the person cancelled, the OTP expired): not a refusal,
       // and the password is not filled again either.
       if (ctx.accepted) fail('otp_timeout');
+      // After a picture puzzle the site may have taken the login or refused it, or the person closed
+      // the puzzle: the app cannot tell which, and submits nothing again.
+      if (ctx.puzzleSeen) fail('login_unconfirmed');
       // Filled but never submitted by the app (the page moved on by itself during a locked CAPTCHA ask,
       // afterFields): not the bank's refusal. Still blocks the next run, as the site may have counted it.
       if (ctx.loginSubmits === 0 && ctx.mode === 'auto' && form.captcha?.afterFields === true) fail('login_unconfirmed');
@@ -1340,6 +1353,9 @@ export class RefreshEngine {
             return now === null || JSON.stringify(fieldsOf(now).map((f) => f.key)) !== asked;
           }
         : undefined;
+    // In auto the site may answer Login with its picture puzzle on the same page: that is its answer,
+    // so the wait (and the page lock) ends at once and the page goes to the person.
+    const loginAnswered = ctx.mode === 'auto' && typeof ctx.adapter.puzzleShows === 'function' ? (x: Read) => formGone?.(x) === true || this.puzzleShows(ctx, x) : formGone;
     // Locked from the first value the app types until the bank answered the submit (autofill: until
     // the last field is in, since the person taps the bank's button there). With afterFields the one
     // lock also spans the CAPTCHA ask, so nothing the person does reaches the typed fields.
@@ -1376,7 +1392,7 @@ export class RefreshEngine {
         () => {
           ctx.loginSubmits += 1;
         },
-        formGone,
+        loginAnswered,
       );
       return true;
     };
@@ -1404,6 +1420,32 @@ export class RefreshEngine {
         })
       : await this.withPageLock(ctx, () => finish(fields));
     if (filled && ctx.mode === 'autofill') await this.waitOnPage(ctx, 'login', state, this.loginDeadline(ctx), formGone, 'tap_login');
+  }
+
+  /** The adapter says its site's picture puzzle shows on this page. Any error in it is a no. */
+  private puzzleShows(ctx: StepCtx, x: Read): boolean {
+    try {
+      return ctx.adapter.puzzleShows?.(x.page) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Auto: the site drew its picture puzzle (puzzleShows). The person solves it on the page; the app
+   * says so, types and taps nothing, and waits in the login window until the puzzle is gone or the
+   * page changed. With the same page left and no puzzle, the site is answering the solved puzzle
+   * (it sends the login by itself): waited on once more, bounded as any submit, before the next
+   * round judges the page. A puzzle never solved ends the step with the login window (login_timeout,
+   * recorded as login_unconfirmed once a password went in).
+   */
+  private async handOverPuzzle(ctx: StepCtx, r: Read): Promise<void> {
+    ctx.puzzleSeen = true;
+    this.act(ctx, 'Wait for the person to solve the picture puzzle');
+    await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx), (x) => !this.puzzleShows(ctx, x), 'solve_puzzle');
+    await this.settle(ctx);
+    const now = await this.read(ctx);
+    if (SAME(now.state, r.state) && !this.puzzleShows(ctx, now)) await this.awaitResponse(ctx, now.state, (x) => this.puzzleShows(ctx, x));
   }
 
   /**
