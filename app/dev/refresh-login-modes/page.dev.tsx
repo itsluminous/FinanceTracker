@@ -69,9 +69,25 @@ const FILES: Record<ShapeId, Record<string, string>> = {
     [SHAPE_URLS.groww.funds]: 'groww/mobile/funds-day-change.html',
     'groww:funds-current': 'groww/mobile/funds.html',
   },
+  icici: {
+    [SHAPE_URLS.icici.start]: 'icici/synthetic/login.html',
+    [SHAPE_URLS.icici.login]: 'icici/synthetic/login.html',
+    'icici:puzzle': 'icici/desktop/login-puzzle.html',
+    'icici:login-again': 'icici/desktop/login-again.html',
+    'icici:busy-after-puzzle': 'icici/desktop/login-busy-after-puzzle.html',
+    [SHAPE_URLS.icici.overview]: 'icici/synthetic/landing.html',
+    [SHAPE_URLS.icici.shown]: 'icici/desktop/overview.html',
+    [SHAPE_URLS.icici.menu]: 'icici/synthetic/mobile-phone-menu-open.html',
+    [SHAPE_URLS.icici.menuDeposits]: 'icici/desktop/menu-deposits.html',
+    [SHAPE_URLS.icici.deposits]: 'icici/desktop/deposits.html',
+    [SHAPE_URLS.icici.depositsMenu]: 'icici/synthetic/mobile-phone-menu-open-deposits.html',
+    [SHAPE_URLS.icici.feedback]: 'icici/synthetic/mobile-logout-feedback.html',
+    [SHAPE_URLS.icici.loggedOut]: 'icici/synthetic/logged-out.html',
+    [SHAPE_URLS.icici.unknown]: 'icici/synthetic/logged-out.html',
+  },
 };
 
-const TITLES: Record<ShapeId, string> = { epfo: 'EPFO | Member Passbook', kfintech: 'NPS KFintech', zerodha: 'Kite', tata_aia: 'Tata AIA Life Insurance', groww: 'Groww' };
+const TITLES: Record<ShapeId, string> = { epfo: 'EPFO | Member Passbook', kfintech: 'NPS KFintech', zerodha: 'Kite', tata_aia: 'Tata AIA Life Insurance', groww: 'Groww', icici: 'ICICI Bank- Net Banking' };
 
 function pagesFor(shape: ShapeId): Record<string, FakePage> {
   const pages: Record<string, FakePage> = {};
@@ -85,5 +101,5 @@ function pagesFor(shape: ShapeId): Record<string, FakePage> {
 
 export default function RefreshLoginModesPage() {
   if (process.env.NODE_ENV !== 'development') notFound();
-  return <RefreshLoginModes pages={{ epfo: pagesFor('epfo'), kfintech: pagesFor('kfintech'), zerodha: pagesFor('zerodha'), tata_aia: pagesFor('tata_aia'), groww: pagesFor('groww') }} />;
+  return <RefreshLoginModes pages={{ epfo: pagesFor('epfo'), kfintech: pagesFor('kfintech'), zerodha: pagesFor('zerodha'), tata_aia: pagesFor('tata_aia'), groww: pagesFor('groww'), icici: pagesFor('icici') }} />;
 }

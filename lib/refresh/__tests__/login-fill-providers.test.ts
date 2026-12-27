@@ -157,8 +157,9 @@ const clicksOn = (h: FakeHost, url: string) => h.log.filter((a) => a.op === 'cli
 describe.each(CASES)('$provider: fill, then the person finishes on the page', (c) => {
   it('offers typing and filling, and fully automatic where the app does every step (pf-full-auto-all)', () => {
     const entry = providerById(c.provider) as ProviderEntry;
-    // ICICI and MF Central stay at filling: their OTP page or reCAPTCHA and security answer are not ones the app can do.
-    const capped = c.provider === 'icici' || c.provider === 'mf_central';
+    // MF Central stays at filling: its reCAPTCHA tick and security answer are not ones the app can do.
+    // ICICI runs fully automatic, its picture puzzle left to the person (pf-icici-full-auto).
+    const capped = c.provider === 'mf_central';
     expect(offeredLoginModes(entry)).toEqual(capped ? ['user_types', 'autofill'] : ['user_types', 'autofill', 'auto']);
     expect(c.adapter.maxLoginMode).toBe(entry.maxLoginMode);
     expect(c.adapter.handsOverAfterFill).toBe(true);

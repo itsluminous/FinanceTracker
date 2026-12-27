@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>ICICI Bank - Login to Net Banking</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<app-root ng-version="0.0.0">
+<app-header><div class="headerPrimary"></div>
+<div class="headerSecondary">
+<div id="menu-logo-tablet" class="menu-logo-tablet pointer"><img alt="hamburger" class="menu-logo-svg" src="assets/new_rib/login-page/hamburger.svg"></div>
+<div class="logo-container"><img alt="logo" class="header-logo" src="assets/new_rib/header/logo.svg"></div>
+</div></app-header>
+<main id="main-content" class="main-content"><app-login><div class="login-card">
+<form novalidate="" aria-label="Login to Net Banking" class="login-card-form ng-untouched ng-pristine ng-valid">
+<div class="tab-container">
+<button tabindex="0" type="button" class="tab-btn active" data-tts="User ID"><img alt="User Active Icon" class="tab-btn-icon" src="assets/new_rib/login-page/user-active.svg"> User ID </button>
+<button tabindex="0" type="button" class="tab-btn" data-tts="Mobile No"><img alt="Mobile Inactive Icon" class="tab-btn-icon" src="assets/new_rib/login-page/mobile-inactive.svg"> Mobile No </button>
+</div>
+<div class="tab-content">
+<div class="input-group"><div class="form-group">
+<input type="text" placeholder="" appnoemoji="" formcontrolname="username" id="user-id" required="" name="username-l" disabled="true" autocomplete="off" tabindex="0" class="ue-unmask ng-untouched ng-pristine ng-valid" data-tts="Enter user ID">
+<label for="user-id"> User ID </label>
+</div></div>
+<div class="input-group"><div class="form-group">
+<input appblockcopypaste="" id="password" placeholder="" formcontrolname="password" name="password-l" disabled="true" autocomplete="off" type="password" class="ng-untouched ng-pristine ng-invalid" data-tts="Enter Password">
+<label for="password"> Password </label>
+</div></div>
+<div class="action-btns"><button type="submit" class="login-btn" data-tts="Login"> Login </button></div>
+</div>
+</form>
+</div></app-login></main>
+<app-new-loader><div class="loader"></div></app-new-loader>
+</app-root>
+<ngb-modal-window role="dialog" aria-modal="true" class="d-block modal fade show"><div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content"></div></div></ngb-modal-window>
+<div><div class="grecaptcha-badge" data-style="bottomright" style="width: 256px; height: 60px; display: block; transition: right 0.3s; position: fixed; bottom: 14px; right: -186px; box-shadow: gray 0px 0px 5px; border-radius: 2px; overflow: hidden;"><div class="grecaptcha-logo"><iframe title="reCAPTCHA" width="256" height="60" role="presentation" name="a-madeup0000" frameborder="0" scrolling="no" src="https://www.google.com/recaptcha/enterprise/anchor?ar=1&amp;k=MADE-UP-SITE-KEY&amp;size=invisible"></iframe></div></div></div>
+</body></html>

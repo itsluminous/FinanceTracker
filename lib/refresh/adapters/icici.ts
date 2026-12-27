@@ -15,12 +15,20 @@
  * the four ICICI origins its logout passes through (registry origins).
  *
  * Rules kept here, not in the engine:
- * - Typing or filling (registry maxLoginMode autofill, handsOverAfterFill). In autofill the app types
- *   the saved user ID and password into the User ID tab's fields once; the person taps Login,
- *   passes ICICI's reCAPTCHA if it asks for a picture puzzle, and types any OTP. The app taps
- *   nothing until the URL says logged in. Not fully automatic: a reCAPTCHA puzzle or a refused
- *   password leaves the sign-in page up with the fields filled, which the app cannot tell apart,
- *   and neither page has been seen.
+ * - Any login mode (registry maxLoginMode auto). In autofill (handsOverAfterFill) the app types the
+ *   saved user ID and password into the User ID tab's fields once; the person taps Login, passes
+ *   ICICI's reCAPTCHA if it asks for a picture puzzle, and types any OTP. The app taps nothing
+ *   until the URL says logged in.
+ * - Fully automatic: the app types both fields and taps Login. What ICICI does then was seen live on
+ *   2026-12-27 (structure only, kupraki signing in, three times): it disables both fields and shows
+ *   a loader and an empty modal for 2 to 4 seconds (busy: in auto, the engine's bounded waits after
+ *   a submit), then routes to the overview. No OTP was asked and no puzzle drawn. Its invisible
+ *   reCAPTCHA may draw Google's picture
+ *   puzzle instead (puzzleShows, Google's own challenge frame, the same on every site): the engine
+ *   leaves it to the person on the page and carries on once ICICI moves past it. Any other page
+ *   after Login, an OTP page among them (none has been seen), is unknown and stops the login; the
+ *   failed-login block then holds it. A refused password leaves the form filled, never submitted
+ *   again.
  * - What is read: the overview's accounts card (balances) and the Fixed Deposits list (deposits).
  *   Neither page says who holds an account, so every row is the signed-in person's own: ICICI lists
  *   only the accounts of the customer who logged in (kupraki has no joint ICICI account).
@@ -62,6 +70,9 @@ const SEL = {
   password: 'input#password[name="password-l"]',
   // Disabled until ICICI's form says the fields are valid (kupraki's capture, 2026-12-15).
   loginSubmit: 'button.login-btn[type="submit"]',
+  // After Login ICICI disables both fields (disabled="true") while it checks them (seen 2026-12-27).
+  busyUsername: 'input#user-id[name="username-l"][disabled]',
+  busyPassword: 'input#password[name="password-l"][disabled]',
   // Every logged-in page has the side menu, which a phone opens with the hamburger.
   sidenav: 'app-side-nav #sidenav',
   menu: '#menu-logo-tablet > img.menu-logo-svg',
@@ -104,8 +115,18 @@ const DIALOGS = [
   'ngb-modal-window',
 ];
 
-/** Sent with every action: the host refuses to click while a dialog is rendered. */
-const BLOCKERS: readonly string[] = DIALOGS.map((d) => `${d}${NOT_HIDDEN}`);
+/**
+ * Google reCAPTCHA's challenge (the picture puzzle): a frame from Google in a wrapper it appends to
+ * the body once drawn and shows or hides by its inline style. ICICI loads reCAPTCHA Enterprise
+ * (2026-12-15 capture); Google serves it from either host.
+ */
+const PUZZLE_FRAMES: readonly string[] = ['iframe[src^="https://www.google.com/recaptcha/"][src*="bframe"]', 'iframe[src^="https://www.recaptcha.net/recaptcha/"][src*="bframe"]'];
+
+/**
+ * Sent with every action: the host refuses to click while a dialog is rendered, or while Google's
+ * picture puzzle is (its frame counts only while drawn, as any blocker).
+ */
+const BLOCKERS: readonly string[] = [...DIALOGS.map((d) => `${d}${NOT_HIDDEN}`), ...PUZZLE_FRAMES];
 
 /** A forced password change, a lock, a device binding or an automation warning, as a dialog says it. */
 const SECURITY_TEXT = /change (your )?password|password (has )?expired|unusual activity|suspicious|(account|user( id)?) (is |has been )?(locked|blocked|disabled)|register (this|your) device|bind (this|your) device/i;
@@ -308,6 +329,39 @@ function classifyView(doc: Document): View {
   return doc.querySelector(SEL.overview) ? 'home' : 'unknown';
 }
 
+/**
+ * Undrawn by its markup: the hidden attribute, or an inline display none, visibility hidden or
+ * collapse, or opacity 0. Kept here rather than in dom.ts: dom.ts's rules also count aria-hidden and
+ * inert, and every adapter uses them, so the puzzle's own rule does not change theirs.
+ */
+function undrawn(el: Element): boolean {
+  if (el.hasAttribute('hidden')) return true;
+  const s = (el.getAttribute('style') ?? '').replace(/\s+/g, '').toLowerCase();
+  // The opacity rule is dom.ts isTargetActionable's: 0, 0.0, .0 or 0%, with or without !important.
+  return /(^|;)display:none/.test(s) || /(^|;)visibility:(hidden|collapse)/.test(s) || /(^|;)opacity:(?=[\d.])0*\.?0*%?(;|$|!)/.test(s);
+}
+
+/**
+ * Google's picture puzzle shows: one of its challenge frames with nothing on it or an ancestor that
+ * its markup hides. Google keeps the wrapper in the page once drawn and hides it with visibility:
+ * hidden and opacity 0. aria-hidden and inert are not read: they say what assistive tech and focus
+ * see, not what is drawn, and a modal library sets aria-hidden on the body's other children while
+ * its modal is open (ICICI shows a modal while it checks the login).
+ */
+export function puzzleShows(doc: Document): boolean {
+  return PUZZLE_FRAMES.some((sel) =>
+    Array.from(doc.querySelectorAll(sel)).some((f) => {
+      for (let n: Element | null = f; n; n = n.parentElement) if (undrawn(n)) return false;
+      return true;
+    }),
+  );
+}
+
+/** ICICI checking the login it was given: both fields disabled. */
+function isBusy(doc: Document): boolean {
+  return doc.querySelectorAll(SEL.busyUsername).length === 1 && doc.querySelectorAll(SEL.busyPassword).length === 1;
+}
+
 function one(doc: Document, selector: string): Element | null {
   const all = doc.querySelectorAll(selector);
   return all.length === 1 && isActionable(all[0]) ? all[0] : null;
@@ -370,6 +424,12 @@ export function makeIciciAdapter(site: IciciSite): ProviderAdapter {
           return { type: 'blocked', reason: 'unknown_page' };
         // During a read this is ICICI's login page again: the engine fails the step as session_lost.
         case 'login':
+          // Auto only: the puzzle is the person's (the engine hands the page over). While ICICI checks
+          // a login (both fields disabled, seen only after Login) the page is not one to act on: the
+          // engine's bounded waits for a page after a submit apply, a check that never ends stops the
+          // login, and one before anything was sent stops it with nothing typed (layout_changed). In user_types and autofill the person signs in and the engine waits on the URL, as
+          // before; during a read the login page is session_lost, as before.
+          if (goal.kind === 'login' && goal.mode === 'auto' && !puzzleShows(doc) && isBusy(doc)) return { type: 'blocked', reason: 'unknown_page' };
           return { type: 'needs_user', kind: 'login' };
       }
       // The logout's feedback page: the session is over.
@@ -422,7 +482,12 @@ export function makeIciciAdapter(site: IciciSite): ProviderAdapter {
       return null;
     },
 
-    // In autofill the engine types the user ID and password here once; Login is the person's tap.
+    puzzleShows(page: ParsedPage): boolean {
+      return puzzleShows(page.doc);
+    },
+
+    // In autofill the engine types the user ID and password here once and Login is the person's tap.
+    // In auto the engine types them and taps Login itself.
     loginForm(page: ParsedPage, c: Classification): LoginForm | null {
       if (c.view !== 'login') return null;
       const doc = page.doc;

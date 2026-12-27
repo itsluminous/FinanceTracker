@@ -12,7 +12,8 @@
  *   the page, none of which the app types or taps.
  * - Fully automatic: the app types every saved field and taps each sign-in button itself, and asks
  *   the CAPTCHA and OTP in the app. "Site answer" picks how the stand-in site answers Login: it
- *   accepts, it refuses, or it shows a page the reader does not know.
+ *   accepts, it refuses, it shows a page the reader does not know, or (ICICI) it draws its picture
+ *   puzzle, which "Solve the puzzle (as you)" stands in for.
  */
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/components/auth-handler';
@@ -34,6 +35,7 @@ import { kfintechAdapter, KFINTECH_SEL } from '@/lib/refresh/adapters/kfintech';
 import { zerodhaAdapter, ZERODHA_SEL } from '@/lib/refresh/adapters/zerodha';
 import { tataAiaAdapter, TATA_AIA_SEL } from '@/lib/refresh/adapters/tata-aia';
 import { growwAdapter, GROWW_SEL } from '@/lib/refresh/adapters/groww';
+import { iciciAdapter, ICICI_SEL } from '@/lib/refresh/adapters/icici';
 import { FakeHost, type FakePage, type Transition } from '@/lib/refresh/testing/fake-host';
 import type { BankPageProps, RefreshDeps, RefreshPlatform } from '@/lib/refresh-ui/deps';
 import { vaultUnlocker } from '@/lib/refresh-ui/vault-resolver';
@@ -43,7 +45,7 @@ import { appPolicyStore } from '@/lib/refresh-ui/app-policy-store';
 import { SHAPE_URLS, type ShapeId } from './urls';
 
 /** How the stand-in site answers the app's Login tap (fully automatic only). */
-type SiteAnswer = 'accepts' | 'refuses' | 'unknown';
+type SiteAnswer = 'accepts' | 'refuses' | 'unknown' | 'puzzle';
 type Rules = Record<string, Record<string, Transition>>;
 
 interface Shape {
@@ -62,8 +64,10 @@ interface Shape {
   answers: readonly SiteAnswer[];
   /** The selectors the app may fill, to mark them filled in the frame. */
   fields: string[];
-  /** Steps that stay the person's in fully automatic, shown as a button on that page (no values). */
-  steps?: Array<{ url: string; label: string; act: (host: FakeHost) => void }>;
+  /** Steps that stay the person's in fully automatic, shown as a button on that page (no values). `content`: only while the page shows that page key. */
+  steps?: Array<{ url: string; content?: string; label: string; act: (host: FakeHost) => void }>;
+  /** Addresses the stand-in site sends on to another (ICICI's root to its login page). */
+  redirects?: Record<string, string>;
   /** Page variants drawn from the fixtures (a button enabled), by page key. */
   variants?: (pages: Record<string, FakePage>) => Record<string, FakePage>;
 }
@@ -187,6 +191,45 @@ const SHAPES: Record<ShapeId, Shape> = {
     answers: ['accepts'],
     fields: [GROWW_SEL.email, GROWW_SEL.password],
   },
+  icici: {
+    adapter: iciciAdapter,
+    personDoes: 'tap Login, solve the picture puzzle if one shows, and type any OTP',
+    login: SHAPE_URLS.icici.login,
+    finish: (host) => host.userNavigate(SHAPE_URLS.icici.overview),
+    redirects: { [SHAPE_URLS.icici.start]: SHAPE_URLS.icici.login },
+    clicks: (answer) => {
+      const u = SHAPE_URLS.icici;
+      return {
+        // ICICI checks the login for a few seconds, then shows the overview (seen 2026-12-27). Or its
+        // reCAPTCHA draws the picture puzzle, or the stand-in shows a page the reader does not know.
+        [u.login]: {
+          [ICICI_SEL.loginSubmit]:
+            answer === 'puzzle' ? { morph: 'icici:puzzle' } : answer === 'unknown' ? { goto: u.unknown, afterMs: 2500 } : answer === 'refuses' ? { morph: 'icici:login-again' } : { goto: u.overview, afterMs: 3000 },
+        },
+        [u.overview]: { [ICICI_SEL.eye]: { goto: u.shown } },
+        [u.shown]: { [ICICI_SEL.menu]: { goto: u.menu } },
+        [u.menu]: { [ICICI_SEL.menuDeposits]: { goto: u.menuDeposits }, [ICICI_SEL.menuLogout]: { goto: u.feedback } },
+        [u.menuDeposits]: { [ICICI_SEL.menuFixedDeposits]: { goto: u.deposits } },
+        [u.deposits]: { [ICICI_SEL.menu]: { goto: u.depositsMenu } },
+        [u.depositsMenu]: { [ICICI_SEL.menuLogout]: { goto: u.feedback } },
+        [u.feedback]: { [ICICI_SEL.feedbackSkip]: { goto: u.loggedOut } },
+      };
+    },
+    answers: ['accepts', 'puzzle', 'refuses', 'unknown'],
+    fields: [ICICI_SEL.username, ICICI_SEL.password],
+    // The picture puzzle is the person's: solved, ICICI finishes the login by itself.
+    steps: [
+      {
+        url: SHAPE_URLS.icici.login,
+        content: 'icici:puzzle',
+        label: 'Solve the puzzle (as you)',
+        act: (host) => {
+          host.pageMorph('icici:busy-after-puzzle');
+          host.pageNavigates(SHAPE_URLS.icici.overview, 2500);
+        },
+      },
+    ],
+  },
 };
 
 /** Made up. Never a real login. */
@@ -201,12 +244,16 @@ const MADE_UP = {
 
 const PageCtx = createContext<{ host: FakeHost | null; pages: Record<string, FakePage>; shape: Shape | null; mode: LoginMode }>({ host: null, pages: {}, shape: null, mode: 'autofill' });
 
-const FRAME_STYLE = `<style>
+// With the frame's sandbox (no allow-scripts), nothing in the stand-in loads: no script, image,
+// frame, font or request reaches any site.
+const FRAME_STYLE = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>
 body{font:14px/1.5 Arial,Helvetica,sans-serif;margin:0;padding:16px;background:#fff;color:#1f2937}
 input{padding:6px;border:1px solid #9ca3af;border-radius:4px}
 input[data-filled]{border:2px solid #15803d;background:#f0fdf4}
 button,input[type=submit]{padding:6px 14px;background:#1e3a5f;color:#fff;border:0;border-radius:4px}
 img{max-width:120px}
+iframe{display:block;width:100%;max-width:360px;height:240px;border:3px dashed #b45309;background:#fffbeb}
 </style>`;
 
 /** The login modes by the names Settings shows (accounts.loginMode.*). */
@@ -239,12 +286,19 @@ function StandInPage({ origin }: BankPageProps) {
   const filled = (shape?.fields ?? []).filter((sel) => (host?.fieldValue(sel) ?? '').length > 0);
   // The page as the host shows it now: its URL's page, or the page it changed to in place.
   const key = host?.contentKey ?? url;
-  const html = marked((pages[key]?.html ?? '<p>Loading...</p>').replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/\shref=/gi, ' data-href='), filled);
+  // No frame of a fixture loads anything (the puzzle's Google frame among them): its src is dropped.
+  const html = marked(
+    (pages[key]?.html ?? '<p>Loading...</p>')
+      .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+      .replace(/\shref=/gi, ' data-href=')
+      .replace(/(<iframe\b[^>]*?)\ssrc=/gi, '$1 data-src='),
+    filled,
+  );
   // Filling: the person's part shows only once the app has filled what it saved (the app taps nothing).
   const saved = shape ? shape.fields.filter((sel) => !!pages[key] && new DOMParser().parseFromString(pages[key].html, 'text/html').querySelector(sel)) : [];
   const canFinish = !!shape && mode !== 'auto' && url === shape.login && saved.length > 0 && saved.every((sel) => filled.includes(sel));
   // Fully automatic: a step that stays the person's (a notice to answer) shows on its page.
-  const step = mode === 'auto' ? shape?.steps?.find((x) => x.url === url) : undefined;
+  const step = mode === 'auto' ? shape?.steps?.find((x) => x.url === url && (!x.content || x.content === host?.contentKey)) : undefined;
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between gap-2 border-b bg-muted px-2 py-1">
@@ -297,7 +351,7 @@ function Choice<T extends string>({ label, options, value, onChange, name }: { l
   );
 }
 
-const ANSWER_NAME: Record<SiteAnswer, string> = { accepts: 'Accepts the login', refuses: 'Refuses the login', unknown: 'Shows a page the app does not know' };
+const ANSWER_NAME: Record<SiteAnswer, string> = { accepts: 'Accepts the login', refuses: 'Refuses the login', unknown: 'Shows a page the app does not know', puzzle: 'Shows a picture puzzle' };
 
 /** The provider, login mode and site answer to try. Changing any remounts the run, from the login page. */
 function Picker({ pages }: { pages: Record<ShapeId, Record<string, FakePage>> }) {
@@ -351,7 +405,7 @@ function WithVault({ db, user, shapeId, pages: base, mode, answer }: { db: Db; u
       adapters: [shape.adapter],
       createHost: (secrets) => {
         // The run's own resolver: the app's vault, decrypting each saved field at the fill.
-        const h = new FakeHost({ pages, clicks: shape.clicks(answer), fills: shape.fills, redirects: {}, secrets, clock: systemClock });
+        const h = new FakeHost({ pages, clicks: shape.clicks(answer), fills: shape.fills, redirects: shape.redirects ?? {}, secrets, clock: systemClock });
         setHost(h);
         return h;
       },
@@ -428,7 +482,7 @@ function Inner({ deps, host, pages, shape, entry, mode, open, setOpen, gate }: {
         <p className="max-w-prose text-sm text-muted-foreground">
           Offered: {offeredLoginModes(entry).map((m) => MODE_NAME[m]).join(', ')}. Saved in the vault: {saved}.{' '}
           {mode === 'auto'
-            ? 'The app types every saved field and taps each sign-in button. It asks each CAPTCHA and OTP in the Refresh window. You type it there and tap Submit.'
+            ? 'The app types every saved field and taps each sign-in button. It asks each CAPTCHA and OTP in the Refresh window. You type it there and tap Submit. A picture puzzle (ICICI) is solved on the page.'
             : `The app fills the saved fields on the page and taps nothing. Then, on the page, you ${shape.personDoes}.`}{' '}
           The page is a made-up stand-in.
         </p>

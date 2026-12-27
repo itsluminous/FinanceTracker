@@ -321,6 +321,14 @@ export interface ProviderAdapter {
    * Login, asks each CAPTCHA and OTP in the app), so this flag only shapes autofill.
    */
   handsOverAfterFill?: boolean;
+  /**
+   * The site's own picture puzzle (Google reCAPTCHA's challenge) is showing over its sign-in page.
+   * In auto, the engine then hands the page to the person: it says to solve the puzzle on the page,
+   * types and taps nothing, and carries on once the puzzle is gone or the page changed, bounded by
+   * the login window. A sign-in form still filled after a puzzle closed is never submitted again
+   * (login_unconfirmed). A pure function of the page, like every other method. Unset: no puzzle.
+   */
+  puzzleShows?(page: ParsedPage): boolean;
 }
 
 /** One row on a list page. `ref` is a short, value-free key for the row (an index), never page text. */

@@ -344,6 +344,8 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
     ['handover_filled', "The app filled your saved login on the page. The rest is yours: type or tick what the page asks for, such as a CAPTCHA, a date of birth or an OTP, and tap the site's own buttons. The app fills nothing more."],
     ['handover_finish', 'Finish the step the site shows on the page, such as typing an OTP or closing a notice. If its login form is empty again, type your login there.'],
     ['handover_not_filled', 'The app could not fill your saved login. Type it on the page and finish the login there.'],
+    // Fully automatic: the site drew its picture puzzle after the app's Login tap (pf-icici-full-auto).
+    ['solve_puzzle', 'The site is showing a picture puzzle. Solve it on the page. The app taps nothing meanwhile and carries on once the site moves past it.'],
   ] as const)('a hand-over login (%s): its own hint, in the one status region', (loginHelp, text) => {
     const clock = new FakeClock();
     const s = step({ status: 'needs_user' });
@@ -358,6 +360,8 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
     const hint = screen.getByTestId('login-prompt');
     expect(hint.closest('[role="status"]')).toBe(screen.getByTestId('run-hint'));
     expect(hint).toHaveTextContent(text);
+    // The bar line says what the page needs: a puzzle is solved there, not a login typed.
+    expect(screen.getByTestId('bar-step')).toHaveTextContent(loginHelp === 'solve_puzzle' ? 'Needs you: picture puzzle on the page' : 'Needs you: log in on the page');
   });
 
   it('a hand-over login typed under the lock: the step line says the app is typing, not "Needs you"', () => {

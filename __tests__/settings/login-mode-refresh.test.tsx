@@ -266,9 +266,11 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     expect(steps.some((s) => s.kind === 'read' && s.status === 'done')).toBe(true);
   }, 120_000);
 
-  it('a mode picked for HDFC does not carry over to a bank that cannot run it (D1-C6)', async () => {
-    // ICICI fills and hands over, but never runs fully automatic. Switching to it starts at its own
-    // default, so "Fully automatic" picked for HDFC is neither offered nor saved for ICICI.
+  it('a mode picked for HDFC does not carry over to a provider that cannot run it (D1-C6)', async () => {
+    // MF Central fills and hands over, but never runs fully automatic (its reCAPTCHA tick and security
+    // answer are the person's). Switching to it starts at its own default, so "Fully automatic" picked
+    // for HDFC is neither offered nor saved for MF Central. (ICICI was the example until it gained
+    // Fully automatic, pf-icici-full-auto.)
     await addHdfcLoginInSettings();
     fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
     const dialog = await screen.findByRole('dialog');
@@ -276,16 +278,29 @@ describe('kupraki v0.0.1: Refresh never asked for the vault and never filled HDF
     fireEvent.click(within(dialog).getByRole('radio', { name: 'HDFC Bank' }));
     await within(dialog).findByLabelText('Customer ID', {}, { timeout: 10_000 });
     fireEvent.click(within(within(dialog).getByRole('group', { name: 'How the app logs in' })).getByRole('radio', { name: 'Fully automatic' }));
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'ICICI Bank' }));
-    await within(dialog).findByLabelText('User ID', {}, { timeout: 10_000 });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Mutual funds' }));
+    fireEvent.click(await within(dialog).findByRole('radio', { name: 'MF Central' }));
+    await within(dialog).findByLabelText('PAN', {}, { timeout: 10_000 });
     const modes = within(dialog).getByRole('group', { name: 'How the app logs in' });
     expect(within(modes).queryByRole('radio', { name: 'Fully automatic' })).toBeNull();
     expect(within(modes).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
-    type('User ID', SENTINEL.username, dialog);
+    type('PAN', SENTINEL.username, dialog);
     type('Password', SENTINEL.password, dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save login' }));
     await vi.waitFor(() => expect(fake.snapshot().provider_logins ?? []).toHaveLength(2));
-    expect((fake.snapshot().provider_logins ?? []).find((l) => l.provider === 'icici')).toMatchObject({ login_mode: 'autofill' });
+    expect((fake.snapshot().provider_logins ?? []).find((l) => l.provider === 'mf_central')).toMatchObject({ login_mode: 'autofill' });
+  }, 120_000);
+
+  it('ICICI offers Fully automatic, and a new ICICI login still starts at filling (pf-icici-full-auto)', async () => {
+    await addHdfcLoginInSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Add login' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Banks' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'ICICI Bank' }));
+    await within(dialog).findByLabelText('User ID', {}, { timeout: 10_000 });
+    const modes = within(dialog).getByRole('group', { name: 'How the app logs in' });
+    expect(within(modes).getByRole('radio', { name: 'Fully automatic' })).not.toBeChecked();
+    expect(within(modes).getByRole('radio', { name: 'Fill my login, I tap Login' })).toBeChecked();
   }, 120_000);
 
   it('a provider that offers only typing shows no mode choice (D1-C6)', async () => {
