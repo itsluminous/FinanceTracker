@@ -179,7 +179,9 @@ export interface RefreshHost {
    * step fails or is aborted. While it is held nothing the person does may reach the page, so no
    * keystroke of theirs can mix into a value the app types. Taking it must resolve only once the
    * page is closed to the person; when it rejects, the engine types nothing. A host whose page the
-   * person never uses (the tests' fake host) may leave it out.
+   * person never uses (the tests' fake host) may leave it out. With LoginForm.captcha.afterFields the
+   * lock also spans the in-app CAPTCHA ask (up to the code window), so the host keeps the app's own
+   * prompt and keyboard usable while the bank page is locked.
    */
   setPageLock?(locked: boolean, signal?: AbortSignal): Promise<void>;
 }

@@ -17,7 +17,7 @@ import { stepCodes } from '../testing/rig';
 import type { Answer } from '../testing/scenario';
 import type { LoginTarget } from '../types';
 import { SecretUnavailableError, type SecretResolver } from '../secrets';
-import { PageDialogError } from '../host';
+import { PageDialogError, TargetRefusedError } from '../host';
 import { epfoAdapter } from '../adapters/epfo';
 import { EPFO, EPFO_FIXTURES, epfoHost, epfoLogin, SEL as EPFO_SEL } from '../testing/epfo-scenario';
 import { sbiAdapter } from '../adapters/sbi';
@@ -345,8 +345,32 @@ describe('Tata AIA Life, fully automatic', () => {
     expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
     expect(r.prompter.requests.map((q) => q.kind)).toEqual(['otp']);
     expect(fills(r.host)).toEqual([TATA_AIA_SEL.username, TATA_AIA_SEL.dateOfBirth, ...TATA_BOXES]);
-    expect(clicksOn(r.host, TATA.login)).toEqual([TATA_AIA_SEL.loginSubmit, TATA_AIA_SEL.otpVerify]);
+    expect(clicksOn(r.host, TATA.login)).toEqual([TATA_AIA_SEL.termsBox, TATA_AIA_SEL.loginSubmit, TATA_AIA_SEL.otpVerify]);
     noSecretLeaked(r);
+  });
+
+  it('ticks the required terms-of-use box first, never the updates box (kupraki, emulator run of 2026-12-26)', async () => {
+    const r = run(tataAiaAdapter, tataLogin(), (c) => tataHost(c, { morph: 'tata:otp' }), [{ value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(clicksOn(r.host, TATA.login)).toEqual([TATA_AIA_SEL.termsBox, TATA_AIA_SEL.loginSubmit, TATA_AIA_SEL.otpVerify]);
+    // The selector names the terms row's box alone, not the updates row's.
+    const doc = new DOMParser().parseFromString(tataRead('login.html'), 'text/html');
+    const boxes = doc.querySelectorAll(TATA_AIA_SEL.termsBox);
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].parentElement?.textContent).toMatch(/terms of use/i);
+  });
+
+  it('a sign-in form with no terms box (or two) is filled without a tick: the site decides', async () => {
+    const r = run(tataAiaAdapter, tataLogin(), (c) => {
+      const h = tataHost(c, { morph: 'tata:otp' });
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      cfg.pages[TATA.login] = { ...cfg.pages[TATA.login], html: cfg.pages[TATA.login].html.replace(/<div class="mt-\[34px\]">.*?<\/p><\/div><\/div><\/div>/, '') };
+      return h;
+    }, [{ value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(clicksOn(r.host, TATA.login)).toEqual([TATA_AIA_SEL.loginSubmit, TATA_AIA_SEL.otpVerify]);
   });
 
   it('"Entered details do not match our records" is a refusal: login_rejected, nothing asked, one tap', async () => {
@@ -354,7 +378,7 @@ describe('Tata AIA Life, fully automatic', () => {
     const summary = await r.run();
     expect(stepCodes(summary)[0]).toBe('login=failed(login_rejected)');
     expect(r.prompter.requests).toEqual([]);
-    expect(clicksOn(r.host, TATA.login)).toEqual([TATA_AIA_SEL.loginSubmit]);
+    expect(clicksOn(r.host, TATA.login)).toEqual([TATA_AIA_SEL.termsBox, TATA_AIA_SEL.loginSubmit]);
   });
 });
 
@@ -400,6 +424,96 @@ describe('Groww, fully automatic', () => {
     expect(r.events.some((e) => e.type === 'action' && e.description === 'Type the PIN on the keypad')).toBe(true);
     noSecretLeaked(r);
     expect(JSON.stringify(r.events)).not.toContain('numpad98Id');
+  });
+
+  // kupraki, 2026-12-26: Groww's "Resend OTP" sits under its own keypad, which covers it, and the page
+  // does not scroll. The app's OTP prompt offers "Send a new code", which taps it.
+  const RESEND = 'div.dro346InputGap > div.contentAccent';
+  const resendTaps = (r: ReturnType<typeof run>) => r.host.log.filter((a) => a.op === 'click' && (a as { selector: string }).selector === RESEND).length;
+
+  it('the OTP prompt offers a new code; asked for, the app taps Resend OTP and asks again (not a try), then the OTP signs in', async () => {
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ resend: true }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.prompter.requests.map((q) => [q.kind, q.attempt, q.canResend === true])).toEqual([['otp', 1, true], ['otp', 1, true]]);
+    expect(resendTaps(r)).toBe(1);
+    expect(r.events.some((e) => e.type === 'action' && e.description === 'Send a new code')).toBe(true);
+  });
+
+  it('at most two new codes per step: the third ask does not offer it, and a request then is a skip', async () => {
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ resend: true }, { resend: true }, { resend: true }]);
+    const summary = await r.run();
+    expect(r.prompter.requests.map((q) => q.canResend === true)).toEqual([true, true, false]);
+    expect(resendTaps(r)).toBe(2);
+    expect(stepCodes(summary)[0]).toMatch(/^login=failed\(/);
+  });
+
+  it('the control turns into a countdown after the first tap: the next ask does not offer it, and nothing more is tapped (review S1)', async () => {
+    const counts = (c: FakeClock) => {
+      const h = host(c);
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      cfg.pages['groww:otp-countdown'] = { ...cfg.pages[otpUrl], html: cfg.pages[otpUrl].html.replace('>Resend OTP</div>', '>Resend OTP in 30s</div>') };
+      cfg.clicks = { ...cfg.clicks, [otpUrl]: { ...(cfg.clicks?.[otpUrl] ?? {}), [RESEND]: { morph: 'groww:otp-countdown' } } };
+      return h;
+    };
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), counts, [{ resend: true }, { resend: true }]);
+    await r.run();
+    expect(r.prompter.requests.map((q) => q.canResend === true)).toEqual([true, false]);
+    expect(resendTaps(r)).toBe(1);
+    // The ask after the tap says a new code was asked for.
+    const asks = r.events.filter((e) => e.type === 'needs_user' && (e as { kind: string }).kind === 'otp') as Array<{ resent?: boolean }>;
+    expect(asks.map((e) => e.resent === true)).toEqual([false, true]);
+  });
+
+  it('the control changed while the prompt was up: "Send a new code" taps nothing and the next ask does not offer it (review S1)', async () => {
+    const changes = (c: FakeClock) => {
+      const h = host(c);
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      cfg.pages['groww:otp-countdown'] = { ...cfg.pages[otpUrl], html: cfg.pages[otpUrl].html.replace('>Resend OTP</div>', '>Resend OTP in 30s</div>') };
+      // Groww turns the line into a countdown in place half a second after the prompt opens.
+      void c.sleep(500).then(() => h.pageMorph('groww:otp-countdown'));
+      return h;
+    };
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), changes, [{ resend: true }, { never: true }]);
+    await r.run();
+    expect(resendTaps(r)).toBe(0);
+    expect(r.prompter.requests.map((q) => q.canResend === true)).toEqual([true, false]);
+    expect(r.events.some((e) => e.type === 'action' && e.description === 'Send a new code')).toBe(false);
+  });
+
+  it('in a login step a tap refused as NOT_FOUND stops the login: it is never read again and retried (review S4)', async () => {
+    let refused = 0;
+    const gone = (c: FakeClock) => {
+      const h = host(c);
+      const click = h.click.bind(h);
+      h.click = async (selector, guard, signal) => {
+        if (selector === GROWW_SEL.landingLogin && refused++ === 0) {
+          // The page changes in place as the tap is refused (so the same page is not taken as a tap that did nothing).
+          const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+          cfg.pages[GROWW.landing] = { ...cfg.pages[GROWW.landing], html: cfg.pages[GROWW.landing].html.replace('</body>', '<div class="tick"></div></body>') };
+          throw new TargetRefusedError('NOT_FOUND');
+        }
+        return click(selector, guard, signal);
+      };
+      return h;
+    };
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), gone, [{ value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toMatch(/^login=failed\(/);
+    expect(refused).toBe(1);
+  });
+
+  it('a countdown ("Resend OTP in 30s") is not offered as a new code', async () => {
+    const countdown = (c: FakeClock) => {
+      const h = host(c);
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      cfg.pages[otpUrl] = { ...cfg.pages[otpUrl], html: cfg.pages[otpUrl].html.replace('>Resend OTP</div>', '>Resend OTP in 30s</div>') };
+      return h;
+    };
+    const r = run(growwAdapter, growwLogin(LOGIN_ID, { loginMode: 'auto' }), countdown, [{ value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.prompter.requests.map((q) => q.canResend === true)).toEqual([false]);
   });
 
   it('a login saved before the login password field existed stops at the password step: credentials_missing, nothing more typed or tapped, and the next run tries again', async () => {
@@ -490,6 +604,359 @@ function canaraAutoHost(c: FakeClock): FakeHost {
     },
   });
 }
+
+// Canara's \"Invalid Captcha Input\" over its sign-in form (kupraki's screenshot, emulator run 4, 2026-12-26).
+// The element is hand-written: only its words and place (in the sign-in card, above the fields) are the site's.
+const CANARA_LOGIN_HTML = fs.readFileSync(path.join(CANARA_FIXTURES, 'synthetic/login.html'), 'utf8');
+const CANARA_LOGIN_MOBILE_HTML = fs.readFileSync(path.join(CANARA_FIXTURES, 'mobile/login.html'), 'utf8');
+// Its shape on the real page (emulator inspection run, 2026-12-26): a bare span in a "danger" row of the sign-in card.
+const withCanaraError = (html: string) => html.replace(/(<h1 class="login-heading">[^<]*<\/h1>)/, '$1<div class="row oj-flex-item oj-sm-12 oj-md-12 danger"><span>Invalid Captcha Input</span></div>');
+
+describe('SBI: a tap whose button is already gone (emulator run 5)', () => {
+  it('"View all accounts" refused as NOT_FOUND while SBI changes the page in place: the page is read again and the balances are read', async () => {
+    let taps = 0;
+    const host = (c: FakeClock) => {
+      const h = sbiAutoHost(c);
+      const click = h.click.bind(h);
+      h.click = async (selector, guard, signal) => {
+        // The first tap starts SBI's route change; the host then finds the button gone and refuses.
+        if (selector === SBI_SEL.viewAll && ++taps === 1) {
+          await click(selector, guard, signal);
+          throw new TargetRefusedError('NOT_FOUND');
+        }
+        return click(selector, guard, signal);
+      };
+      return h;
+    };
+    const r = run(sbiAdapter, sbiLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'X7Y2Z' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+  });
+});
+
+// kupraki, 2026-12-26 20:09: on a phone, typing the user ID makes Canara draw a new CAPTCHA (a desktop
+// browser keeps it). The app asked the CAPTCHA first, then typed the user ID, so it typed the answer to
+// a picture that was already gone. Canara: user ID and password first, then the CAPTCHA as it is then.
+describe('Canara: the CAPTCHA is asked after the user ID and password are in', () => {
+  const NEW_PICTURE = (html: string) => html.replace('src="data:image/png;base64,SYNTHETIC"', 'src="data:image/png;base64,NEWPICTURE"');
+  const order = (r: ReturnType<typeof run>) =>
+    r.events
+      .filter((e) => (e.type === 'action' && /^Fill (username|password|CAPTCHA)$|^Submit login$/.test((e as { description: string }).description)) || (e.type === 'needs_user' && (e as { kind: string }).kind === 'captcha'))
+      .map((e) => (e.type === 'action' ? (e as { description: string }).description : 'ask CAPTCHA'));
+
+  it('typing the user ID draws a new picture: the app asks the CAPTCHA only then, and types the answer to that picture', async () => {
+    const host = (c: FakeClock) => {
+      let picture = 'old';
+      const h = extend(canaraAutoHost(c), {
+        pages: { 'canara:new-picture': { html: NEW_PICTURE(CANARA_LOGIN_MOBILE_HTML), title: 'Canara Bank' } },
+        fills: { [CANARA.login]: { [CANARA_SEL.username]: { decide: () => ((picture = 'new'), { morph: 'canara:new-picture' }) } } },
+        clicks: { [CANARA.login]: { [CANARA_SEL.loginSubmit]: { decide: (f) => (picture === 'new' && f.get(CANARA_SEL.captchaInput) === 'R2T8W' ? { goto: `${CANARA.login}&page=login-otp` } : { morph: 'canara:wrong-captcha' }) } } },
+      });
+      (h as unknown as { cfg: FakeHostConfig }).cfg.pages['canara:wrong-captcha'] = { html: withCanaraError(CANARA_LOGIN_HTML), title: 'Canara Bank' };
+      return h;
+    };
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'R2T8W' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(order(r)).toEqual(['Fill username', 'Fill password', 'ask CAPTCHA', 'Fill CAPTCHA', 'Submit login']);
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    noSecretLeaked(r);
+  });
+
+  it('after a wrong CAPTCHA, the user ID and password go in again first, then the new CAPTCHA is asked', async () => {
+    let tries = 0;
+    const host = (c: FakeClock) =>
+      extend(canaraAutoHost(c), {
+        pages: { 'canara:wrong-captcha': { html: withCanaraError(CANARA_LOGIN_HTML), title: 'Canara Bank' } },
+        clicks: { [CANARA.login]: { [CANARA_SEL.loginSubmit]: { decide: () => (++tries === 1 ? { morph: 'canara:wrong-captcha' } : { goto: `${CANARA.login}&page=login-otp` }) } } },
+      });
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'K4M9P' }, { value: 'R2T8W' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(order(r)).toEqual([
+      'Fill username', 'Fill password', 'ask CAPTCHA', 'Fill CAPTCHA', 'Submit login',
+      'Fill username', 'Fill password', 'ask CAPTCHA', 'Fill CAPTCHA', 'Submit login',
+    ]);
+  });
+
+  it('the person types into the bank page while the CAPTCHA is asked: the page stays locked, and LOGIN sends what the app typed (review B1)', async () => {
+    let submitted: { user?: string; pwd?: string } = {};
+    const box: { r?: ReturnType<typeof run> } = {};
+    const host = (c: FakeClock) => {
+      const h = canaraAutoHost(c);
+      const click = h.click.bind(h);
+      h.click = async (selector, guard, signal) => {
+        if (selector === CANARA_SEL.loginSubmit) submitted = { user: h.pageFieldValue(CANARA_SEL.username), pwd: h.pageFieldValue(CANARA_SEL.password) };
+        return click(selector, guard, signal);
+      };
+      return h;
+    };
+    const r = (box.r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, [
+      { value: 'K4M9P', onPage: () => (box.r?.host.userType(CANARA_SEL.password, 'person-typed'), box.r?.host.userType(CANARA_SEL.username, 'person-typed')) },
+      { value: OTP },
+    ]));
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=done');
+    expect(submitted).toEqual({ user: VAULT.username, pwd: VAULT.password });
+    expect(r.host.personRefused).toBeGreaterThan(0);
+    // One lock from the user ID to the bank's answer: no gap while the CAPTCHA was asked.
+    const locks = r.events.filter((e) => e.type === 'page_lock').map((e) => (e as { locked: boolean }).locked);
+    expect(locks.slice(0, 2)).toEqual([true, false]);
+    // Only an in-app ask while the page is locked: never one that sends the person to the page.
+    let locked = false;
+    for (const e of r.events) {
+      if (e.type === 'page_lock') locked = e.locked;
+      if (e.type === 'needs_user' && locked) expect(e.inApp).toBe(true);
+    }
+  });
+
+  it('the page moves on by itself during the locked CAPTCHA ask: the user ID and password are never typed or sent again (review R2 SF1)', async () => {
+    const host = (c: FakeClock) => {
+      const h = canaraAutoHost(c);
+      // Canara reloads its sign-in page 6 s after the fields are in: after the picture wait (4 s), while the CAPTCHA is asked.
+      const fill = h.fill.bind(h);
+      let armed = false;
+      h.fill = async (selector, value, guard, signal) => {
+        await fill(selector, value, guard, signal);
+        if (selector === CANARA_SEL.password && !armed) {
+          armed = true;
+          void c.sleep(6_000).then(() => h.pageNavigates(CANARA.login, 0));
+        }
+      };
+      return h;
+    };
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ never: true }, { never: true }]);
+    const summary = await r.run();
+    expect(fills(r.host).filter((s) => s === CANARA_SEL.username || s === CANARA_SEL.password)).toEqual([CANARA_SEL.username, CANARA_SEL.password]);
+    expect(clicksOn(r.host, CANARA.login)).toEqual([]);
+    expect(r.host.pageLocked).toBe(false);
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(blocksNextRun('login_unconfirmed')).toBe(true);
+  });
+
+  it('the page moves on by itself during the picture wait: nothing is asked, and the user ID and password are never typed or sent again (review R3 S1)', async () => {
+    const host = (c: FakeClock) => {
+      const h = canaraAutoHost(c);
+      const fill = h.fill.bind(h);
+      let armed = false;
+      h.fill = async (selector, value, guard, signal) => {
+        await fill(selector, value, guard, signal);
+        if (selector === CANARA_SEL.password && !armed) {
+          armed = true;
+          void c.sleep(1_000).then(() => h.pageNavigates(CANARA.login, 0));
+        }
+      };
+      return h;
+    };
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, []);
+    const summary = await r.run();
+    expect(r.prompter.requests).toEqual([]);
+    expect(fills(r.host).filter((s) => s === CANARA_SEL.username || s === CANARA_SEL.password)).toEqual([CANARA_SEL.username, CANARA_SEL.password]);
+    expect(clicksOn(r.host, CANARA.login)).toEqual([]);
+    expect(r.host.pageLocked).toBe(false);
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+  });
+
+  it('the person lets the CAPTCHA ask run out after the password is in: nothing is submitted, and the run is not blocked', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => canaraAutoHost(c), [{ never: true }]);
+    const summary = await r.run();
+    expect(clicksOn(r.host, CANARA.login)).toEqual([]);
+    expect(stepCodes(summary)[0]).toBe('login=failed(captcha_timeout)');
+    expect(blocksNextRun('captcha_timeout')).toBe(false);
+    expect(r.host.pageLocked).toBe(false);
+  });
+});
+
+// Emulator run of 2026-12-26 21:17: right after Submit OTP Canara showed a page the adapter does not
+// know (its dashboard still being drawn) and the app stopped in that second; kupraki then saw the
+// dashboard with its notice. A page still loading after a submit is waited on, bounded.
+// Emulator run of 2026-12-26 21:26: Canara signed in, then "Account summary" was tapped five times in
+// one second while Canara drew the summary (its loading bar over the page, the menu still open), and
+// the read stopped as layout_changed. A tap that set the page changing is waited on before another.
+describe('Canara: a tap the page is still answering is not repeated at once', () => {
+  it('Account summary while the page draws the summary in place: one tap, a wait, then the balances', async () => {
+    const MENU_HTML = fs.readFileSync(path.join(CANARA_FIXTURES, 'mobile/menu.html'), 'utf8');
+    const host = (c: FakeClock) => {
+      const h: FakeHost = extend(canaraAutoHost(c), {
+        pages: { 'canara:menu-loading': { html: MENU_HTML.replace('</body>', '<div class="cd-loading-bar progress"></div></body>'), title: 'Canara Bank' } },
+        clicks: {
+          [CANARA.menu]: {
+            [CANARA_SEL.menuSummary]: {
+              decide: () => {
+                void c.sleep(3_000).then(() => h.pageNavigates(CANARA.accounts, 0));
+                return { morph: 'canara:menu-loading' };
+              },
+            },
+          },
+        },
+      });
+      return h;
+    };
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'K4M9P' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(clicksOn(r.host, CANARA.menu).filter((s) => s === CANARA_SEL.menuSummary)).toHaveLength(1);
+  });
+});
+
+// Emulator run of 2026-12-26 21:35: "Term deposits" was tapped, Canara covered the page with its
+// loader (a page the adapter does not know) and the read stopped in that second as layout_changed.
+describe('Canara: a page still loading after a tap in a read is waited on', () => {
+  const loadingAfterTab = (c: FakeClock, ms: number) => {
+    const h: FakeHost = extend(canaraAutoHost(c), {
+      pages: { 'canara:loading': { html: '<!doctype html><html><body><div class="cd-cover-layer"></div></body></html>', title: 'Canara Bank' } },
+      clicks: {
+        [CANARA.accounts]: {
+          [CANARA_SEL.tabDeposits]: {
+            decide: () => {
+              void c.sleep(ms).then(() => h.pageNavigates(CANARA.deposits, 0));
+              return { morph: 'canara:loading' };
+            },
+          },
+        },
+      },
+    });
+    return h;
+  };
+
+  it('the deposits drawn 3 s after Term deposits: both reads are done', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => loadingAfterTab(c, 3_000), [{ value: 'K4M9P' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+  });
+
+  it('a loader that never ends still stops the read, within the bound', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => loadingAfterTab(c, 10 * 60 * 1000), [{ value: 'K4M9P' }, { value: OTP }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary).slice(0, 2)).toEqual(['login=done', 'read:balances=done']);
+    expect(stepCodes(summary)[2]).toMatch(/^read:deposits=failed/);
+    expect(r.clock.now() - start).toBeLessThan(5 * 60 * 1000);
+  });
+});
+
+describe('Canara: a page still loading after Submit OTP is waited on', () => {
+  const otpUrl = `${CANARA.login}&page=login-otp`;
+  const loading = (c: FakeClock, ms: number) => {
+    const h: FakeHost = extend(canaraAutoHost(c), {
+      pages: { 'canara:loading': { html: '<!doctype html><html><body><div class="oj-flex">Loading</div></body></html>', title: 'Canara Bank' } },
+      clicks: {
+        [otpUrl]: {
+          [CANARA_SEL.otpSubmit]: {
+            decide: (f) => {
+              if (f.get(CANARA_SEL.otp) !== OTP) return null;
+              void c.sleep(ms).then(() => h.pageNavigates(CANARA.landing, 0));
+              return { morph: 'canara:loading' };
+            },
+          },
+        },
+      },
+    });
+    return h;
+  };
+
+  it('the dashboard drawn 4 s after Submit OTP: the login is done and the reads go on', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => loading(c, 4_000), [{ value: 'K4M9P' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+  });
+
+  it('a page that never becomes one the adapter knows still stops the login, within the bound', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), (c) => loading(c, 10 * 60 * 1000), [{ value: 'K4M9P' }, { value: OTP }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_unconfirmed)');
+    expect(r.clock.now() - start).toBeLessThan(5 * 60 * 1000);
+  });
+});
+
+describe('Canara: a wrong CAPTCHA is asked again (emulator run 4)', () => {
+  it('the site answers LOGIN with "Invalid Captcha Input": the CAPTCHA is asked again, the login typed once more, then the OTP', async () => {
+    let tries = 0;
+    const host = (c: FakeClock) =>
+      extend(canaraAutoHost(c), {
+        pages: { 'canara:wrong-captcha': { html: withCanaraError(CANARA_LOGIN_HTML), title: 'Canara Bank' } },
+        clicks: { [CANARA.login]: { [CANARA_SEL.loginSubmit]: { decide: () => (++tries === 1 ? { morph: 'canara:wrong-captcha' } : { goto: `${CANARA.login}&page=login-otp` }) } } },
+      });
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'K4M9P' }, { value: 'R2T8W' }, { value: OTP }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha', 'captcha', 'otp']);
+    expect(clicksOn(r.host, CANARA.login)).toEqual([CANARA_SEL.loginSubmit, CANARA_SEL.loginSubmit]);
+    // The refusal shows in place: the app does not wait out the 30 s submit bound.
+    expect(r.clock.now() - start).toBeLessThan(20_000);
+    noSecretLeaked(r);
+  });
+
+  // Emulator run 6 (e283f361): after the second LOGIN, Canara took its error line away at once and
+  // answered later; the app read the form without the line as a refusal in the same second.
+  const clearsThenAnswers = (answers: Array<'wrong' | 'right'>) => (c: FakeClock) => {
+    let tries = 0;
+    const h: FakeHost = extend(canaraAutoHost(c), {
+      pages: {
+        'canara:wrong-captcha': { html: withCanaraError(CANARA_LOGIN_HTML), title: 'Canara Bank' },
+        'canara:cleared': { html: CANARA_LOGIN_HTML, title: 'Canara Bank' },
+      },
+      clicks: {
+        [CANARA.login]: {
+          [CANARA_SEL.loginSubmit]: {
+            decide: () => {
+              const first = ++tries === 1;
+              const answer = answers[tries - 1];
+              if (first) return answer === 'wrong' ? { morph: 'canara:wrong-captcha' } : { goto: `${CANARA.login}&page=login-otp` };
+              // The error line goes at once; the bank answers 3 s later.
+              void c.sleep(3_000).then(() => (answer === 'wrong' ? h.pageMorph('canara:wrong-captcha') : h.pageNavigates(`${CANARA.login}&page=login-otp`, 0)));
+              return { morph: 'canara:cleared' };
+            },
+          },
+        },
+      },
+    });
+    return h;
+  };
+
+  it('the error line taken away at once after the second LOGIN is no answer: the app waits for the bank, then the OTP', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), clearsThenAnswers(['wrong', 'right']), [{ value: 'K4M9P' }, { value: 'R2T8W' }, { value: OTP }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha', 'captcha', 'otp']);
+  });
+
+  it('cleared, then the same error line again: a second wrong CAPTCHA, asked a third time without waiting out 30 s', async () => {
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), clearsThenAnswers(['wrong', 'wrong', 'right']), [{ value: 'K4M9P' }, { value: 'R2T8W' }, { value: 'M3N7Q' }, { value: OTP }]);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(r.prompter.requests.map((q) => q.kind)).toEqual(['captcha', 'captcha', 'captcha', 'otp']);
+    expect(r.clock.now() - start).toBeLessThan(30_000);
+  });
+
+  it('the same words already on the page before LOGIN are not taken as a wrong CAPTCHA: the form shown again is a refusal, one tap', async () => {
+    const host = (c: FakeClock) => {
+      const h = extend(canaraAutoHost(c), {
+        pages: { 'canara:still': { html: withCanaraError(CANARA_LOGIN_HTML), title: 'Canara Bank' } },
+        clicks: { [CANARA.login]: { [CANARA_SEL.loginSubmit]: { morph: 'canara:still' } } },
+      });
+      const cfg = (h as unknown as { cfg: FakeHostConfig }).cfg;
+      for (const url of [CANARA.start, CANARA.login]) cfg.pages[url] = { ...cfg.pages[url], html: withCanaraError(cfg.pages[url].html) };
+      return h;
+    };
+    const r = run(canaraAdapter, canaraLogin(LOGIN_ID, { loginMode: 'auto' }), host, [{ value: 'K4M9P' }, { value: 'R2T8W' }]);
+    const summary = await r.run();
+    expect(stepCodes(summary)[0]).toBe('login=failed(login_rejected)');
+    expect(clicksOn(r.host, CANARA.login)).toEqual([CANARA_SEL.loginSubmit]);
+  });
+
+  it('a hidden copy of the words (inline display:none, or in a Canara notice window) is no notice', () => {
+    const parse = (html: string) => ({ url: CANARA.login, title: '', doc: new DOMParser().parseFromString(html, 'text/html') }) as never;
+    expect(canaraAdapter.classify(parse(withCanaraError(CANARA_LOGIN_HTML)))).toMatchObject({ view: 'login', notice: 'wrong_captcha' });
+    const hidden = CANARA_LOGIN_HTML.replace(/(<h1 class="login-heading">[^<]*<\/h1>)/, '$1<div class="row danger"><span style="display: none">Invalid Captcha Input</span></div>');
+    expect(canaraAdapter.classify(parse(hidden)).notice).toBeUndefined();
+    const inNotice = CANARA_LOGIN_HTML.replace('</body>', '<div class="modal-window"><div role="dialog"><p>Invalid Captcha Input</p></div></div></body>');
+    expect(canaraAdapter.classify(parse(inNotice)).notice).toBeUndefined();
+    expect(canaraAdapter.classify(parse(CANARA_LOGIN_HTML)).notice).toBeUndefined();
+  });
+});
 
 describe('a failed login blocks the next run only when the bank may have counted it (kupraki, 26 Dec 2026)', () => {
   it.each(['vault_locked', 'credentials_unreadable', 'credentials_missing'] as const)('EPFO: the person submits the sign-in form during the CAPTCHA prompt, the form shows again, and the vault cannot give a field on the app\'s try (%s): login_unconfirmed, and blocked', async (code) => {
@@ -646,7 +1113,7 @@ describe('a sign-in page the bank draws late, fully automatic', () => {
     noSecretLeaked(r);
   });
 
-  it('Canara: a CAPTCHA picture that keeps changing before each answer stops the login with nothing typed', async () => {
+  it('Canara: a CAPTCHA picture that keeps changing before each answer stops the login with no CAPTCHA typed and nothing submitted', async () => {
     let host: FakeHost | null = null;
     let n = 0;
     const swap = () => {
@@ -658,7 +1125,8 @@ describe('a sign-in page the bank draws late, fully automatic', () => {
     expect(stepCodes(summary)[0]).toBe('login=failed(captcha_changed)');
     expect(blocksNextRun('captcha_changed')).toBe(false);
     expect(r.prompter.requests).toHaveLength(3);
-    expect(fills(r.host)).toEqual([]);
+    // Canara's user ID and password go in before its CAPTCHA (afterFields); no CAPTCHA, no LOGIN.
+    expect(fills(r.host)).toEqual([CANARA_SEL.username, CANARA_SEL.password]);
     expect(clicksOn(r.host, CANARA.login)).toEqual([]);
   });
 

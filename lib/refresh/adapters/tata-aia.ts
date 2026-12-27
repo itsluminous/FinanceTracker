@@ -121,6 +121,9 @@ const SEL = {
   dateOfBirth: 'form:has(input[name="searchOptionValue"]) input[name="dob"]',
   loginSubmit: 'form:has(input[name="searchOptionValue"]) button.max-w-full.w-full',
   loginError: 'form:has(input[name="searchOptionValue"]) p.text-red',
+  // The required box under the fields: an image in the row whose words link the terms of use (seen
+  // live 2026-12-26). The row below it (product updates) has no link and is never ticked.
+  termsBox: 'form:has(input[name="searchOptionValue"]) div.items-center:has(> p a.underline) > img.cursor-pointer',
   // The OTP step on the same route: six boxes in one div inside div.h-full, and Verify OTP (disabled
   // until all six hold a digit) a child of the div that holds them. Classes are the portal's
   // utility classes, the only ones the capture kept.
@@ -346,7 +349,7 @@ const ISO_DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export const tataAiaAdapter: ProviderAdapter = {
   provider: TATA_AIA_ENTRY.id,
   pathWords: ['portfolio', 'login', 'policy', 'dashboard', 'logout', 'details'],
-  actionLabels: ['the policies', 'Close the KYC popup', 'Open the menu', 'Logout', 'Yes, log out'],
+  actionLabels: ['the policies', 'Close the KYC popup', 'Open the menu', 'Logout', 'Yes, log out', 'Tick the terms box'],
   displayName: TATA_AIA_ENTRY.displayName,
   targets: ['holdings'],
   origins: TATA_AIA_ENTRY.origins,
@@ -383,11 +386,22 @@ export const tataAiaAdapter: ProviderAdapter = {
         return { type: 'blocked', reason: 'security_prompt' };
       case 'unknown':
         return { type: 'blocked', reason: 'unknown_page' };
-      case 'login':
+      case 'login': {
         // The OTP step drawn on the sign-in route: a code the app asks for in auto.
         if (goal.kind === 'login' && otpBoxes(page.doc)) return { type: 'needs_user', kind: 'otp' };
+        // In auto the terms-of-use box is ticked first, once on this page (the snapshot cannot show a
+        // tick): the portal refuses Login With OTP without it (kupraki, 2026-12-26). Only one box, in a
+        // row that says "terms of use"; the updates box is never touched.
+        const terms = page.doc.querySelectorAll(SEL.termsBox);
+        if (
+          goal.kind === 'login' && goal.mode === 'auto' && terms.length === 1 && isActionable(terms[0]) &&
+          /terms of use/i.test(terms[0].parentElement?.textContent ?? '') && !(goal.tapped ?? []).includes(SEL.termsBox)
+        ) {
+          return { type: 'click', selector: SEL.termsBox, label: 'Tick the terms box' };
+        }
         // The sign-in form. During a read, the login page means the session ended.
         return { type: 'needs_user', kind: 'login' };
+      }
     }
     // Signed in: the person is past the OTP, whatever popup the dashboard then shows.
     if (goal.kind === 'login') return { type: 'ready' };

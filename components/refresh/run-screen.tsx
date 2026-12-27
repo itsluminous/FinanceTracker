@@ -24,6 +24,8 @@ export interface RunScreenProps {
   showKeyboard?: (opts?: { takeFocus?: boolean }) => void;
   onAnswer: (stepId: string, value: string) => boolean;
   onSkip: (stepId: string) => void;
+  /** Asks the bank for a new code (an OTP prompt that offers it). */
+  onResend?: (stepId: string) => void;
   /** The provider of a login, by display name (for example "PNB"), for the bar and the OTP prompt. */
   providerOf?: (loginId: string) => string | undefined;
   /** The vault locked during the run: a line under the bar says so. */
@@ -91,7 +93,7 @@ function Hint({ icon, children, tone = 'info', testId }: { icon: ReactNode; chil
  * over the app, so it gets exactly the box below them.
  */
 export function RunScreen(props: RunScreenProps) {
-  const { view, clock, BankPage, showKeyboard, onAnswer, onSkip, providerOf, vaultLocked } = props;
+  const { view, clock, BankPage, showKeyboard, onAnswer, onSkip, onResend, providerOf, vaultLocked } = props;
   const finished = !!view.summary;
   const [stepsOpen, setStepsOpen] = useState(false);
   // Outlives each CodePrompt, which unmounts between asks (see CodePromptProps.focusMemory).
@@ -221,7 +223,7 @@ export function RunScreen(props: RunScreenProps) {
   } else if (view.pageLocked) {
     hint = (
       <Hint icon={<Lock className="h-4 w-4 shrink-0" aria-hidden />} testId="page-locked">
-        {t('refresh.screen.locked')}
+        {prompt && prompt.inApp && prompt.kind === 'captcha' ? t('refresh.screen.lockedForCaptcha') : t('refresh.screen.locked')}
       </Hint>
     );
   } else if (prompt && prompt.kind === 'login') {
@@ -309,7 +311,7 @@ export function RunScreen(props: RunScreenProps) {
           {hint}
         </div>
         {prompt && prompt.inApp && (prompt.kind === 'otp' || prompt.kind === 'captcha') && (
-          <CodePrompt prompt={prompt} providerName={(promptRow && providerOf?.(promptRow.loginId)) || (promptRow?.label ?? '')} clock={clock} onSubmit={onAnswer} onSkip={onSkip} showKeyboard={showKeyboard} focusMemory={focusMemory} compact />
+          <CodePrompt prompt={prompt} providerName={(promptRow && providerOf?.(promptRow.loginId)) || (promptRow?.label ?? '')} clock={clock} onSubmit={onAnswer} onSkip={onSkip} onResend={onResend} showKeyboard={showKeyboard} focusMemory={focusMemory} pageLocked={view.pageLocked} compact />
         )}
       </header>
       {vaultLine}

@@ -1,4 +1,5 @@
 import type { PromptRequest, UserPrompter } from '@/lib/refresh';
+import { ResendRequested } from '@/lib/refresh';
 
 function abortError(): Error {
   const e = new Error('Aborted');
@@ -73,6 +74,16 @@ export class UiPrompter implements UserPrompter {
     if (!p || p.req.stepId !== stepId) return false;
     this.pending = null;
     p.reject(new PromptSkipped());
+    this.notify();
+    return true;
+  }
+
+  /** Asks for a new code for `stepId`'s open OTP prompt; only one that offered it. Returns false otherwise. */
+  resend(stepId: string): boolean {
+    const p = this.pending;
+    if (!p || p.req.stepId !== stepId || p.req.canResend !== true) return false;
+    this.pending = null;
+    p.reject(new ResendRequested());
     this.notify();
     return true;
   }

@@ -26,6 +26,10 @@ export interface PromptView {
   loginHelp?: LoginHelp;
   /** In-app CAPTCHA only: the site replaced its picture, so the last answer was not sent. */
   pictureChanged?: boolean;
+  /** In-app OTP only: the prompt offers to send a new code. */
+  canResend?: boolean;
+  /** In-app OTP only: the app just asked the page for a new code. */
+  resent?: boolean;
 }
 
 /** stopped: halted by a security prompt. cancelled: the user pressed Stop; nothing failed. */
@@ -165,6 +169,8 @@ export function reduceRunView(view: RunView | null, e: RefreshEvent): RunView | 
           ...(e.appFinishes ? { appFinishes: true } : {}),
           ...(e.loginHelp ? { loginHelp: e.loginHelp } : {}),
           ...(e.pictureChanged ? { pictureChanged: true } : {}),
+          ...(e.canResend ? { canResend: true } : {}),
+          ...(e.resent ? { resent: true } : {}),
         },
       };
     case 'needs_user_cleared': {

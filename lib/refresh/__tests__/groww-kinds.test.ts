@@ -69,6 +69,14 @@ describe('Groww fund kinds', () => {
     ['ZZ Gold ETF FoF Direct Growth', 'fund_gold'],
     ['ZZ Banking & PSU Fund Direct Growth', 'fund_debt'],
     ['ZZ Arbitrage Equity Fund Direct Growth', 'fund_debt'],
+    // Indian sector and theme funds whose names carry no equity word (emulator run of 2026-12-26).
+    ['ZZ Sample FMCG Direct Growth', 'fund_equity'],
+    ['ZZ Defence Fund Direct Growth', 'fund_equity'],
+    ['ZZ Build India Fund Direct Growth', 'fund_equity'],
+    // kupraki, 2026-12-26 22:07: a commodities fund (Indian commodity company shares) and a US S&P 500
+    // index fund are saved as equity funds.
+    ['ZZ Sample Commodities Fund Direct Growth', 'fund_equity'],
+    ['ZZ S&P 500 Index Fund Direct Growth', 'fund_equity'],
   ] as const)('%s is %s', (name, kind) => {
     expect(growwFundKind(name)).toBe(kind);
   });
@@ -90,6 +98,8 @@ describe('Groww fund kinds', () => {
     'ZZ CRISIL-IBX AAA Financial Services Index Sep 2027 Fund',
     'ZZ MSCI EAFE Top 100 Select Index Fund',
     'ZZ ASEAN Equity Off-shore Fund',
+    // Only the S&P 500 was decided: another S&P index stays refused.
+    'ZZ S&P MidCap 400 Index Fund',
     'ZZ World Gold Fund of Fund',
     'ZZ Equity FoF Direct Growth',
     '',

@@ -1,4 +1,4 @@
-import type { Action, DetailRow, Goal, ListPosition, LoginForm, ParsedPage, ProviderAdapter } from './adapter';
+import type { Action, DetailRow, Goal, ListPosition, LoginForm, ParsedPage, ProviderAdapter, CodeForm } from './adapter';
 import { abortError, isAbortError, systemClock, type Clock } from './clock';
 import type { LoginHelp, NeedsUserKind, RefreshEvent, RefreshEventListener, RunSummary, StepView, TargetResult } from './events';
 import { isActionable, isTargetActionable } from './dom';
@@ -134,6 +134,8 @@ interface CodeState {
   /** Submissions seen so far: by the app, or by the user on the bank page. */
   attempts: number;
   lastValue: string | null;
+  /** OTP only: new codes asked through the app in this step (CodeForm.resend), at most MAX_CODE_RESENDS. */
+  resends: number;
 }
 
 interface StepCtx {
@@ -177,10 +179,14 @@ interface StepCtx {
    * single-page app still drawing its sign-in form), set when the first such page is seen.
    */
   lateLoginUntil: number | null;
+  /** The end of the one bounded wait for a page still loading after a submit or a read's tap (awaitPageAfterAct). */
+  afterActUntil: number | null;
   /** Set right before the app asks the host to type anything into the page in this step (a field or keypad keys). */
   typed: boolean;
   /** Set once a button was tapped or the page moved on or was submitted while a credential was in (credentialSent). */
   mayHaveSent: boolean;
+  /** The sign-in form said "wrong CAPTCHA" before anything was typed or submitted: that notice is never trusted in this step. */
+  captchaNoticeAtStart: boolean;
   /** The person submitted a sign-in form with a password field themselves (during the CAPTCHA prompt). */
   personSentPassword: boolean;
   /** The passwords, PINs and dates of birth the app typed in this step, also on a page that then changed mid-fill. */
@@ -332,7 +338,7 @@ function credentialSent(ctx: StepCtx): boolean {
   return ctx.personSentPassword || (credentialIn(ctx) && (ctx.mayHaveSent || ctx.mode !== 'auto'));
 }
 
-type WaitOutcome = { outcome: 'answered'; value: string } | { outcome: 'page_moved_on' } | { outcome: 'timeout' } | { outcome: 'skipped' };
+type WaitOutcome = { outcome: 'answered'; value: string } | { outcome: 'page_moved_on' } | { outcome: 'timeout' } | { outcome: 'skipped' } | { outcome: 'resend' };
 
 const SAME = (a: PageState, b: PageState) =>
   a.loadId === b.loadId && a.navSeq === b.navSeq && a.view === b.view && a.notice === b.notice;
@@ -693,8 +699,8 @@ export class RefreshEngine {
       loginDeadline: null,
       pageLoadMs: this.opts.pageLoadMs,
       pageLoadTimedOut: false,
-      otp: { deadline: null, attempts: 0, lastValue: null },
-      captcha: { deadline: null, attempts: 0, lastValue: null },
+      otp: { deadline: null, attempts: 0, lastValue: null, resends: 0 },
+      captcha: { deadline: null, attempts: 0, lastValue: null, resends: 0 },
       accepted: false,
       passwordCounted: false,
       tapped: new Map(),
@@ -704,8 +710,10 @@ export class RefreshEngine {
       sawLoginForm: false,
       graceUsed: false,
       lateLoginUntil: null,
+      afterActUntil: null,
       typed: false,
       mayHaveSent: false,
+      captchaNoticeAtStart: false,
       personSentPassword: false,
       credentialTyped: new Set(),
       retypeAfterSend: false,
@@ -1057,7 +1065,7 @@ export class RefreshEngine {
   private async driveRead(ctx: StepCtx, goal: Goal): Promise<Read> {
     let recovered = false;
     // The last click and the page it was made on, so a click that changes nothing is not repeated.
-    let lastClick: { selector: string; state: PageState; waited: boolean } | null = null;
+    let lastClick: { selector: string; state: PageState; waited: boolean; answering: boolean; label: string | null } | null = null;
     // Navigations the adapter asked for in this search for the goal's page (capped per search;
     // each URL is also loaded at most once per login, claimUrl); recoverUrl's one is counted apart,
     // by `recovered`.
@@ -1089,6 +1097,24 @@ export class RefreshEngine {
             await this.awaitResponse(ctx, r.state);
             continue;
           }
+          if (lastClick && !lastClick.answering && lastClick.selector === next.selector && SAME(lastClick.state, r.state) && lastClick.state.shape !== r.state.shape) {
+            // The same document is still changing after this tap (a single-page app drawing its next
+            // page in place: Canara's Account summary, emulator run of 2026-12-26, tapped five times in
+            // one second). Wait, bounded, until the page is another or the adapter asks something else,
+            // once per tap, before tapping again.
+            lastClick.answering = true;
+            const sel = next.selector;
+            // A control whose own text changed with the tap answered it (Groww's column switch steps one
+            // column per tap, emulator run of 2026-12-26): tapped again at once, bounded by MAX_CLICKS_PER_DOC.
+            const label = lastClick.label;
+            await this.awaitResponse(ctx, r.state, (x) => {
+              if (controlText(x.page.doc, sel) !== label) return true;
+              const t = ctx.tapped.get(docKey(x.state));
+              const d = ctx.adapter.next(goal.kind === 'login' ? { ...goal, tapped: t ? [...t] : [] } : goal, x.page, x.c);
+              return !(d.type === 'click' && d.selector === sel);
+            });
+            continue;
+          }
           {
             // However the page changes in between (a clock, a carousel, a toggle), one control is
             // clicked at most a few times on one document.
@@ -1104,8 +1130,11 @@ export class RefreshEngine {
             if (taps > MAX_TAPS_PER_GROUP_SEARCH) fail('layout_changed');
             groupTaps.set(next.selector, taps);
           }
-          lastClick = { selector: next.selector, state: r.state, waited: false };
-          if (await this.perform(ctx, next, r.state)) {
+          lastClick = { selector: next.selector, state: r.state, waited: false, answering: false, label: controlText(r.page.doc, next.selector) };
+          const tappedNow = await this.perform(ctx, next, r.state);
+          // A tap the host refused is not one the page is answering: no answering wait for it.
+          if (!tappedNow) lastClick.answering = true;
+          if (tappedNow) {
             // Told to the adapter only once the host really clicked (a refused click is not a tap).
             if (!ctx.tapped.has(docKey(r.state))) ctx.tapped.set(docKey(r.state), new Set());
             (ctx.tapped.get(docKey(r.state)) as Set<string>).add(next.selector);
@@ -1134,6 +1163,11 @@ export class RefreshEngine {
           // A sign-in page a single-page app has not drawn yet (its empty frame after the load went
           // idle): waited on, bounded, before anything was typed. Any other unknown page still stops.
           if (goal.kind === 'login' && next.reason === 'unknown_page' && (await this.awaitLateLoginPage(ctx, r))) continue;
+          // A page still loading after this step submitted (Canara's dashboard right after Submit OTP):
+          // waited on once, bounded. Nothing is typed or tapped meanwhile.
+          if (goal.kind === 'login' && next.reason === 'unknown_page' && (await this.awaitPageAfterAct(ctx, r, goal))) continue;
+          // The same after a tap this read step made (Canara's loader over the page after Term deposits).
+          if (goal.kind !== 'login' && next.reason === 'unknown_page' && ctx.clickCount.size > 0 && (await this.awaitPageAfterAct(ctx, r, goal))) continue;
           // An unrecognized page during a read: go back to a known logged-in page once, then retry.
           const back = goal.kind !== 'login' && !recovered ? ctx.adapter.recoverUrl(c.layout) : null;
           if (!back) fail('layout_changed');
@@ -1159,7 +1193,10 @@ export class RefreshEngine {
 
   private async handleLoginPage(ctx: StepCtx, r: Read): Promise<void> {
     const { page, c } = r;
-    const wrongCaptcha = c.notice === 'wrong_captcha';
+    // A wrong-CAPTCHA notice counts only once the bank showed it in answer to a submit: one already on
+    // the form before anything was typed (a copy the page always holds) never re-sends the password.
+    if (c.notice === 'wrong_captcha' && ctx.credentialsFilled.size === 0 && !ctx.typed && ctx.loginSubmits === 0) ctx.captchaNoticeAtStart = true;
+    const wrongCaptcha = c.notice === 'wrong_captcha' && !ctx.captchaNoticeAtStart;
     if (ctx.mode === 'user_types' || ctx.handOver) {
       await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx));
       return;
@@ -1210,6 +1247,9 @@ export class RefreshEngine {
       // then showed its sign-in form again (the person cancelled, the OTP expired): not a refusal,
       // and the password is not filled again either.
       if (ctx.accepted) fail('otp_timeout');
+      // Filled but never submitted by the app (the page moved on by itself during a locked CAPTCHA ask,
+      // afterFields): not the bank's refusal. Still blocks the next run, as the site may have counted it.
+      if (ctx.loginSubmits === 0 && ctx.mode === 'auto' && form.captcha?.afterFields === true) fail('login_unconfirmed');
       if (!wrongCaptcha || !form.captcha) fail('login_rejected');
       if (ctx.mode === 'autofill') {
         // The user typed that CAPTCHA on the page; count it.
@@ -1239,25 +1279,41 @@ export class RefreshEngine {
     let captchaValue: string | null = null;
     let onPageCaptcha = false;
     let state = r.state;
-    if (form.captcha && ctx.mode === 'auto') {
+    // `typedFirst`: the user ID and password are already in, under the lock (afterFields): the
+    // CAPTCHA is asked in the app only, never on the page the person cannot use meanwhile.
+    const askCaptcha = async (at: Read, image: string | undefined, typedFirst = false): Promise<boolean> => {
       // Each CAPTCHA try in the login form submits the password again, so it is bounded by the submits left too.
       const cap = Number.isFinite(left) ? Math.min(this.captchaCap(ctx), ctx.captcha.attempts + left) : undefined;
-      const length = form.captcha.length;
-      const onPage = typeof length === 'number' && Number.isInteger(length) && length >= 1 && length <= 64 ? { input: form.captcha.input, length } : undefined;
-      const got = await this.askCode(ctx, 'captcha', r, form.captcha.image, wrongCaptcha, cap, onPage);
+      const captcha = form.captcha as NonNullable<LoginForm['captcha']>;
+      const length = captcha.length;
+      const onPage = !typedFirst && typeof length === 'number' && Number.isInteger(length) && length >= 1 && length <= 64 ? { input: captcha.input, length } : undefined;
+      const got = await this.askCode(ctx, 'captcha', at, image, wrongCaptcha, cap, onPage);
       if (got === null) {
-        // The user submitted the login page themselves: count it as a password submit.
         ctx.mayHaveSent = true;
+        if (typedFirst) {
+          // The page moved on by itself with the app's user ID and password in (the person cannot reach
+          // it while locked). The password was counted when it was typed; the fields are marked in, so
+          // a form shown again is the bank's answer, never a page to fill and submit again.
+          for (const k of present) ctx.credentialsFilled.add(k.field);
+          return false;
+        }
+        // The user submitted the login page themselves: count it as a password submit.
         if (withPassword) ctx.personSentPassword = true;
         if (withPassword) await this.countPasswordSubmit(ctx);
-        return;
+        return false;
       }
       // null: the person typed the CAPTCHA on the bank page, so the app types only the password.
       captchaValue = got.value;
       onPageCaptcha = got.value === null;
       state = got.state;
-    }
+      return true;
+    };
 
+    // A bank that draws a new CAPTCHA once the user ID is typed (Canara on a phone, kupraki
+    // 2026-12-26): the user ID and password go in first, then the CAPTCHA is asked as the page shows
+    // it, typed, and LOGIN tapped. Nothing is submitted before the CAPTCHA is in.
+    const captchaAfter = !!form.captcha && ctx.mode === 'auto' && form.captcha.afterFields === true;
+    if (form.captcha && ctx.mode === 'auto' && !captchaAfter && !(await askCaptcha(r, form.captcha.image))) return;
     // Counted once per page: the first password on it (a page with two takes both in one submit).
     const counted = present.find((k) => k.password)?.field;
     const fields: Array<{ selector: string | null; keys: readonly string[] | null; value: string | SecretRef; label: string; field: SecretField | 'captcha' }> = present.map((k) => ({
@@ -1267,7 +1323,8 @@ export class RefreshEngine {
       label: k.label,
       field: k.field,
     }));
-    if (form.captcha && captchaValue !== null) fields.push({ selector: form.captcha.input, keys: null, value: captchaValue, label: 'Fill CAPTCHA', field: 'captcha' });
+    const captchaField = () => ({ selector: (form.captcha as NonNullable<LoginForm['captcha']>).input, keys: null, value: captchaValue as string, label: 'Fill CAPTCHA', field: 'captcha' as const });
+    if (form.captcha && captchaValue !== null) fields.push(captchaField());
     // A bank that answers Login in the same document (HDFC draws its OTP step over the sign-in
     // form): the view stays 'login', so the wait also ends once the adapter no longer reads the
     // page as a form to fill. Only for an adapter that waits on such a page (waitsOnLoginSteps):
@@ -1284,9 +1341,10 @@ export class RefreshEngine {
           }
         : undefined;
     // Locked from the first value the app types until the bank answered the submit (autofill: until
-    // the last field is in, since the person taps the bank's button there).
-    const filled = await this.withPageLock(ctx, async () => {
-      for (const { selector, keys, value, label, field } of fields) {
+    // the last field is in, since the person taps the bank's button there). With afterFields the one
+    // lock also spans the CAPTCHA ask, so nothing the person does reaches the typed fields.
+    const typeFields = async (list: typeof fields): Promise<boolean> => {
+      for (const { selector, keys, value, label, field } of list) {
         // A password the page draws only after the first step of its sign-in: wait for that step.
         if (field === 'password' && selector !== null && form.passwordStep && !(await this.awaitPasswordStep(ctx, form.passwordStep, state))) return false;
         const opts = field === counted ? { countPassword: true, shown: field === 'password' ? form.passwordStep?.shown : undefined } : {};
@@ -1303,6 +1361,10 @@ export class RefreshEngine {
           return false;
         }
       }
+      return true;
+    };
+    const finish = async (toType: typeof fields): Promise<boolean> => {
+      if (!(await typeFields(toType))) return false;
       // Marked only once every field of this page is in, as before: a page that changed mid-fill is filled again.
       for (const k of present) ctx.credentialsFilled.add(k.field);
       if (ctx.mode === 'autofill') return true;
@@ -1317,7 +1379,30 @@ export class RefreshEngine {
         formGone,
       );
       return true;
-    });
+    };
+    const filled = captchaAfter
+      ? await this.withPageLock(ctx, async () => {
+          const image = (form.captcha as NonNullable<LoginForm['captcha']>).image;
+          const before = pictureOf(r.page.doc, image);
+          if (!(await typeFields(fields))) return false;
+          const at = await this.awaitNewPicture(ctx, r.state, image, before);
+          // The page must still be this sign-in form, with its CAPTCHA, to ask it here.
+          const now = at ? ctx.adapter.loginForm(at.page, at.c) : null;
+          if (!at) {
+            // As when the page moves on during the ask: the fields count as in, never typed again.
+            if (credentialIn(ctx)) ctx.mayHaveSent = true;
+            for (const k of present) ctx.credentialsFilled.add(k.field);
+            return false;
+          }
+          // The same page, but its form no longer names a CAPTCHA: not a page the app knows how to finish.
+          if (!now?.captcha) return fail('layout_changed');
+          state = at.state;
+          if (!(await askCaptcha(at, now.captcha.image, true)) || captchaValue === null) return false;
+          // In already: a page that changes before the CAPTCHA fill never gets them typed again.
+          for (const k of present) ctx.credentialsFilled.add(k.field);
+          return finish([captchaField()]);
+        })
+      : await this.withPageLock(ctx, () => finish(fields));
     if (filled && ctx.mode === 'autofill') await this.waitOnPage(ctx, 'login', state, this.loginDeadline(ctx), formGone, 'tap_login');
   }
 
@@ -1386,7 +1471,8 @@ export class RefreshEngine {
     if (own !== undefined && !(Array.isArray(own) && own.length > 0 && own.every((b) => typeof b === 'string' && b !== ''))) return fail('layout_changed');
     const blockers = own ?? ctx.adapter.blockers;
     const wrong = kind === 'otp' ? c.notice === 'wrong_otp' : c.notice === 'wrong_captcha';
-    const got = await this.askCode(ctx, kind, r, captcha?.image, wrong, undefined, undefined, fits);
+    const resend = kind === 'otp' && typeof (form as CodeForm).resend === 'string' ? (form as CodeForm).resend : undefined;
+    const got = await this.askCode(ctx, kind, r, captcha?.image, wrong, undefined, undefined, fits, resend);
     // A code on its own page is always asked in the app (no on-page fallback is offered here).
     if (got === null || got.value === null) return;
 
@@ -1430,6 +1516,8 @@ export class RefreshEngine {
     onPage?: { input: string; length: number },
     /** An answer the page can take (the length its boxes hold); any other is asked again. */
     fits?: (value: string) => boolean,
+    /** OTP only: the page's control that sends a new code (CodeForm.resend). */
+    resend?: string,
   ): Promise<{ value: string | null; state: PageState } | null> {
     const state = kind === 'otp' ? ctx.otp : ctx.captcha;
     const max = kind === 'otp' ? 1 : Math.min(this.captchaCap(ctx), captchaMax ?? Infinity);
@@ -1443,6 +1531,8 @@ export class RefreshEngine {
     let pictureChanges = 0;
     // The next ask follows a replaced picture: the prompt says the last answer was not sent.
     let pictureChanged = false;
+    // The next ask follows a new code the app asked for: the prompt says so.
+    let resent = false;
 
     for (let ask = 0; ; ask++) {
       if (this.clock.now() >= deadline) fail(timeoutCode);
@@ -1473,8 +1563,11 @@ export class RefreshEngine {
         deadline,
         image,
       };
-      await this.needsUser(ctx, kind, true, req.attempt, max, deadline, image, undefined, undefined, pictureChanged);
+      // A resend control the person cannot reach: offered while it shows, up to the bound.
+      if (kind === 'otp' && typeof resend === 'string' && resend !== '' && ctx.otp.resends < MAX_CODE_RESENDS && resendShown(r.page.doc, resend)) req.canResend = true;
+      await this.needsUser(ctx, kind, true, req.attempt, max, deadline, image, undefined, undefined, pictureChanged, req.canResend, resent);
       pictureChanged = false;
+      resent = false;
       let result: WaitOutcome;
       try {
         result = await this.raceUser(ctx, req, r.state);
@@ -1489,6 +1582,42 @@ export class RefreshEngine {
         case 'skipped':
           this.cleared(ctx, 'skipped');
           return fail('user_skipped');
+        case 'resend': {
+          // Not a try: the page's own control asks the bank for a new code, then the same window asks again.
+          await this.setStatus(ctx.run, ctx.step, { status: 'running' });
+          // The page may have changed since it was read (a countdown in place of the control): tap only
+          // the control the adapter still names on this same code step, as it was offered.
+          const at = await this.read(ctx);
+          // Another page or document, or a new notice (a wrong code): the caller judges it.
+          if (at.c.view !== r.c.view || !SAME(at.state, r.state) || !ctx.adapter.otpForm(at.page, at.c)) {
+            this.cleared(ctx, 'page_moved_on');
+            return null;
+          }
+          const still = ctx.adapter.otpForm(at.page, at.c)?.resend === resend && resendShown(at.page.doc, resend as string);
+          if (still) {
+            ctx.otp.resends += 1;
+            this.act(ctx, 'Send a new code');
+            try {
+              await this.host.click(resend as string, this.guard(ctx, at.state), ctx.run.signal);
+              resent = true;
+            } catch (e) {
+              // A page that changed or a control gone: nothing was tapped; the page is read again below.
+              if (!(e instanceof PageChangedError) && !(e instanceof TargetRefusedError)) throw e;
+            }
+            await this.settle(ctx);
+          }
+          const now = still ? await this.read(ctx) : at;
+          // The page went elsewhere (not the code step any more): the caller's next round looks at it.
+          if (now.c.view !== r.c.view || !ctx.adapter.otpForm(now.page, now.c)) {
+            this.cleared(ctx, 'page_moved_on');
+            return null;
+          }
+          // The control is offered again only while the adapter still names it on the new page.
+          const next = ctx.adapter.otpForm(now.page, now.c)?.resend;
+          resend = typeof next === 'string' && next === resend ? next : undefined;
+          r = now;
+          continue;
+        }
         case 'page_moved_on': {
           this.cleared(ctx, 'page_moved_on');
           await this.setStatus(ctx.run, ctx.step, { status: 'running' });
@@ -1639,6 +1768,8 @@ export class RefreshEngine {
           (value): WaitOutcome => ({ outcome: 'answered', value: String(value) }),
           (e): WaitOutcome => {
             if (ac.signal.aborted) throw e;
+            // Only a prompt that offered it can ask for a new code; anything else is a skip.
+            if (req.canResend === true && e instanceof Error && e.name === 'ResendRequested') return { outcome: 'resend' };
             return { outcome: 'skipped' };
           },
         ),
@@ -1854,6 +1985,26 @@ export class RefreshEngine {
   }
 
   /**
+   * After the fields before a CAPTCHA are typed (LoginForm.captcha.afterFields): the page, once its
+   * CAPTCHA picture is new and the same on two looks, or as it is after CAPTCHA_REDRAW_MS if it never
+   * changed. Null when the page is no longer the one typed into.
+   */
+  private async awaitNewPicture(ctx: StepCtx, before: PageState, image: string, oldSrc: string | null): Promise<Read | null> {
+    const end = this.clock.now() + CAPTCHA_REDRAW_MS;
+    let last: string | null | undefined;
+    for (;;) {
+      const now = await this.read(ctx, ctx.run.signal, false);
+      if (!SAME(now.state, before)) return null;
+      const src = pictureOf(now.page.doc, image);
+      if (src !== null && src !== oldSrc && src === last) return now;
+      last = src;
+      const left = end - this.clock.now();
+      if (left <= 0) return now;
+      await this.clock.sleep(Math.min(CAPTCHA_REDRAW_POLL_MS, left), ctx.run.signal);
+    }
+  }
+
+  /**
    * A bank that checks a submit by XHR keeps the same page for a while. Wait
    * (bounded) for the page to change before judging the submit, so a slow
    * check is not taken for a refusal. `answered`: the page shows the bank's
@@ -1861,10 +2012,18 @@ export class RefreshEngine {
    */
   private async awaitResponse(ctx: StepCtx, before: PageState, answered?: (r: Read) => boolean): Promise<void> {
     const end = this.clock.now() + this.opts.submitResponseMs;
+    // A notice the page takes away on its own (Canara's error line, gone the moment LOGIN is tapped:
+    // emulator run of 2026-12-26) is not the bank's answer: the same page with nothing else changed.
+    // Waited on; the notice back after that is an answer.
+    let cleared = false;
     for (;;) {
       try {
         const now = await this.read(ctx, ctx.run.signal, false);
-        if (!SAME(now.state, before) || answered?.(now)) return;
+        if (answered?.(now)) return;
+        const clearedNow =
+          before.notice !== undefined && now.state.notice === undefined && now.state.loadId === before.loadId && now.state.navSeq === before.navSeq && now.state.view === before.view;
+        if (clearedNow) cleared = true;
+        else if (!SAME(now.state, before) || cleared) return;
       } catch (e) {
         if (e instanceof StepFailure) return;
         throw e;
@@ -1872,6 +2031,41 @@ export class RefreshEngine {
       const left = end - this.clock.now();
       if (left <= 0) return;
       await this.clock.sleep(Math.min(this.opts.pollMs, left), ctx.run.signal);
+    }
+  }
+
+  /**
+   * After this step submitted the login or a code, a page the adapter does not know (a single-page
+   * app drawing its next page: Canara's dashboard right after Submit OTP, emulator run of
+   * 2026-12-26): waited on once per step, bounded by AFTER_ACT_PAGE_MS, nothing typed or tapped.
+   * True for the caller to read the page again once a new document is there, the page says a stop
+   * of its own, or the adapter knows the page; false when the bound ends on an unknown page, or
+   * when nothing was submitted (the caller then stops the login as before). A read step calls it
+   * only after one of its own taps (the caller checks), with the same single bound per step.
+   */
+  private async awaitPageAfterAct(ctx: StepCtx, r: Read, goal: Goal): Promise<boolean> {
+    // Only after a Login or code submit: a page that changed while a form was being filled still stops at once.
+    if (goal.kind === 'login' && ctx.loginSubmits === 0 && ctx.otp.attempts === 0 && !ctx.accepted) return false;
+    if (ctx.afterActUntil === null) ctx.afterActUntil = this.clock.now() + AFTER_ACT_PAGE_MS;
+    for (;;) {
+      const left = ctx.afterActUntil - this.clock.now();
+      if (left <= 0) return false;
+      await this.clock.sleep(Math.min(this.opts.pollMs, left), ctx.run.signal);
+      let now: Read;
+      try {
+        now = await this.read(ctx, ctx.run.signal, false);
+      } catch (e) {
+        if (e instanceof StepFailure) return true;
+        if (isAbortError(e) || ctx.run.signal.aborted) throw e;
+        if (e instanceof PageDialogError || e instanceof ProviderMaintenanceError) throw e;
+        continue;
+      }
+      if (now.state.loadId !== r.state.loadId || now.state.navSeq !== r.state.navSeq) return true;
+      if (now.c.view === 'security_prompt' || now.c.notice === 'locked' || now.c.notice === 'bad_credentials') return true;
+      const tapped = ctx.tapped.get(docKey(now.state));
+      const d = ctx.adapter.next(goal.kind === 'login' ? { ...goal, tapped: tapped ? [...tapped] : [] } : goal, now.page, now.c);
+      if (d.type === 'blocked' && d.reason === 'unknown_page') continue;
+      return true;
     }
   }
 
@@ -1970,7 +2164,11 @@ export class RefreshEngine {
           const own = Array.isArray(action.blockers) && action.blockers.length > 0 ? action.blockers : undefined;
           await this.host.click(action.selector, this.guard(ctx, at, own), ctx.run.signal);
         } catch (e) {
-          if (!(e instanceof PageChangedError)) throw e;
+          // During a read, a control gone between the read and the tap means the page is changing in
+          // place (SBI's "View all accounts", emulator run of 2026-12-26): read it again. Bounded by the
+          // per-page click count. Never in a login step, where a missing control stops the login.
+          const gone = ctx.step.kind !== 'login' && e instanceof TargetRefusedError && e.code === 'NOT_FOUND';
+          if (!(e instanceof PageChangedError) && !gone) throw e;
           acted = false;
         }
         await this.settle(ctx);
@@ -2090,6 +2288,10 @@ export class RefreshEngine {
     if (pos === null) return rows;
     if (!valid(pos) || pos.from !== 1 || pos.total > MAX_LIST_ROWS || rows.length !== pos.to - pos.from + 1) fail('layout_changed');
     const total = pos.total;
+    const pages: ParsedPage[] = [at.page];
+    // What a page's rows say, to tell a page that is still showing the previous page's rows apart.
+    const rowsKey = (h: unknown) => (Array.isArray(h) ? JSON.stringify(h.map((x) => [x?.valuePaise, x?.maturityDate, x?.units])) : null);
+    let lastKey = rowsKey(rows);
     while (pos.to < total) {
       const want = pos.to + 1;
       const click = pager.next(at.page);
@@ -2097,18 +2299,35 @@ export class RefreshEngine {
       const el = at.page.doc.querySelector(click.selector);
       if (!el || !isTargetActionable(el)) fail('layout_changed');
       await this.perform(ctx, click, at.state);
-      // The next page is drawn in place (same document and view): wait, bounded, for its rows.
-      await this.awaitResponse(ctx, at.state, (x) => pager.position(x.page)?.from === want);
+      // The next page is drawn in place (same document and view), and a bank may draw it in stages
+      // (HDFC, emulator run of 2026-12-26: the list gone, then the new range over the old rows, then
+      // its rows). Wait, bounded, until it shows the next range, the adapter would read it, and its
+      // rows are no longer the previous page's.
+      const drawn = (x: Read) => {
+        try {
+          return pager.position(x.page)?.from === want && ctx.adapter.next(goal, x.page, x.c).type === 'ready' && rowsKey(ctx.adapter.extractHoldings(x.page, goal.target)) !== lastKey;
+        } catch {
+          return false;
+        }
+      };
+      await this.awaitResponse(ctx, at.state, drawn);
       at = await this.driveRead(ctx, goal);
       const p = pager.position(at.page);
       if (!valid(p, total) || p.from !== want) return fail('layout_changed');
       const more = ctx.adapter.extractHoldings(at.page, goal.target);
       if (!Array.isArray(more) || more.length !== p.to - p.from + 1) fail('layout_changed');
+      // Still the previous page's rows under the new range: never saved as the next page.
+      if (rowsKey(more) === lastKey) fail('layout_changed');
+      lastKey = rowsKey(more);
       rows.push(...more);
+      pages.push(at.page);
       pos = p;
     }
     if (rows.length !== total) fail('layout_changed');
-    return rows;
+    if (!pager.holdings) return rows;
+    const whole = pager.holdings(pages, goal.target);
+    if (!Array.isArray(whole) || whole.length !== total) fail('layout_changed');
+    return whole;
   }
 
   /**
@@ -2414,6 +2633,10 @@ export class RefreshEngine {
     loginHelp?: LoginHelp,
     /** In-app CAPTCHA only: the site replaced the picture, so the person's last answer was not sent. */
     pictureChanged?: boolean,
+    /** In-app OTP only: the prompt offers to send a new code (CodeForm.resend). */
+    canResend?: boolean,
+    /** In-app OTP only: the app just asked the page for a new code. */
+    resent?: boolean,
   ): Promise<void> {
     const rs = ctx.run;
     await this.setStatus(rs, ctx.step, { status: 'needs_user' });
@@ -2432,6 +2655,8 @@ export class RefreshEngine {
       ...(appFinishes ? { appFinishes: true } : {}),
       ...(loginHelp ? { loginHelp } : {}),
       ...(pictureChanged ? { pictureChanged: true } : {}),
+      ...(canResend ? { canResend: true } : {}),
+      ...(resent ? { resent: true } : {}),
     });
   }
 
@@ -2582,6 +2807,8 @@ const MAX_PASSWORD_STEP_SETTLE_MS = 3_000;
 const LOGIN_STEP_GRACE_MS = 60_000;
 /** How long, per login step, a sign-in address whose page is not drawn yet is waited on (awaitLateLoginPage). */
 const LATE_LOGIN_PAGE_MS = 20_000;
+/** How long a page still loading after a submit or a read's tap is waited on, once per step (awaitPageAfterAct). */
+const AFTER_ACT_PAGE_MS = 30_000;
 /** Fields the vault could not give: kept after a send only as a new field (OWN_CODE_AFTER_PASSWORD). */
 const VAULT_CODES: readonly ErrorCode[] = ['vault_locked', 'credentials_unreadable', 'credentials_missing'];
 /**
@@ -2598,6 +2825,23 @@ const VAULT_CODES: readonly ErrorCode[] = ['vault_locked', 'credentials_unreadab
 const OWN_CODE_AFTER_PASSWORD: readonly ErrorCode[] = ['login_rejected', 'captcha_wrong', 'locked', 'otp_timeout', 'otp_wrong', 'security_prompt', 'cancelled', 'login_blocked', 'login_unconfirmed', ...VAULT_CODES];
 /** CAPTCHA pictures a site may replace during one ask before the login stops (Canara replaces one now and then). */
 const MAX_CAPTCHA_PICTURE_CHANGES = 2;
+
+/** How many times one login step may ask the page for a new code through the app (CodeForm.resend). */
+const MAX_CODE_RESENDS = 2;
+
+/** The resend control shows, once (a selector the parser rejects, none or two: not offered). */
+function resendShown(doc: Document, selector: string): boolean {
+  try {
+    const all = doc.querySelectorAll(selector);
+    return all.length === 1 && isTargetActionable(all[0]);
+  } catch {
+    return false;
+  }
+}
+
+/** How long a CAPTCHA picture may take to be redrawn after the fields before it are typed, and how often it is looked at. */
+const CAPTCHA_REDRAW_MS = 4_000;
+const CAPTCHA_REDRAW_POLL_MS = 500;
 
 /** The address of the one picture `selector` names, or null (no single picture, or no address). */
 function pictureOf(doc: Document, selector: string): string | null {
@@ -2631,6 +2875,17 @@ const MAX_NAVIGATES_PER_STEP = 3;
 const NAV_POLL_MS = 100;
 
 const docKey = (s: PageState) => `${s.loadId}|${s.navSeq}`;
+
+/** The text of the one element `selector` names, or null: compared only, never logged. */
+function controlText(doc: Document, selector: string): string | null {
+  let els: NodeListOf<Element>;
+  try {
+    els = doc.querySelectorAll(selector);
+  } catch {
+    return null;
+  }
+  return els.length === 1 ? (els[0].textContent ?? '').replace(/\s+/g, ' ').trim() : null;
+}
 
 /** djb2 over the page markup: tells two versions of a document apart, holds no page content. */
 function shapeOf(doc: Document): string {

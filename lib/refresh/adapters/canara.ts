@@ -22,8 +22,9 @@
  *   "remembered" copies the page also holds); the person types the CAPTCHA, taps LOGIN and types
  *   the OTP, and the app taps nothing until the address says logged in. In auto the app types the
  *   user ID and password, asks the CAPTCHA in the app (its picture copied from the page), taps
- *   LOGIN, asks the OTP in the app, types it and taps Submit. No refused-password or wrong-CAPTCHA
- *   page has been seen: the sign-in form shown again after LOGIN is taken as a refusal, and any page
+ *   LOGIN, asks the OTP in the app, types it and taps Submit. A wrong CAPTCHA shows "Invalid Captcha
+ *   Input" in the sign-in card (loginNotice): the CAPTCHA is asked again. No refused-password page has
+ *   been seen: the sign-in form shown again after LOGIN otherwise is taken as a refusal, and any page
  *   the reader does not know stops the login, so nothing is tapped twice.
  * - What is read: the Account Summary's Current & Savings tab (balances) and its Term Deposits tab
  *   (deposits). The summary shows no holder, only a name, so every row is the signed-in person's own:
@@ -368,6 +369,23 @@ function classifyView(doc: Document): View {
   return Array.from(doc.querySelectorAll(SEL.home)).some((h) => text(h) === 'My Net Worth') ? 'home' : 'unknown';
 }
 
+/**
+ * The sign-in card's error line, by its words: "Invalid Captcha Input" (kupraki's screenshot, emulator
+ * run of 2026-12-26) is a wrong CAPTCHA. Only a shown line counts, in the sign-in card and outside
+ * Canara's notice windows (it keeps dozens of hidden ones). No refused-password line is known yet,
+ * so a refusal stays the sign-in form shown again (login_rejected).
+ */
+function loginNotice(doc: Document): 'wrong_captcha' | undefined {
+  // The sign-in card's class on the real page (emulator inspection run, 2026-12-26).
+  const card = doc.querySelector('.loginContainer');
+  if (!card) return undefined;
+  for (const el of Array.from(card.querySelectorAll('*'))) {
+    if (el.children.length > 0 || el.closest('.modal-window, [role="dialog"], [role="alertdialog"], dialog')) continue;
+    if (/^invalid\s+captcha(\s+input)?\.?$/i.test(text(el)) && isActionable(el)) return 'wrong_captcha';
+  }
+  return undefined;
+}
+
 function one(doc: Document, selector: string): Element | null {
   const all = doc.querySelectorAll(selector);
   return all.length === 1 && isActionable(all[0]) ? all[0] : null;
@@ -410,7 +428,9 @@ export function makeCanaraAdapter(site: CanaraSite): ProviderAdapter {
     blockers: BLOCKERS,
 
     classify(page: ParsedPage): Classification {
-      return { view: classifyView(page.doc), layout: 'mobile' };
+      const view = classifyView(page.doc);
+      const notice = view === 'login' ? loginNotice(page.doc) : undefined;
+      return notice ? { view, layout: 'mobile', notice } : { view, layout: 'mobile' };
     },
 
     /**
@@ -496,7 +516,8 @@ export function makeCanaraAdapter(site: CanaraSite): ProviderAdapter {
       if (doc.querySelectorAll(SEL.username).length !== 1 || doc.querySelectorAll(SEL.password).length !== 1) return null;
       const form: LoginForm = { username: SEL.username, password: SEL.password, submit: SEL.loginSubmit };
       if (doc.querySelectorAll(SEL.captchaInput).length === 1 && doc.querySelectorAll(SEL.captchaImage).length === 1) {
-        form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage };
+        // On a phone Canara draws a new picture once the user ID is typed (kupraki, 2026-12-26).
+        form.captcha = { input: SEL.captchaInput, image: SEL.captchaImage, afterFields: true };
       }
       return form;
     },

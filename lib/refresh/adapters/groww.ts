@@ -109,19 +109,23 @@ export function growwStockKind(name: string): HoldingKind | null {
   return NOT_A_SHARE.test(n) || FUND_SYMBOL.test(n) ? null : 'demat_share';
 }
 
-/** A fund's name that says it is not plainly equity, debt or gold: hybrid, outside India, silver, a fund of funds. */
-const FUND_UNSURE = /HYBRID|BALANCED|ASSET ALLOCATION|MULTI ?ASSET|EQUITY SAVINGS|EQUITY (?:&|AND) DEBT|RETIREMENT|CHILDREN|PENSION|SILVER|NASDAQ|\bUS\b|U\.S\.|GLOBAL|INTERNATIONAL|WORLD|OVERSEAS|OFF-?SHORE|EMERGING MARKETS|CHINA|JAPAN|TAIWAN|EUROPE|ASIA|ASEAN|MSCI|EAFE|S&P|COMMODIT|MINING|CRISIL|\bIBX\b|\bAAA\b/;
+/**
+ * A fund's name that says it is not plainly equity, debt or gold: hybrid, outside India, silver, a fund of funds.
+ * The S&P 500 is left out: kupraki saves a US S&P 500 index fund as equity (2026-12-26 22:07).
+ */
+const FUND_UNSURE = /HYBRID|BALANCED|ASSET ALLOCATION|MULTI ?ASSET|EQUITY SAVINGS|EQUITY (?:&|AND) DEBT|RETIREMENT|CHILDREN|PENSION|SILVER|NASDAQ|\bUS\b|U\.S\.|GLOBAL|INTERNATIONAL|WORLD|OVERSEAS|OFF-?SHORE|EMERGING MARKETS|CHINA|JAPAN|TAIWAN|EUROPE|ASIA|ASEAN|MSCI|EAFE|S&P(?! 500\b)|MINING|CRISIL|\bIBX\b|\bAAA\b/;
 /** A fund of funds: unsure, except one over gold. */
 const FOF = /\bFOF\b|FUND OF FUNDS?\b/;
 /** Words of a debt fund. Arbitrage funds are saved as debt (the reader's pick when kupraki left it open). */
 const FUND_DEBT_ANYWAY = /ARBITRAGE|BANKING (?:&|AND) PSU/;
 const FUND_DEBT = /ARBITRAGE|LIQUID|OVERNIGHT|MONEY MARKET|ULTRA SHORT|LOW DURATION|SHORT DURATION|SHORT TERM|MEDIUM DURATION|MEDIUM TO LONG|LONG DURATION|DYNAMIC BOND|CORPORATE BOND|BANKING (?:&|AND) PSU|CREDIT RISK|\bGILT|FLOATER|FLOATING RATE|TARGET MATURITY|\bSDL\b|G-?SEC|CONSTANT MATURITY|\bDEBT\b|\bBOND\b|\bINCOME\b|SAVINGS FUND/;
-/** Words of an equity fund: a market cap, a style, a theme, ELSS, an Indian equity index. */
-const FUND_EQUITY = /\bEQUITY|\bEQUITIES|\bCAP\b|LARGE ?CAP|MID ?CAP|SMALL ?CAP|FLEXI ?CAP|MULTI ?CAP|BLUECHIP|BLUE CHIP|\bELSS\b|TAX SAVER|TAX SAVING|FOCUSED|\bVALUE\b|CONTRA|DIVIDEND YIELD|OPPORTUNIT|\bTOP \d+|NIFTY|SENSEX|\bINDEX\b|THEMATIC|SECTORAL|INFRASTRUCTURE|PHARMA|HEALTHCARE|TECHNOLOGY|DIGITAL|CONSUMPTION|MANUFACTURING|BANKING|FINANCIAL SERVICES|MOMENTUM|QUALITY|INNOVATION|BUSINESS CYCLE|SPECIAL SITUATIONS|\bMNC\b|\bESG\b|TRANSPORTATION|ENERGY|\bPSU\b|LOGISTICS/;
+/** Words of an equity fund: a market cap, a style, a theme, ELSS, an Indian equity index. Commodities funds
+ * buy Indian commodity company shares and are equity (kupraki, 2026-12-26 22:07). */
+const FUND_EQUITY = /\bEQUITY|\bEQUITIES|\bCAP\b|LARGE ?CAP|MID ?CAP|SMALL ?CAP|FLEXI ?CAP|MULTI ?CAP|BLUECHIP|BLUE CHIP|\bELSS\b|TAX SAVER|TAX SAVING|FOCUSED|\bVALUE\b|CONTRA|DIVIDEND YIELD|OPPORTUNIT|\bTOP \d+|NIFTY|SENSEX|\bINDEX\b|THEMATIC|SECTORAL|INFRASTRUCTURE|PHARMA|HEALTHCARE|TECHNOLOGY|DIGITAL|CONSUMPTION|MANUFACTURING|BANKING|FINANCIAL SERVICES|MOMENTUM|QUALITY|INNOVATION|BUSINESS CYCLE|SPECIAL SITUATIONS|\bMNC\b|\bESG\b|TRANSPORTATION|ENERGY|\bPSU\b|LOGISTICS|\bFMCG\b|DEFEN[CS]E|BUILD INDIA|COMMODIT/;
 
 /**
  * The kind a fund row is saved as, from its name only (Groww's list shows no category), or null:
- * - a name that says hybrid, outside India, silver, a bond index or a commodity: null
+ * - a name that says hybrid, outside India (but the S&P 500), silver or a bond index: null; a commodities fund is equity
  * - gold (a gold fund, or a fund of funds over gold): fund_gold
  * - any other fund of funds: null
  * - arbitrage and Banking & PSU: fund_debt (kupraki's answer for arbitrage)
@@ -345,6 +349,8 @@ const SEL = {
   email: 'input#login_email1',
   password: 'input#login_password1[type="password"]',
   otp: 'div.dro346OtpComponent',
+  // "Resend OTP" on the device registration page (seen live 2026-12-26: a div in its own row, under the keypad).
+  otpResend: 'div.dro346InputGap > div.contentAccent',
   pin: 'div.tfaep54OtpComponent',
   // Groww's keypad inside the OTP or PIN step: digit d is div#numpad98Id<d>, the done key a tick.
   keypad: 'div.otpInput88Numpad',
@@ -601,7 +607,14 @@ export const growwAdapter: ProviderAdapter = {
   otpForm(page: ParsedPage, c: Classification): CodeForm | null {
     if (c.view !== 'login' || pathOf(page.url) !== '/login/device-register') return null;
     const keys = keypadKeys(page.doc, SEL.otp);
-    return keys ? { input: `${SEL.otp} ${SEL.keypad}`, keys, submit: `${SEL.otp} ${SEL.keypad} div[id="numpad98Iddone"]` } : null;
+    if (!keys) return null;
+    const form: CodeForm = { input: `${SEL.otp} ${SEL.keypad}`, keys, submit: `${SEL.otp} ${SEL.keypad} div[id="numpad98Iddone"]` };
+    // "Resend OTP" sits under Groww's own keypad, which covers it on a phone, and the page does not
+    // scroll (kupraki, 2026-12-26): the app's prompt offers it instead. Only the one line that says
+    // exactly that (not a countdown).
+    const resend = page.doc.querySelectorAll(SEL.otpResend);
+    if (resend.length === 1 && /^resend otp$/i.test((resend[0].textContent ?? '').replace(/\s+/g, ' ').trim())) form.resend = SEL.otpResend;
+    return form;
   },
 
   captchaForm(): CaptchaForm | null {

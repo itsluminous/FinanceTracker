@@ -211,7 +211,7 @@ def code_page(kind):
     if kind == 'otp':
         inner = ('<div class="bodyLargeHeavy">Verify Identity</div><div>Enter OTP sent to +00 *****00000</div>'
                  f'<div class="dro346OtpComponent"><div>{boxes(6)}{numpad()}</div></div>'
-                 '<div>Resend OTP</div><div class="contentAccent dro346Logout">Logout</div>')
+                 '<div class="dro346InputGap center-align"><div class="contentAccent bodyLarge">Resend OTP</div></div><div class="contentAccent dro346Logout">Logout</div>')
         title = 'Enter Device Register OTP - Groww'
     else:
         inner = ('<div class="bodyLargeHeavy">Enter your Groww PIN</div>'

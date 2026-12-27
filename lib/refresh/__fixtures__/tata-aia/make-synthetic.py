@@ -33,6 +33,16 @@ def login_page(error=''):
         '<input class="MuiInputBase-input" name="dob" type="text" autocomplete="off" inputmode="text" placeholder="DD/MM/YYYY">'
         '<button type="button" aria-label="Choose date"><img alt="right icon" src="/portfolio/images/calendar.svg"></button>'
         + err
+        # The two boxes under the fields (seen live 2026-12-26: kupraki's screenshot, emulator inspection):
+        # an image each, in a row with its words. The first, with its "terms of use" link, is required.
+        + '<div class="mt-[34px]"><div class="flex flex-col gap-[8px] justify-between">'
+        '<div class="flex items-center w-full !items-center"><img class="cursor-pointer !h-[18px] !w-[18px] shrink-0" alt="" src="/portfolio/images/checkbox-empty.svg">'
+        '<p class="text-[14px] leading-[17px] text-[#2D2B36] font-[Lato] font-medium ml-[8px]"><span class="text-[12px] leading-[14px] font-[Lato] font-normal text-[#696969]">'
+        'By availing the service options through website, you hereby agree to the <a class="underline text-[#0873ba]">terms of use</a> of website.</span></p></div>'
+        '<div class="flex items-center w-full !items-center"><img class="cursor-pointer !h-[18px] !w-[18px] shrink-0" alt="" src="/portfolio/images/checkbox-empty.svg">'
+        '<p class="text-[14px] leading-[17px] text-[#2D2B36] font-[Lato] font-medium ml-[8px]"><span class="text-[12px] leading-[14px] font-[Lato] font-normal text-[#696969]">'
+        'By checking here, you agree to receive updates on new products and services.</span></p></div>'
+        '</div></div>'
         + '<button class="max-w-full w-full" type="button">Login With OTP</button>'
         '<input type="hidden" id="alphaId"><input type="hidden" id="isPrimaryUser"><input type="hidden" id="redirectionToken">'
         '</form></main>' + TAIL

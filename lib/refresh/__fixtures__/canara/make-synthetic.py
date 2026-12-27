@@ -224,7 +224,7 @@ def td_row(number, principal, maturity, date, rate='7.25'):
 def login_page():
     """User ID, Password and CAPTCHA, which the person fills in themselves: the app fills nothing."""
     return doc('ANON',
-               '<div class="login-container"><div class="oj-flex"><div class="oj-flex-item oj-sm-12">'
+               '<div class="loginContainer"><div class="oj-flex"><div class="oj-flex-item oj-sm-12">'
                '<h1 class="login-heading">Canara Bank Net Banking</h1>'
                '<div data-oj-context=""><oj-input-text class="inputs oj-inputtext oj-form-control oj-component oj-required oj-complete" id="login_username" name="username" required>'
                '<input data-oj-internal="" aria-label="Username" name="username" type="text" placeholder="User ID" aria-required="true" '
@@ -251,7 +251,7 @@ def otp_page():
     """One OTP box, which the person fills in themselves."""
     return doc('ANON',
                '<div role="presentation" id="__oj_zorder_container"></div>\n'
-               '<div class="login-container"><div class="oj-flex"><div class="oj-flex-item oj-sm-12">'
+               '<div class="loginContainer"><div class="oj-flex"><div class="oj-flex-item oj-sm-12">'
                '<h1 class="login-heading">Verify OTP</h1>'
                '<p class="otp-hint">An OTP has been sent to your registered mobile number.</p>'
                '<oj-input-password class="oj-inputpassword oj-form-control oj-component oj-required oj-complete" id="otp" type="password" required>'

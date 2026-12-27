@@ -92,7 +92,17 @@ export interface LoginForm {
    * to type the CAPTCHA on the bank page and waits until the field holds that many characters before
    * it types anything; without it, such a login stops (layout_changed).
    */
-  captcha?: { input: string; image: string; length?: number };
+  captcha?: {
+    input: string;
+    image: string;
+    length?: number;
+    /**
+     * The page draws a new picture once the other fields are typed (Canara on a phone): in auto, the
+     * engine types the other fields first, waits (bounded) for the picture to settle, then asks the
+     * CAPTCHA as it is then, types it and taps Login.
+     */
+    afterFields?: boolean;
+  };
   /**
    * A sign-in that draws the password only once its first step is done, on the same page (HDFC:
    * its page opens the password step when the Customer ID field gets focus, which the fill gives
@@ -115,6 +125,13 @@ export interface CodeForm {
   boxes?: readonly string[];
   /** A code typed on the page's own number keypad (keys[d] is the key for digit d), not into a field. */
   keys?: readonly string[];
+  /**
+   * OTP only: the page's control that sends a new code, for a page where the person cannot reach it
+   * (Groww's sits under its own keypad, which covers it, and the page does not scroll). The app's
+   * prompt then offers "Send a new code"; the engine taps this and asks again, at most
+   * MAX_CODE_RESENDS times per step. Set only while the control shows and says it sends a new code.
+   */
+  resend?: string;
   /**
    * The blockers for this code's typing and submit, when the code sits inside a dialog the
    * adapter's own blockers refuse (EPFO's OTP modal): the same list with that one dialog let
@@ -342,6 +359,13 @@ export interface ListPager {
   position(page: ParsedPage): ListPosition | null;
   /** The click to the list's next page, or null when there is none on this page. */
   next(page: ParsedPage): Action | null;
+  /**
+   * The holdings of the whole list, built from all its pages (in order), when a holding's ref
+   * depends on the rest of the list (HDFC numbers FDs that mature on the same day): refs built page
+   * by page would repeat across pages. Each page is still checked with `extractHoldings`; this must
+   * give one holding per row of the list, or the read is refused.
+   */
+  holdings?(pages: readonly ParsedPage[], target: ReadTarget): HoldingRead[];
 }
 
 export interface GroupReader {

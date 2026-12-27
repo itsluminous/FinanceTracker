@@ -190,6 +190,7 @@ export function RefreshDialog({ open, onOpenChange, controller, platform, clock,
             showKeyboard={platform.showKeyboard}
             onAnswer={controller.answer}
             onSkip={(id) => void controller.skip(id)}
+            onResend={(id) => void controller.resend(id)}
             providerOf={(id) => providerNameOf(controller.logins.find((l) => l.id === id)?.provider)}
             vaultLocked={controller.vaultLocked}
             onHide={close}

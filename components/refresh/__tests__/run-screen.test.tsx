@@ -217,6 +217,29 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
     });
   });
 
+  it('Send a new code: the same OTP ask comes back saying a new code was asked for, its field takes the focus, and a locked page hides the on-page hint of a CAPTCHA (review S3, B1)', () => {
+    const clock = new FakeClock();
+    const s = step({ status: 'needs_user' });
+    const onResend = vi.fn();
+    const ask = (over: Record<string, unknown>): RefreshEvent => ({ type: 'needs_user', at: 2, runId: RUN, stepId: s.id, loginId: LOGIN, kind: 'otp', inApp: true, attempt: 1, maxAttempts: 1, deadline: clock.now() + 300_000, canResend: true, ...over }) as RefreshEvent;
+    const events: RefreshEvent[] = [...started([s]), ask({})];
+    const r = show(viewOf(events), { onResend }, clock);
+    const btn = screen.getByRole('button', { name: 'Send a new code' });
+    btn.focus();
+    fireEvent.click(btn);
+    expect(onResend).toHaveBeenCalledWith(s.id);
+    events.push(ask({ resent: true }));
+    r.rerender(<RunScreen {...r.props} view={viewOf(events)} />);
+    expect(screen.getByLabelText('OTP').getAttribute('aria-describedby')).toContain(screen.getByText('A new code was asked for. Type it when it arrives.').id);
+    expect(screen.getByLabelText('OTP')).toHaveFocus();
+    // A CAPTCHA asked with the page locked (Canara: the app typed the user ID and password first).
+    events.push({ type: 'page_lock', at: 3, runId: RUN, stepId: s.id, locked: true }, { ...ask({}), kind: 'captcha', canResend: undefined, maxAttempts: 3, at: 4 } as RefreshEvent);
+    r.rerender(<RunScreen {...r.props} view={viewOf(events)} />);
+    expect(screen.getByLabelText('CAPTCHA')).toBeInTheDocument();
+    expect(screen.queryByText("You can also answer on the provider's page.")).toBeNull();
+    expect(screen.getByTestId('page-locked')).toHaveTextContent('The page stays locked until you answer the CAPTCHA here.');
+  });
+
   it.each(['otp', 'captcha'] as const)('a %s on the bank page: no app field takes the focus and the keyboard is not opened', (kind) => {
     const clock = new FakeClock();
     const s = step({ status: 'needs_user' });

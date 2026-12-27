@@ -107,6 +107,10 @@ export type RefreshEvent =
       loginHelp?: LoginHelp;
       /** In-app CAPTCHA only: the site replaced its picture, so the last answer was not sent. */
       pictureChanged?: boolean;
+      /** In-app OTP only: the prompt offers to send a new code (the page's own control is out of reach). */
+      canResend?: boolean;
+      /** In-app OTP only: the app just asked the page for a new code (CodeForm.resend). */
+      resent?: boolean;
     }
   | { type: 'needs_user_cleared'; at: number; runId: string; stepId: string; outcome: 'answered' | 'page_moved_on' | 'timeout' | 'skipped' | 'cancelled' }
   /**

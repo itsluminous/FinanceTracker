@@ -5,7 +5,7 @@ import { setAppCovered } from '@/lib/app-lock/lock-cover';
 import { FakeClock } from '@/lib/refresh';
 import type { PromptView } from '@/lib/refresh-ui/view-state';
 import '@/lib/i18n';
-import { captchaSrc, CodePrompt, formatRemaining } from '../code-prompt';
+import { captchaSrc, CodePrompt, formatRemaining, newFocusMemory } from '../code-prompt';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -333,5 +333,65 @@ describe('CodePrompt', () => {
     expect(JSON.stringify(setItem.mock.calls)).not.toContain('908172');
     spies.forEach((s) => s.mockRestore());
     setItem.mockRestore();
+  });
+});
+
+describe('CodePrompt: Send a new code (Groww, kupraki 2026-12-26)', () => {
+  it('shows "Send a new code" only on an OTP prompt that offers it, and asks for one with the step id', () => {
+    const clock = new FakeClock();
+    const onResend = vi.fn();
+    const { rerender } = render(<CodePrompt prompt={otp(clock, { canResend: true })} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} onResend={onResend} />);
+    const btn = screen.getByRole('button', { name: 'Send a new code' });
+    expect(btn.getAttribute('type')).toBe('button');
+    fireEvent.click(btn);
+    expect(onResend).toHaveBeenCalledWith('s1');
+    // Not offered: no button.
+    rerender(<CodePrompt prompt={otp(clock)} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} onResend={onResend} />);
+    expect(screen.queryByRole('button', { name: 'Send a new code' })).toBeNull();
+    // A CAPTCHA never shows it, even if the flag were set.
+    rerender(<CodePrompt prompt={otp(clock, { kind: 'captcha', canResend: true, image: { mime: 'image/png', base64: PNG, width: 1, height: 1 } })} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} onResend={onResend} />);
+    expect(screen.queryByRole('button', { name: 'Send a new code' })).toBeNull();
+  });
+
+  it('a tap turns the button off until the next prompt, and the ask after it says a new code was asked for, read with the field (review S3)', () => {
+    const clock = new FakeClock();
+    const onResend = vi.fn();
+    const mem = { current: newFocusMemory() };
+    const { rerender } = render(<CodePrompt prompt={otp(clock, { canResend: true })} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} onResend={onResend} focusMemory={mem} />);
+    const btn = screen.getByRole('button', { name: 'Send a new code' }) as HTMLButtonElement;
+    // A tap moves the focus to the button.
+    btn.focus();
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(onResend).toHaveBeenCalledTimes(1);
+    expect(btn.disabled).toBe(true);
+    expect(screen.queryByText('A new code was asked for. Type it when it arrives.')).toBeNull();
+    // The same ask again (not a try), with the line, the field focused again, and the button back on.
+    rerender(<CodePrompt prompt={otp(clock, { canResend: true, resent: true })} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} onResend={onResend} focusMemory={mem} />);
+    const line = screen.getByText('A new code was asked for. Type it when it arrives.');
+    expect(line.textContent).toBe('A new code was asked for. Type it when it arrives.');
+    expect(input().getAttribute('aria-describedby')).toContain(line.id);
+    expect(document.activeElement).toBe(input());
+    expect((screen.getByRole('button', { name: 'Send a new code' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a CAPTCHA asked while the bank page is locked says nothing about answering on the page', () => {
+    const clock = new FakeClock();
+    const captcha = otp(clock, { kind: 'captcha', image: { mime: 'image/png', base64: PNG, width: 1, height: 1 } });
+    const { rerender } = render(<CodePrompt prompt={captcha} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} />);
+    expect(screen.queryByText("You can also answer on the provider's page.")).not.toBeNull();
+    rerender(<CodePrompt prompt={captcha} providerName="Bank A" clock={clock} onSubmit={() => true} onSkip={() => undefined} pageLocked />);
+    expect(screen.queryByText("You can also answer on the provider's page.")).toBeNull();
+  });
+
+  it('Enter in the OTP field neither submits nor asks a new code', () => {
+    const clock = new FakeClock();
+    const onResend = vi.fn();
+    const onSubmit = vi.fn(() => true);
+    render(<CodePrompt prompt={otp(clock, { canResend: true })} providerName="Bank A" clock={clock} onSubmit={onSubmit} onSkip={() => undefined} onResend={onResend} />);
+    fireEvent.change(input(), { target: { value: '123456' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onResend).not.toHaveBeenCalled();
   });
 });

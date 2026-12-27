@@ -12,6 +12,19 @@ export interface PromptRequest {
   deadline: number;
   /** The bank's CAPTCHA image, cropped from the page. */
   image?: CapturedImage;
+  /** OTP only: the page has a control to send a new code that the person cannot reach (CodeForm.resend). */
+  canResend?: boolean;
+}
+
+/**
+ * The person asked for a new code (an OTP prompt with canResend): the prompter rejects the open
+ * request with this, and the engine taps the page's resend control and asks again. Not a skip.
+ */
+export class ResendRequested extends Error {
+  constructor() {
+    super('Resend requested');
+    this.name = 'ResendRequested';
+  }
 }
 
 /**

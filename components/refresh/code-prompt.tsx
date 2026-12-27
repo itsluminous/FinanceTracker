@@ -87,6 +87,8 @@ export interface CodePromptProps {
   clock: Clock;
   onSubmit: (stepId: string, value: string) => boolean;
   onSkip: (stepId: string) => void;
+  /** Asks the bank for a new code; shown only for an OTP prompt that offers it (prompt.canResend). */
+  onResend?: (stepId: string) => void;
   /**
    * Opens the soft keyboard on the field this prompt has just focused (the Android app: a WebView
    * shows no keyboard for a focus that no tap made). Absent in a browser, which needs none.
@@ -94,6 +96,8 @@ export interface CodePromptProps {
   showKeyboard?: (opts?: { takeFocus?: boolean }) => void;
   /** In the Refresh screen's top bar, above the keyboard: the same prompt, packed tighter. */
   compact?: boolean;
+  /** The bank page is locked (the app typed the login and asks its CAPTCHA here): no hint to answer on the page. */
+  pageLocked?: boolean;
   /**
    * Which ask the field was last focused for, kept by the screen that shows the prompt: the
    * prompt unmounts when the provider page moves on (the person asked it for a new code there), and
@@ -125,9 +129,11 @@ export function newFocusMemory(): FocusMemory {
  * prompt, and only for a complete code. The field takes the focus, and on the
  * phone the keyboard, as each prompt opens.
  */
-export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, showKeyboard, compact = false, focusMemory }: CodePromptProps) {
+export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, onResend, showKeyboard, compact = false, focusMemory, pageLocked = false }: CodePromptProps) {
   const [value, setValue] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // "Send a new code" tapped: off until the next prompt comes (the app is tapping the page's control).
+  const [resending, setResending] = useState(false);
   const sentRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // Each ask (step, kind, attempt) takes the focus once, never again after the person moved it
@@ -150,6 +156,7 @@ export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, show
   useEffect(() => {
     setValue('');
     setSubmitting(false);
+    setResending(false);
     sentRef.current = false;
   }, [prompt]);
 
@@ -253,6 +260,12 @@ export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, show
         <img src={imgSrc} alt={t('refresh.prompt.captchaAlt')} className={compact ? 'h-11 max-w-full rounded border bg-white object-contain p-1' : 'h-14 max-w-full rounded border bg-white object-contain p-1'} />
       )}
       <div className="space-y-1">
+        {/* After "Send a new code": read with the field (aria-describedby), which takes the focus again. */}
+        {isOtp && prompt.resent && (
+          <p id={`${inputId}-resent`} className="text-xs font-medium">
+            {t('refresh.prompt.resent')}
+          </p>
+        )}
         {/* Shown with the new picture and read with the field (the field takes the focus), so the person knows the last answer was not sent. */}
         {!isOtp && prompt.pictureChanged && (
           <p id={`${inputId}-changed`} className="text-xs font-medium">
@@ -279,7 +292,7 @@ export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, show
             disabled={disabled}
             required
             aria-required="true"
-            aria-describedby={!isOtp && prompt.pictureChanged ? `${inputId}-changed ${inputId}-hint` : `${inputId}-hint`}
+            aria-describedby={!isOtp && prompt.pictureChanged ? `${inputId}-changed ${inputId}-hint` : isOtp && prompt.resent ? `${inputId}-resent ${inputId}-hint` : `${inputId}-hint`}
           />
           <Button type="button" onClick={submit} disabled={!complete || submitting || expired}>
             {isOtp ? t('refresh.prompt.submitOtp') : t('refresh.prompt.submit')}
@@ -288,10 +301,30 @@ export function CodePrompt({ prompt, providerName, clock, onSubmit, onSkip, show
         <p id={`${inputId}-hint`} className={compact ? 'sr-only' : 'text-xs text-muted-foreground'}>{t('refresh.prompt.enterHint')}</p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">{isOtp ? t('refresh.prompt.otherPhone') : t('refresh.prompt.onPage')}</p>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onSkip(prompt.stepId)} disabled={submitting}>
-          {t('refresh.prompt.skip')}
-        </Button>
+        {isOtp ? <p className="text-xs text-muted-foreground">{t('refresh.prompt.otherPhone')}</p> : !pageLocked && <p className="text-xs text-muted-foreground">{t('refresh.prompt.onPage')}</p>}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {isOtp && prompt.canResend && onResend && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (resending) return;
+                setResending(true);
+                // The same ask comes back: its field takes the focus again (see the focus effect).
+                // eslint-disable-next-line react-hooks/immutability -- the screen's focus memory ref
+                mem.current.answeredInApp = true;
+                onResend(prompt.stepId);
+              }}
+              disabled={submitting || resending}
+            >
+              {t('refresh.prompt.resend')}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="sm" onClick={() => onSkip(prompt.stepId)} disabled={submitting}>
+            {t('refresh.prompt.skip')}
+          </Button>
+        </div>
       </div>
     </form>
   );

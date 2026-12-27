@@ -953,6 +953,11 @@ export const hdfcAdapter: ProviderAdapter = {
       const links = Array.from(page.doc.querySelectorAll(sel));
       return links.length === 1 && isActionable(links[0]) ? { type: 'click', selector: sel, label: 'Next page' } : null;
     },
+    // Refs number FDs that mature on the same day across the whole list, as a list on one page does:
+    // numbered page by page, an FD on page 2 maturing on a day an FD on page 1 does got page 1's ref.
+    holdings(pages: readonly ParsedPage[]): HoldingRead[] {
+      return depositHoldings(pages.flatMap((p) => extractFds(p)).map((f) => ({ amountRupees: f.principal, maturityDate: f.maturityDate })));
+    },
   } },
   // HDFC's own lock count is not known from the synthetic pages. 3, as PNB: the engine keeps the
   // password submits since HDFC last accepted the password at 2 across runs, and a login HDFC

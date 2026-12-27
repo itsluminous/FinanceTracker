@@ -92,3 +92,31 @@ describe('Groww end to end (user_types, phone width)', () => {
     expect(r.sink.saves).toEqual([]);
   });
 });
+
+// Emulator run of 2026-12-26 21:43: Groww's funds column switch steps through its columns, one per
+// tap (Day Change, then XIRR, then Current: read live with the watcher). Only its label changes, so
+// the app took the first tap for one that did nothing, waited 30 s, and stopped.
+describe('Groww: a column switch that steps one column per tap', () => {
+  it('Day Change, a tap to XIRR, a tap to Current: two taps at once, then the read', async () => {
+    const r = adapterRig({
+      adapter: growwAdapter,
+      host: (c) => {
+        const h = growwHost(c);
+        const cfg = (h as unknown as { cfg: { pages: Record<string, { html: string; title: string }>; clicks: Record<string, Record<string, unknown>> } }).cfg;
+        const dayChange = cfg.pages[GROWW.funds].html;
+        cfg.pages['groww:funds-xirr'] = { html: dayChange.replace('Day Change (%)', 'XIRR (%)'), title: 'Groww' };
+        let taps = 0;
+        cfg.clicks[GROWW.funds][SEL.fundSwitch] = { decide: () => ({ morph: ++taps === 1 ? 'groww:funds-xirr' : 'groww:funds-current' }) };
+        return h;
+      },
+      logins: [growwLogin()],
+    });
+    growwPerson(r.clock, r.host);
+    const start = r.clock.now();
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:holdings=done']);
+    expect(r.host.clicks()).toEqual([SEL.dashboardTab, SEL.barFunds, SEL.fundSwitch, SEL.fundSwitch]);
+    // The person's sign-in takes 20 s in the stand-in; the two taps come with no 30 s wait between them.
+    expect(r.clock.now() - start).toBeLessThan(35_000);
+  });
+});

@@ -6,7 +6,7 @@
  */
 import * as path from 'path';
 import type { FakeClock } from '../clock';
-import type { PromptRequest, UserPrompter } from '../prompter';
+import { ResendRequested, type PromptRequest, type UserPrompter } from '../prompter';
 import type { LoginTarget } from '../types';
 import type { SecretField } from '../secrets';
 import { FakeHost, fixedSecrets, type Transition } from './fake-host';
@@ -150,7 +150,7 @@ export function tapWhenFilled(clock: FakeClock, host: FakeHost, buttons: string[
  * the bank page); `value` then answers the in-app prompt. Both together is the
  * accidental-Enter case: the page moved on and the app also got a value.
  */
-export type Answer = { value?: string; onPage?: () => void; afterMs?: number } | { never: true } | { skip: true };
+export type Answer = { value?: string; onPage?: () => void; afterMs?: number } | { never: true } | { skip: true } | { resend: true };
 
 export class ScriptedPrompter implements UserPrompter {
   readonly requests: PromptRequest[] = [];
@@ -173,6 +173,11 @@ export class ScriptedPrompter implements UserPrompter {
       if ('never' in a) return;
       if ('skip' in a) {
         reject(new Error('dismissed'));
+        return;
+      }
+      // The person taps "Send a new code", as UiPrompter.resend does.
+      if ('resend' in a) {
+        void this.clock.sleep(1000, signal).then(() => reject(new ResendRequested()), () => undefined);
         return;
       }
       this.clock.sleep(a.afterMs ?? 1000, signal).then(

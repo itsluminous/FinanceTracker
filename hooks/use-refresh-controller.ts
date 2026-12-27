@@ -65,6 +65,8 @@ export interface RefreshController {
   stop(): void;
   answer(stepId: string, value: string): boolean;
   skip(stepId: string): boolean;
+  /** Asks the bank for a new code on an OTP prompt that offers it (prompt.canResend). */
+  resend(stepId: string): boolean;
   /** After a finished run, back to idle. Does nothing while a run is going. */
   reset(): void;
   /**
@@ -384,6 +386,7 @@ export function useRefreshController(deps: RefreshDeps): RefreshController {
   }, []);
   const answer = useCallback((stepId: string, value: string) => prompter.answer(stepId, value), [prompter]);
   const skip = useCallback((stepId: string) => prompter.skip(stepId), [prompter]);
+  const resend = useCallback((stepId: string) => prompter.resend(stepId), [prompter]);
   const reset = useCallback(() => {
     if (runningRef.current) return;
     // A finished run's provider page stays open (to finish by hand after a security stop) until the dialog closes.
@@ -420,5 +423,5 @@ export function useRefreshController(deps: RefreshDeps): RefreshController {
         ? 'partial'
         : 'idle';
 
-  return { state, logins, badge, blocks, clearBlock, open, start, retryFailed, stop, answer, skip, reset, vaultLocked };
+  return { state, logins, badge, blocks, clearBlock, open, start, retryFailed, stop, answer, skip, resend, reset, vaultLocked };
 }

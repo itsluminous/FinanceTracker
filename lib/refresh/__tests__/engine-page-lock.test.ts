@@ -32,7 +32,11 @@ function balanced(log: readonly LockEntry[]): boolean {
   return locks.length > 0 && locks.length % 2 === 0 && locks.every((l, i) => l === (i % 2 === 0));
 }
 const lockEvents = (events: RefreshEvent[]) => events.filter((e): e is Extract<RefreshEvent, { type: 'page_lock' }> => e.type === 'page_lock');
-/** No prompt to the person is opened while the page is locked: the person is never asked to act on a page that ignores them. */
+/**
+ * No prompt to the person is opened while the page is locked: the person is never asked to act on a page that ignores them.
+ * (A bank with LoginForm.captcha.afterFields is the one exception: its CAPTCHA is asked in the app with the page locked,
+ * covered in login-auto-providers.test.ts. None of the banks here has it.)
+ */
 function noPromptWhileLocked(events: RefreshEvent[]): boolean {
   let locked = false;
   for (const e of events) {
