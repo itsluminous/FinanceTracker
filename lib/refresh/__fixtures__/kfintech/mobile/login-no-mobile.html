@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>NPS KFintech | National Pension System - Subscriber Login</title></head>
+<body>
+<div class="login_wrapper">
+<form action="/login/login/" class="login-form" method="post" novalidate="novalidate"><input name="__RequestVerificationToken" type="hidden" value="MADE-UP-TOKEN">
+  <h1>Subscriber Login</h1>
+  <p>
+    <input aria-describedby="LoginTypeError" checked="checked" id="rdoPRAN" name="LoginType" type="radio" value="PRAN"> <label for="rdoPRAN">PRAN</label>
+    <input aria-describedby="LoginTypeError" id="rdoPAN" name="LoginType" type="radio" value="PAN"> <label for="rdoPAN">PAN</label>
+  </p>
+  <input id="hdnFlag" name="RandomKey" type="hidden" value="MADEUPKEY0000">
+  <input id="hdnLoginType" name="hdnLoginType" type="hidden" value="">
+  <p><input aria-describedby="panValidationError" autocomplete="PRAN" class="username txtUserName txtSpecial form-control" data-val="true" data-val-required="Enter User Name" id="txtUserName" maxlength="12" name="UserName" placeholder="ENTER PRAN" type="text" value=""><span id="panValidationError" class="hide"></span></p>
+  <p><input autocomplete="off" class="password txtPassword txtNoSpace form-control" data-val="true" data-val-required="Enter Password" id="txtPassword" name="Password" type="password" placeholder="ENTER PASSWORD"><span id="dobValidationError" class="hide"></span></p>
+  <div class="imgcaptcha">
+    <img id="CaptchaImage" src="/defaultcaptcha/generate/?t=00000000000000000000000000000000" alt="CAPTCHA image showing verification code" role="img" style="width: 60%;"><input id="CaptchaDeText" name="CaptchaDeText" type="hidden" value="00000000000000000000000000000000">
+    <a href="#CaptchaImage">Refresh</a>
+    <input id="CaptchaInputText" name="CaptchaInputText" type="text" value="" style="display: none;">
+    <button type="button" id="playCaptchaAudio" style="display: none;">Play</button>
+  </div>
+  <p style="color: #283d7c">Enter Captcha <i>*</i>
+    <input aria-label="Enter characters shown in CAPTCHA image" autocomplete="off" class="Captcha txtCaptcha txtSpecial form-control" id="Captcha" maxlength="35" name="Captcha" placeholder="Enter Captcha" type="text" value="">
+  </p>
+  <div class="centered-button-group subscribe_dflex">
+    <button type="button" id="SubmitGenerateOTP" class="waves-effect btnSubmit waves-light btn submitBtn btnlogin">Login</button>
+    <button type="button" id="btnReset" class="btn">Reset</button>
+  </div>
+  <a class="forgot_password" href="/Security/ForgotPassword">Forgot Password?</a>
+</form>
+</div>
+<div class="sweet-overlay" tabindex="-1" style="opacity: 1.1; display: block;"></div><div class="sweet-alert showSweetAlert visible" tabindex="-1" data-has-cancel-button="false" data-has-confirm-button="true" data-allow-outside-click="false" style="display: block; margin-top: -109px;"><div class="sa-icon sa-error" style="display: none;"></div><button class="remodal-close"></button><h2></h2>
+    <p class="lead text-muted " style="display: block;">No Mobile Number is mapped with the PRAN. Please contact your Associated Nodal office / POP and submit S2 Form for Mobile Number update. So as to receive OTP for login authentication.</p>
+    <div class="form-group"><input type="text" class="form-control" tabindex="3" placeholder=""></div><div class="sa-button-container">
+      <button class="cancel btn btn-lg btn-default" tabindex="2" style="display: none;">Cancel</button>
+      <div class="sa-confirm-button-container">
+        <button class="confirm btn btn-lg btn-primary" tabindex="1" style="display: inline-block;">OK</button>
+      </div>
+    </div></div>
+</body>
+</html>

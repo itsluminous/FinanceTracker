@@ -14,6 +14,7 @@ import { sbiAdapter } from './sbi';
 import { iciciAdapter } from './icici';
 import { canaraAdapter } from './canara';
 import { proteanAdapter } from './protean';
+import { kfintechAdapter } from './kfintech';
 import { zerodhaAdapter } from './zerodha';
 import { growwAdapter } from './groww';
 import { mfcentralAdapter } from './mfcentral';
@@ -28,6 +29,7 @@ export const ADAPTER_CODE: Readonly<Record<string, ProviderAdapter>> = {
   icici: iciciAdapter,
   canara: canaraAdapter,
   protean_cra: proteanAdapter,
+  kfintech: kfintechAdapter,
   zerodha: zerodhaAdapter,
   groww: growwAdapter,
   mf_central: mfcentralAdapter,

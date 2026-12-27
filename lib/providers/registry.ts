@@ -265,7 +265,30 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     statement: null,
     reader: 'ported',
   },
-  planned('kfintech', ['nps', 'mutual_funds'], 'KFintech', [field(USERNAME, 'providers.field.pranOrPan'), PASSWORD]),
+  {
+    // KFintech CRA's NPS subscriber site (the session kupraki signed in to on 2026-12-27). NPS only
+    // (kupraki, 2026-12-27): KFintech's mutual fund site is another site with another login. PRAN,
+    // password and CAPTCHA, then an OTP on a page of its own, which opens with an alert saying the
+    // OTP was sent. In autofill the app types the PRAN and password; the person does the rest.
+    // Fully automatic asks the CAPTCHA and the OTP in the app, taps OK on that alert only, and taps
+    // Login and Verify OTP (adapters/kfintech.ts). One CAPTCHA try per run: a wrong CAPTCHA ends the
+    // login before the password is sent again. Every page loads from one origin; its chat widget's
+    // scripts come from other hosts but are not page loads. The holdings are on the dashboard.
+    id: 'kfintech',
+    categories: ['nps'],
+    displayName: 'KFintech',
+    method: 'webview',
+    secretFields: [field(USERNAME, 'providers.field.pran'), PASSWORD],
+    origins: ['https://nps.kfintech.in'],
+    loginUrl: 'https://nps.kfintech.in/Login/Login',
+    maintenancePages: [],
+    maxLoginMode: 'auto',
+    loginAttemptLimit: 0,
+    maxCaptchaAttempts: 1,
+    needs: ['otp', 'captcha'],
+    statement: null,
+    reader: 'ported',
+  },
   planned('cams', ['mutual_funds', 'nps'], 'CAMS', [field(USERNAME, 'providers.field.emailOrPan'), PASSWORD]),
   // EPF.
   {

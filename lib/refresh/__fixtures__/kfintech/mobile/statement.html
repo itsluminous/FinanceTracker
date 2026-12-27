@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Holding Statement</title></head>
+<body>
+<header class="dashboard_header">
+  <a class="dropdown-trigger" href="#" data-target="header-dropdown-desktop">TEST USER</a><ul id="header-dropdown-desktop" class="dropdown-content" tabindex="0">
+    <li><a href="/accountdetails/personaldetails/">Profile</a></li>
+    <li><a href="/login/logout">Logout</a></li>
+  </ul>
+</header>
+<div class="dashboard_left">
+  <div class="header_top_dropdown mobile_mode">
+    <button class="profile-button" id="profileBtn"><img src="/Content/img/profile.svg" alt="icon"><span id="Name" class="" title="TEST USER">Welcome TEST USER</span></button>
+    <div class="dropdown-menu" id="dropdownMenu">
+      <a href="/accountdetails/personaldetails/">Profile</a>
+      <a href="/security/changepasswordafterlogin/"><img src="/Content/img/change-password.svg" alt="icon">Change Password</a>
+      <a href="/security/mpin/" class="creatempincls" style="display:none;">Create MPIN</a>
+      <a class="weblogout" href="/login/logout"><img src="/Content/img/logout.svg" alt="icon">Logout</a>
+      <a class="moblogout" style="display:none;"><img src="/Content/img/logout.svg" alt="icon">Logout</a>
+    </div>
+  </div>
+  <ul class="dashboard_menu">
+    <li><a href="/dashboard/dashboard/" class="active" id="idDshd">Dashboard</a></li>
+    <li><a href="/transactionstatement/holdingstatement/" class="" id="idstat">Statement</a></li>
+    <li><a href="/view/schemenavdetails/" class="">Views</a></li>
+  </ul>
+</div>
+<form id="minorPostForm" action="/registration/minorpendingregistration/" method="post" style="display:none;"><button type="submit">Go</button></form>
+<div class="dashboard_right">
+  <table class="responsive-table custom-table"><thead><tr><th>Scheme</th><th>Percentage Allocation</th></tr></thead><tbody><tr><td>E</td><td>40%</td></tr></tbody></table>
+  <table class="responsive-table custom-table"><thead><tr><th>Scheme</th><th>Total Units</th><th>Current NAV</th><th>Current Valuation</th></tr></thead><tbody>
+<tr><td>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME E - TIER I POP</td><td>1200.0000</td><td>52.3456</td><td>62,814.72</td></tr>
+<tr><td>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME C - TIER I POP</td><td>800.0000</td><td>41.1111</td><td>32,888.88</td></tr>
+<tr><td>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME G - TIER I POP</td><td>1500.0000</td><td>33.2222</td><td>49,833.30</td></tr>
+  </tbody></table>
+</div>
+<div id="modalFatca" class="modal info-details-modal" tabindex="0"><div class="modal-content"><div class="info-details-modal-content"><p>Please update your FATCA details.</p><button type="button" class="btn remodalFacta">Proceed</button></div></div></div>
+<div id="modalPassWordExpiry" class="modal info-details-modal" tabindex="0"><div class="modal-content"><p>Your password will expire in 5 days. Please change your password.</p><button type="button" id="PassWordExpiryPOPUpButton" class="custom-btn btn btn-lg btn-primary">Change Password</button></div></div>
+<div class="remodal-wrapper remodal-is-closed" style="display: none;"><div class="remodal remodal-is-initialized remodal-is-closed" data-remodal-id="modalCAS" tabindex="-1"><button id="btnEcasProceed">Proceed</button><button id="btnMaybeLater">Maybe later</button></div></div>
+<div id="ecasOverlay" class="ecas-modal-overlay" style="display: none;"><div class="ecas-modal"><div class="ecas-modal-content"><p>e-CAS</p></div></div></div>
+<div id="zsiqwidget"><div class="zsiq_floatmain"><em id="zsiq_agtpic" class="zsiq_user siqicon siqico-chat"></em><p id="zsiq_byline" class="zsiq_ellips" title="How may I help you today?">How may I help you today?</p></div><iframe id="siqiframe" title="SalesIQ Chatwindow" seamless="seamless" height="460" width="100%" scrolling="no"></iframe></div>
+</body>
+</html>

@@ -6,11 +6,14 @@ personal information to git).
 
 - `example/`, `hdfc/desktop`, `hdfc/mobile`, `pnb/desktop`, `pnb/mobile`: hand-written pages first made
   in BankrollTracker (commit 1d44ecd3e37e82608b78afbad3a3ae547d2c84e2, src/lib/refresh/__fixtures__).
-- `<provider>/make-synthetic.py` (pnb, epfo, sbi, icici, canara, protean, zerodha): writes that provider's pages
+- `<provider>/make-synthetic.py` (pnb, epfo, sbi, icici, canara, protean, kfintech, zerodha): writes that provider's pages
   from hand-written templates with made-up values, in the structure its reader uses (the tags, ids,
   classes, table layout and labels the adapter's selectors read). It reads no other file. Run it from
   its own folder after changing a template, then run the tests.
 - `<provider>/synthetic/`: the sign-in, home, menu, logout and other pages a reader passes through.
+  `kfintech/mobile` holds all of KFintech's: its sign-in, OTP and dashboard pages with made-up schemes and
+  amounts, and the variants a refusal test needs. Its refused-sign-in, wrong-CAPTCHA, lock and wrong-OTP
+  alert wordings were never seen and are made up.
   Where a scenario needs a page whose amounts and counts all read 0, the page says 0.
 - `epfo/desktop`, `sbi/desktop`, `icici/desktop`, `canara/mobile`: the pages a read uses, with made-up
   accounts, owners (`TEST USER`), amounts and dates, and the variants a refusal test needs.
@@ -33,6 +36,7 @@ variable is unset, so CI and every other machine run none of it:
     HDFC_CAPTURE_DIR=~/repo/pf-fixtures-capture/hdfc npx vitest run lib/refresh/__tests__/hdfc-capture.local.test.ts
 
 (and PNB_, EPFO_, SBI_, ICICI_, CANARA_ the same way; NPS_CAPTURE_DIR=~/repo/nps-capture for Protean,
+KFINTECH_CAPTURE_DIR=~/repo/PersonalFinance-private/kfintech for KFintech's NPS site,
 ZERODHA_CAPTURE_DIR=~/repo/zerodha-capture for Zerodha, GROWW_CAPTURE_DIR=~/repo/groww-capture for Groww).
 `cdsl/` and `nsdl/` will hold only hand-written pages once their readers are built; their local tests read
 `CDSL_CAPTURE_DIR` and `NSDL_CAPTURE_DIR`, and `depository-skeletons.test.ts` fails if a `real/` folder or

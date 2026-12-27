@@ -7,6 +7,7 @@ import { sbiAdapter } from '../adapters/sbi';
 import { iciciAdapter } from '../adapters/icici';
 import { canaraAdapter } from '../adapters/canara';
 import { proteanAdapter } from '../adapters/protean';
+import { kfintechAdapter } from '../adapters/kfintech';
 import { zerodhaAdapter } from '../adapters/zerodha';
 import { growwAdapter } from '../adapters/groww';
 import { mfcentralAdapter } from '../adapters/mfcentral';
@@ -24,6 +25,7 @@ describeAdapterFixtures(sbiAdapter, path.join(__dirname, '../__fixtures__/sbi'))
 describeAdapterFixtures(iciciAdapter, path.join(__dirname, '../__fixtures__/icici'));
 describeAdapterFixtures(canaraAdapter, path.join(__dirname, '../__fixtures__/canara'));
 describeAdapterFixtures(proteanAdapter, path.join(__dirname, '../__fixtures__/protean'));
+describeAdapterFixtures(kfintechAdapter, path.join(__dirname, '../__fixtures__/kfintech'));
 describeAdapterFixtures(zerodhaAdapter, path.join(__dirname, '../__fixtures__/zerodha'));
 describeAdapterFixtures(growwAdapter, path.join(__dirname, '../__fixtures__/groww'));
 describeAdapterFixtures(mfcentralAdapter, path.join(__dirname, '../__fixtures__/mfcentral'));

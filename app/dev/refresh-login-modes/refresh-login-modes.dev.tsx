@@ -30,6 +30,7 @@ import { listRefreshLogins, ownMemberId } from '@/lib/db/refresh';
 import { toSecretRow } from '@/lib/vault';
 import { MemoryRefreshStore, MemoryResultSink, systemClock, type LoginTarget, type ProviderAdapter } from '@/lib/refresh';
 import { epfoAdapter, EPFO_SEL } from '@/lib/refresh/adapters/epfo';
+import { kfintechAdapter, KFINTECH_SEL } from '@/lib/refresh/adapters/kfintech';
 import { zerodhaAdapter, ZERODHA_SEL } from '@/lib/refresh/adapters/zerodha';
 import { tataAiaAdapter, TATA_AIA_SEL } from '@/lib/refresh/adapters/tata-aia';
 import { growwAdapter, GROWW_SEL } from '@/lib/refresh/adapters/groww';
@@ -95,6 +96,23 @@ const SHAPES: Record<ShapeId, Shape> = {
       'epfo:otp-open': variant(p['epfo:otp'], (h) => h.replace(/ disabled=""/g, '')),
       'epfo:otp-ready': variant(p['epfo:otp'], (h) => h.replace(/ disabled=""/g, '').replace(' disabled="disabled"', '')),
     }),
+  },
+  kfintech: {
+    adapter: kfintechAdapter,
+    personDoes: 'type the CAPTCHA, tap Login, tap OK on the notice that the OTP was sent, then type the OTP and tap Verify OTP',
+    login: SHAPE_URLS.kfintech.login,
+    finish: (host) => host.userNavigate(SHAPE_URLS.kfintech.dashboard),
+    clicks: (answer) => {
+      const u = SHAPE_URLS.kfintech;
+      return {
+        [u.login]: { [KFINTECH_SEL.loginSubmit]: answer === 'accepts' ? { goto: u.otp } : answer === 'refuses' ? { morph: 'kfin:login-refused' } : { goto: u.unknown } },
+        // The OTP page opens with KFintech's notice that the OTP was sent: the app taps its OK only.
+        [u.otp]: { [KFINTECH_SEL.alertOk]: { morph: 'kfin:otp' }, [KFINTECH_SEL.otpVerify]: { goto: u.dashboard } },
+        [u.dashboard]: { [KFINTECH_SEL.profileButton]: { morph: 'kfin:menu' }, [KFINTECH_SEL.logout]: { goto: u.loggedOut } },
+      };
+    },
+    answers: ['accepts', 'refuses', 'unknown'],
+    fields: [KFINTECH_SEL.username, KFINTECH_SEL.password, KFINTECH_SEL.captchaInput, KFINTECH_SEL.otpInput],
   },
   zerodha: {
     adapter: zerodhaAdapter,

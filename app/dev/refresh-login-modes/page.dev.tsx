@@ -26,6 +26,16 @@ const FILES: Record<ShapeId, Record<string, string>> = {
     [SHAPE_URLS.epfo.unknown]: 'epfo/desktop/unknown.html',
     'epfo:otp': 'epfo/synthetic/passbook-login-otp.html',
   },
+  kfintech: {
+    [SHAPE_URLS.kfintech.login]: 'kfintech/mobile/login.html',
+    'kfin:login-refused': 'kfintech/mobile/login-refused.html',
+    [SHAPE_URLS.kfintech.otp]: 'kfintech/mobile/otp-sent.html',
+    'kfin:otp': 'kfintech/mobile/otp.html',
+    [SHAPE_URLS.kfintech.dashboard]: 'kfintech/mobile/dashboard.html',
+    'kfin:menu': 'kfintech/mobile/dashboard-menu.html',
+    [SHAPE_URLS.kfintech.loggedOut]: 'kfintech/mobile/login.html',
+    [SHAPE_URLS.kfintech.unknown]: 'kfintech/mobile/unknown.html',
+  },
   zerodha: {
     [SHAPE_URLS.zerodha.login]: 'zerodha/mobile/login.html',
     [SHAPE_URLS.zerodha.dashboard]: 'zerodha/mobile/dashboard-disclosure.html',
@@ -61,7 +71,7 @@ const FILES: Record<ShapeId, Record<string, string>> = {
   },
 };
 
-const TITLES: Record<ShapeId, string> = { epfo: 'EPFO | Member Passbook', zerodha: 'Kite', tata_aia: 'Tata AIA Life Insurance', groww: 'Groww' };
+const TITLES: Record<ShapeId, string> = { epfo: 'EPFO | Member Passbook', kfintech: 'NPS KFintech', zerodha: 'Kite', tata_aia: 'Tata AIA Life Insurance', groww: 'Groww' };
 
 function pagesFor(shape: ShapeId): Record<string, FakePage> {
   const pages: Record<string, FakePage> = {};
@@ -75,5 +85,5 @@ function pagesFor(shape: ShapeId): Record<string, FakePage> {
 
 export default function RefreshLoginModesPage() {
   if (process.env.NODE_ENV !== 'development') notFound();
-  return <RefreshLoginModes pages={{ epfo: pagesFor('epfo'), zerodha: pagesFor('zerodha'), tata_aia: pagesFor('tata_aia'), groww: pagesFor('groww') }} />;
+  return <RefreshLoginModes pages={{ epfo: pagesFor('epfo'), kfintech: pagesFor('kfintech'), zerodha: pagesFor('zerodha'), tata_aia: pagesFor('tata_aia'), groww: pagesFor('groww') }} />;
 }

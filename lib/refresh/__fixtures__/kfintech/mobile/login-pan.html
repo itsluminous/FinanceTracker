@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>NPS KFintech | National Pension System - Subscriber Login</title></head>
+<body>
+<div class="login_wrapper">
+<form action="/login/login/" class="login-form" method="post" novalidate="novalidate"><input name="__RequestVerificationToken" type="hidden" value="MADE-UP-TOKEN">
+  <h1>Subscriber Login</h1>
+  <p>
+    <input aria-describedby="LoginTypeError" id="rdoPRAN" name="LoginType" type="radio" value="PRAN"> <label for="rdoPRAN">PRAN</label>
+    <input aria-describedby="LoginTypeError" checked="checked" id="rdoPAN" name="LoginType" type="radio" value="PAN"> <label for="rdoPAN">PAN</label>
+  </p>
+  <input id="hdnFlag" name="RandomKey" type="hidden" value="MADEUPKEY0000">
+  <input id="hdnLoginType" name="hdnLoginType" type="hidden" value="">
+  <p><input class="username txtUserName txtSpecial form-control" id="txtPAN" name="PAN" placeholder="Enter PAN" maxlength="10" type="text" value=""><span id="panValidationError" class="hide"></span></p>
+  <p><input class="password txtPassword form-control" id="txtDOB" name="DOB" placeholder="DD/MM/YYYY" type="text"><span id="dobValidationError" class="hide"></span></p>
+  <div class="imgcaptcha">
+    <img id="CaptchaImage" src="/defaultcaptcha/generate/?t=00000000000000000000000000000000" alt="CAPTCHA image showing verification code" role="img" style="width: 60%;"><input id="CaptchaDeText" name="CaptchaDeText" type="hidden" value="00000000000000000000000000000000">
+    <a href="#CaptchaImage">Refresh</a>
+    <input id="CaptchaInputText" name="CaptchaInputText" type="text" value="" style="display: none;">
+    <button type="button" id="playCaptchaAudio" style="display: none;">Play</button>
+  </div>
+  <p style="color: #283d7c">Enter Captcha <i>*</i>
+    <input aria-label="Enter characters shown in CAPTCHA image" autocomplete="off" class="Captcha txtCaptcha txtSpecial form-control" id="Captcha" maxlength="35" name="Captcha" placeholder="Enter Captcha" type="text" value="">
+  </p>
+  <div class="centered-button-group subscribe_dflex">
+    <button type="button" id="SubmitGenerateOTP" class="waves-effect btnSubmit waves-light btn submitBtn btnlogin">Login</button>
+    <button type="button" id="btnReset" class="btn">Reset</button>
+  </div>
+  <a class="forgot_password" href="/Security/ForgotPassword">Forgot Password?</a>
+</form>
+</div>
+
+</body>
+</html>

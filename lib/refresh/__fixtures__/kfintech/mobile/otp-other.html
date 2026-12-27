@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>NPS KFintech | OTP Verification</title></head>
+<body>
+<div class="loader" style="display: none;"></div>
+<form action="/loginotpverify/loginotpverify/" autocomplete="off" class="form-inline preLogin_Form" method="post" novalidate="novalidate"><input name="__RequestVerificationToken" type="hidden" value="MADE-UP-TOKEN">
+  <h2>OTP Verification</h2>
+  <p>Enter the OTP sent to your mobile number ending <span id="lblm">0000</span></p>
+  <input class="form-control txtMobileOTP" data-val="true" data-val-required="OTP Required" id="MobileOTP" maxlength="6" name="MobileOTP" onkeypress="return AllowOnlyNumbers(event,6)" type="text" value="">
+  <button type="button" class="waves-effect waves-light btn nextbuttn btnProceed" style="width: 100%" id="btnMobileOTP">Verify OTP</button>
+  <p>Did not get it? <a id="btnGenerateOtp1" href="#">Resend OTP</a></p>
+  <div id="Errormsg" style="display: none;"><button type="button" id="btnContinueWithoutOTP" class="btn">Continue</button></div>
+</form>
+<div id="incompleteTransaction" class="modal" tabindex="0"><div class="modal-content"><p>Incomplete transaction</p></div></div>
+<div class="sweet-overlay" tabindex="-1" style="opacity: 1.1; display: block;"></div><div class="sweet-alert showSweetAlert visible" tabindex="-1" data-has-cancel-button="false" data-has-confirm-button="true" data-allow-outside-click="false" style="display: block; margin-top: -109px;"><div class="sa-icon sa-error" style="display: none;"></div><button class="remodal-close"></button><h2></h2>
+    <p class="lead text-muted " style="display: block;">Unable to generate OTP. Please try again</p>
+    <div class="form-group"><input type="text" class="form-control" tabindex="3" placeholder=""></div><div class="sa-button-container">
+      <button class="cancel btn btn-lg btn-default" tabindex="2" style="display: none;">Cancel</button>
+      <div class="sa-confirm-button-container">
+        <button class="confirm btn btn-lg btn-primary" tabindex="1" style="display: inline-block;">OK</button>
+      </div>
+    </div></div>
+</body>
+</html>

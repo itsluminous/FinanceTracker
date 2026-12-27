@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Dashboard</title></head>
+<body>
+<header class="dashboard_header">
+  <a class="dropdown-trigger" href="#" data-target="header-dropdown-desktop">TEST USER</a><ul id="header-dropdown-desktop" class="dropdown-content" tabindex="0">
+    <li><a href="/accountdetails/personaldetails/">Profile</a></li>
+    <li><a href="/login/logout">Logout</a></li>
+  </ul>
+</header>
+<div class="dashboard_left">
+  <div class="header_top_dropdown mobile_mode">
+    <button class="profile-button" id="profileBtn"><img src="/Content/img/profile.svg" alt="icon"><span id="Name" class="" title="TEST USER">Welcome TEST USER</span></button>
+    <div class="dropdown-menu" id="dropdownMenu">
+      <a href="/accountdetails/personaldetails/">Profile</a>
+      <a href="/security/changepasswordafterlogin/"><img src="/Content/img/change-password.svg" alt="icon">Change Password</a>
+      <a href="/security/mpin/" class="creatempincls" style="display:none;">Create MPIN</a>
+      <a class="weblogout" href="/login/logout"><img src="/Content/img/logout.svg" alt="icon">Logout</a>
+      <a class="moblogout" style="display:none;"><img src="/Content/img/logout.svg" alt="icon">Logout</a>
+    </div>
+  </div>
+  <ul class="dashboard_menu">
+    <li><a href="/dashboard/dashboard/" class="active" id="idDshd">Dashboard</a></li>
+    <li><a href="/transactionstatement/holdingstatement/" class="" id="idstat">Statement</a></li>
+    <li><a href="/view/schemenavdetails/" class="">Views</a></li>
+  </ul>
+</div>
+<div class="dashboard_right">
+<form action="/dashboard/dashboard/" class="dashboard" method="post">
+  <div class="col s12 l7 p-0">
+    <ul class="tabs">
+      <li class="tab"><a class="active" href="#tier1-investments-tabs">TIER I INVESTMENTS</a></li>
+      <li class="tab"><a href="#tier2-investments-tabs"><span>TIER II INVESTMENTS</span></a></li>
+    </ul>
+    <div id="tier1-investments-tabs" class="col s12 active">
+            <table class="responsive-table custom-table">
+              <thead>
+                <tr>
+                    <th>Scheme</th>
+                    <th>Balance Units</th>
+                    <th>Current NAV</th>
+                    <th>Current
+                    <br>Valuation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                    <td>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME E - TIER I POP</td>
+                    <td style="text-align: right;">52.3456</td>
+                    <td style="text-align: right;">1200.0000</td>
+                    <td style="text-align: right; font-size: 11px; font-weight: bold" class="IndianRupee">62,814.72</td>
+                </tr>
+                <tr>
+                    <td>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME C - TIER I POP</td>
+                    <td style="text-align: right;">41.1111</td>
+                    <td style="text-align: right;">800.0000</td>
+                    <td style="text-align: right; font-size: 11px; font-weight: bold" class="IndianRupee">32,888.88</td>
+                </tr>
+                <tr>
+                    <td>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME G - TIER I POP</td>
+                    <td style="text-align: right;">33.2222</td>
+                    <td style="text-align: right;">1500.0000</td>
+                    <td style="text-align: right; font-size: 11px; font-weight: bold" class="IndianRupee">49,833.30</td>
+                </tr>
+                <tr>
+                    <td style="font-weight: bold">Total</td>
+                    <td></td>
+                    <td></td>
+                    <td style="text-align: right; font-size: 11px; font-weight: bold" class="IndianRupee">1,45,536.90</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="custom-table-mobile-content"><p>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME E - TIER I POP</p><div class="custom-table-mobile-content-info">
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Currrent NAV</p><p>52.3456</p></div>
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Balance Units</p><p>1200.0000</p></div>
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Current Valuation</p><p>62,814.72</p></div>
+            </div></div>
+            <div class="custom-table-mobile-content"><p>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME C - TIER I POP</p><div class="custom-table-mobile-content-info">
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Currrent NAV</p><p>41.1111</p></div>
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Balance Units</p><p>800.0000</p></div>
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Current Valuation</p><p>32,888.88</p></div>
+            </div></div>
+            <div class="custom-table-mobile-content"><p>NPS TRUST- A/C SBI PENSION FUNDS PRIVATE LIMITED SCHEME G - TIER I POP</p><div class="custom-table-mobile-content-info">
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Currrent NAV</p><p>33.2222</p></div>
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Balance Units</p><p>1500.0000</p></div>
+              <div class="custom-table-mobile-content-txt"><p class="custom-table-mobile-content-label">Current Valuation</p><p>49,833.30</p></div>
+            </div></div>
+      <div class="custom-table-mobile-bottom"><p>Total</p><p>1,45,536.90</p></div>
+    </div>
+    <div id="tier2-investments-tabs" class="col s12" style="display: none;">
+<p>If you wish to activate your Tier II account, please <a href="/TierTwoActivation/GetTierTwoActivationDetails/">click here.</a></p>
+    </div>
+  </div>
+</form>
+<div class="tier-section tier-i-section common-box-shadow" style="background: rgb(248, 249, 250); opacity: 1;">
+  <div class="tier-header" style="border-bottom: 1px solid #000000;"><h3>Tier I</h3></div>
+  <table class="tier-metrics-table">
+    <tr><td>Total Contributions</td><td>&#8377; 1,00,000</td></tr>
+    <tr><td>Total Withdrawals</td><td>&#8377; 0.00</td></tr>
+    <tr><td>Current Valuation</td><td>&#8377; 1,45,536.90</td></tr>
+    <tr><td>XIRR</td><td>9.99%</td></tr>
+  </table>
+</div>
+<div class="tier-section tier-ii-inactive common-box-shadow"><div class="tier-header"><h3>Tier II</h3></div><a href="/TierTwoActivation/GetTierTwoActivationDetails/">Activate Tier II</a></div>
+</div>
+<div id="modalFatca" class="modal info-details-modal" tabindex="0"><div class="modal-content"><div class="info-details-modal-content"><p>Please update your FATCA details.</p><button type="button" class="btn remodalFacta">Proceed</button></div></div></div>
+<div id="modalPassWordExpiry" class="modal info-details-modal" tabindex="0"><div class="modal-content"><p>Your password will expire in 5 days. Please change your password.</p><button type="button" id="PassWordExpiryPOPUpButton" class="custom-btn btn btn-lg btn-primary">Change Password</button></div></div>
+<div class="remodal-wrapper remodal-is-closed" style="display: none;"><div class="remodal remodal-is-initialized remodal-is-closed" data-remodal-id="modalCAS" tabindex="-1"><button id="btnEcasProceed">Proceed</button><button id="btnMaybeLater">Maybe later</button></div></div>
+<div id="ecasOverlay" class="ecas-modal-overlay" style="display: none;"><div class="ecas-modal"><div class="ecas-modal-content"><p>e-CAS</p></div></div></div>
+<div id="zsiqwidget"><div class="zsiq_floatmain"><em id="zsiq_agtpic" class="zsiq_user siqicon siqico-chat"></em><p id="zsiq_byline" class="zsiq_ellips" title="How may I help you today?">How may I help you today?</p></div><iframe id="siqiframe" title="SalesIQ Chatwindow" seamless="seamless" height="460" width="100%" scrolling="no"></iframe></div>
+</body>
+</html>

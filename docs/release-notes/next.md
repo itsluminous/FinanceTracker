@@ -4,6 +4,7 @@ Rename this file to the version you tag, for example `0.2.0.md`, before you push
 
 ## Refresh
 
+- KFintech: the app now reads your NPS holdings from KFintech's NPS site, in all three login choices. In Fully automatic you type the CAPTCHA and the OTP in the Refresh window, and the app does the rest. In Fully automatic, a wrong CAPTCHA ends that login, and the app does not try it again until you tap "I checked. Try this login again". KFintech's mutual fund site is not read. Add those funds by hand, or through MF Central.
 - A sign-in page that a site draws late (SBI, Canara, Tata AIA) is waited on for up to 20 seconds before the app types anything.
 - Groww: the app taps "Use other email ID" itself, and goes on to the password step at once.
 - A CAPTCHA of 2 letters (NPS, Protean) is taken.

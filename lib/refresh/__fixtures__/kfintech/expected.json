@@ -1,0 +1,475 @@
+{
+  "provider": "kfintech",
+  "_synthetic": "mobile/ holds SYNTHETIC pages written by make-synthetic.py in the shape of KFintech's NPS subscriber pages (the session kupraki signed in to on 2026-12-27, Chrome on a phone): the same tags, ids, classes and table layout, with a made-up name, schemes, units, NAVs and amounts. The refusal, wrong-CAPTCHA, locked and wrong-OTP alert wordings were never seen and are made up. No real page is in the repository, not even a scrubbed one (kupraki, 2026-12-17). The real pages are checked on kupraki's machine only, by kfintech-capture.local.test.ts.",
+  "fixtures": [
+    {
+      "file": "mobile/login.html",
+      "url": "https://nps.kfintech.in/Login/Login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "NPS KFintech | National Pension System - Subscriber Login"
+    },
+    {
+      "file": "mobile/login.html",
+      "url": "https://nps.kfintech.in/login/login/",
+      "view": "login",
+      "layout": "mobile",
+      "title": "NPS KFintech | National Pension System - Subscriber Login"
+    },
+    {
+      "file": "mobile/login-refused.html",
+      "url": "https://nps.kfintech.in/Login/Login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "NPS KFintech | National Pension System - Subscriber Login",
+      "notice": "bad_credentials"
+    },
+    {
+      "file": "mobile/login-wrong-captcha.html",
+      "url": "https://nps.kfintech.in/Login/Login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "NPS KFintech | National Pension System - Subscriber Login",
+      "notice": "wrong_captcha"
+    },
+    {
+      "file": "mobile/login-locked.html",
+      "url": "https://nps.kfintech.in/Login/Login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "NPS KFintech | National Pension System - Subscriber Login",
+      "notice": "locked"
+    },
+    {
+      "file": "mobile/login-no-mobile.html",
+      "url": "https://nps.kfintech.in/Login/Login",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "NPS KFintech | National Pension System - Subscriber Login"
+    },
+    {
+      "file": "mobile/login-pan.html",
+      "url": "https://nps.kfintech.in/Login/Login",
+      "view": "login",
+      "layout": "mobile",
+      "title": "NPS KFintech | National Pension System - Subscriber Login"
+    },
+    {
+      "file": "mobile/otp-sent.html",
+      "url": "https://nps.kfintech.in/LoginOTPVerify/LoginOTPVerify",
+      "view": "otp",
+      "layout": "mobile",
+      "title": "NPS KFintech | OTP Verification"
+    },
+    {
+      "file": "mobile/otp.html",
+      "url": "https://nps.kfintech.in/LoginOTPVerify/LoginOTPVerify",
+      "view": "otp",
+      "layout": "mobile",
+      "title": "NPS KFintech | OTP Verification"
+    },
+    {
+      "file": "mobile/otp-wrong.html",
+      "url": "https://nps.kfintech.in/loginotpverify/loginotpverify/",
+      "view": "otp",
+      "layout": "mobile",
+      "title": "NPS KFintech | OTP Verification",
+      "notice": "wrong_otp"
+    },
+    {
+      "file": "mobile/otp-other.html",
+      "url": "https://nps.kfintech.in/LoginOTPVerify/LoginOTPVerify",
+      "view": "otp",
+      "layout": "mobile",
+      "title": "NPS KFintech | OTP Verification"
+    },
+    {
+      "file": "mobile/dashboard.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-sbi-e",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 6281472,
+            "units": 1200.0,
+            "priceMicros": 52345600
+          },
+          {
+            "ref": "t1-sbi-c",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 3288888,
+            "units": 800.0,
+            "priceMicros": 41111100
+          },
+          {
+            "ref": "t1-sbi-g",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 4983330,
+            "units": 1500.0,
+            "priceMicros": 33222200
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-menu.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-sbi-e",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 6281472,
+            "units": 1200.0,
+            "priceMicros": 52345600
+          },
+          {
+            "ref": "t1-sbi-c",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 3288888,
+            "units": 800.0,
+            "priceMicros": 41111100
+          },
+          {
+            "ref": "t1-sbi-g",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 4983330,
+            "units": 1500.0,
+            "priceMicros": 33222200
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-two-tiers.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-sbi-e",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 6281472,
+            "units": 1200.0,
+            "priceMicros": 52345600
+          },
+          {
+            "ref": "t1-sbi-c",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 3288888,
+            "units": 800.0,
+            "priceMicros": 41111100
+          },
+          {
+            "ref": "t1-sbi-g",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 4983330,
+            "units": 1500.0,
+            "priceMicros": 33222200
+          },
+          {
+            "ref": "t2-lic-e",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": 255000,
+            "units": 100.0,
+            "priceMicros": 25500000
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/statement.html",
+      "url": "https://nps.kfintech.in/transactionstatement/holdingstatement/",
+      "view": "home",
+      "layout": "mobile",
+      "title": "Holding Statement"
+    },
+    {
+      "file": "mobile/dashboard-popup.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-cas-popup.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-password-expiry.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "security_prompt",
+      "layout": "mobile",
+      "title": "Dashboard"
+    },
+    {
+      "file": "mobile/dashboard-value-off.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-sum-off.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-metrics-off.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-zero.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-unknown-scheme.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-repeat.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-name-tier.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-bad-number.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-columns.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-tier2-unknown.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/dashboard-no-metrics.html",
+      "url": "https://nps.kfintech.in/dashboard/dashboard/",
+      "view": "accounts",
+      "layout": "mobile",
+      "title": "Dashboard",
+      "holdings": {
+        "holdings": [
+          {
+            "ref": "t1-unreadable",
+            "kind": "nps_scheme",
+            "label": "NPS scheme",
+            "valuePaise": null,
+            "units": 0,
+            "priceMicros": 0
+          }
+        ]
+      }
+    },
+    {
+      "file": "mobile/change-password.html",
+      "url": "https://nps.kfintech.in/Security/ChangePassword",
+      "view": "security_prompt",
+      "layout": "mobile",
+      "title": "Change Password"
+    },
+    {
+      "file": "mobile/unknown.html",
+      "url": "https://nps.kfintech.in/Error/Index",
+      "view": "unknown",
+      "layout": "mobile",
+      "title": "Error"
+    }
+  ]
+}
