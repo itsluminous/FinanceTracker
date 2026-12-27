@@ -33,7 +33,6 @@ import {
   providersIn,
   type LoginMode,
   type ProviderEntry,
-  type ProviderYield,
   type SecretField,
 } from '@/lib/providers/registry';
 import { PAGES } from '@/lib/routes';
@@ -42,15 +41,6 @@ import { capHoldFor, holdCapOnDelete, policyToKeep, type CapHold } from '@/lib/r
 import { MAX_FIELD_BYTES, toSecretRow, type SecretRowColumns, type UnlockedVault } from '@/lib/vault';
 
 const LABEL_MAX = 100;
-
-const YIELD_TEXT: Record<ProviderYield, MessageKey> = {
-  bank_balance: 'providers.yield.bankBalance',
-  fixed_deposit: 'providers.yield.fixedDeposit',
-  holding_value: 'providers.yield.holdingValue',
-  units: 'providers.yield.units',
-  nav: 'providers.yield.nav',
-  maturity: 'providers.yield.maturity',
-};
 
 function dbErrorText(error: DbErrorCode): string {
   if (error === 'network') return t('accounts.error.network');
@@ -534,15 +524,6 @@ function savedLine(login: ProviderLogin, provider: ProviderEntry | null): string
   return t('accounts.missingFields', { fields: missing.map((s) => t(s.label)).join(', ') });
 }
 
-function readsLine(login: ProviderLogin, provider: ProviderEntry | null): string {
-  if (login.holdings.length > 0) {
-    return t('accounts.reads', { items: login.holdings.map((h) => (h.ref ? `${h.label} (${h.ref})` : h.label)).join(', ') });
-  }
-  if (!provider) return t('accounts.readsNothing');
-  if (provider.reader === 'planned') return t('accounts.readerPlanned');
-  return t('accounts.willRead', { items: provider.yields.map((y) => t(YIELD_TEXT[y])).join(', ') });
-}
-
 /** For a provider read only in part: the categories its reader leaves to be typed in. */
 export function typedTooLine(provider: ProviderEntry): string {
   // A title inside a sentence: "Bonds" reads "bonds", "US stocks" stays as it is.
@@ -565,7 +546,7 @@ function LoginCard({ login, db, onEdit, onDelete }: { login: ProviderLogin; db: 
             {name} <span className="font-normal text-muted-foreground">{login.label}</span>
           </p>
           <p className="text-sm text-muted-foreground">{savedLine(login, provider)}</p>
-          <p className="text-sm text-muted-foreground">{readsLine(login, provider)}</p>
+          {provider?.reader === 'planned' ? <p className="text-sm text-muted-foreground">{t('accounts.readerPlanned')}</p> : null}
           {provider && provider.reader === 'ported' && (provider.typedCategories ?? []).length > 0 ? (
             <p className="text-sm text-muted-foreground">{typedTooLine(provider)}</p>
           ) : null}

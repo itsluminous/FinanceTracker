@@ -11,6 +11,10 @@ Rename this file to the version you tag, for example `0.2.0.md`, before you push
 - A login that needs a field not saved yet says so, and names Settings, Accounts.
 - A failed login now skips the next refresh only when the site may have counted it as a login try: the site turned it down, its OTP step failed, the site showed its security prompt, or the login stopped after your login details may have been sent. A page that did not load, a field that is not saved, or a CAPTCHA skipped before anything was typed no longer needs "I checked. Try this login again".
 
+## Settings
+
+- Settings, Accounts no longer lists the accounts each login reads or their internal ids. A card shows the login, whether its details are saved, how it logs in, and Edit and Delete.
+
 ## Before you install
 
 This release needs no database change.

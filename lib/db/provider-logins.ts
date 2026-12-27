@@ -10,14 +10,6 @@ import { fail, ok, toErrorCode, type Db, type DbResult } from '@/lib/db/types';
  * secret is decrypted only when the Android host types it into the provider's
  * page (phase 2).
  */
-export interface LoginHolding {
-  id: string;
-  category: string;
-  kind: string;
-  label: string;
-  ref: string | null;
-}
-
 export interface ProviderLogin {
   id: string;
   provider: string;
@@ -26,7 +18,6 @@ export interface ProviderLogin {
   /** How the refresh logs in (provider_logins.login_mode). Settings saves a new login at defaultLoginMode (filling where offered); a row made any other way gets the column default, user_types. */
   loginMode: LoginMode;
   savedFields: SecretField[];
-  holdings: LoginHolding[];
 }
 
 interface LoginRow {
@@ -55,23 +46,12 @@ export async function listProviderLogins(db: Db, userId: string): Promise<DbResu
     const rows = (logins.data ?? []) as LoginRow[];
     if (rows.length === 0) return ok([]);
     const ids = rows.map((r) => r.id);
-    const [secrets, holdings] = await Promise.all([
-      db.from('provider_login_secrets').select('login_id, field').eq('user_id', userId).in('login_id', ids),
-      db.from('holdings').select('id, provider_login_id, category, kind, label, ref').in('provider_login_id', ids),
-    ]);
+    const secrets = await db.from('provider_login_secrets').select('login_id, field').eq('user_id', userId).in('login_id', ids);
     if (secrets.error) return fail(toErrorCode(secrets.error));
-    if (holdings.error) return fail(toErrorCode(holdings.error));
     const fields = new Map<string, SecretField[]>();
     for (const s of (secrets.data ?? []) as { login_id: string; field: string }[]) {
       if (!isSecretField(s.field)) continue;
       fields.set(s.login_id, [...(fields.get(s.login_id) ?? []), s.field]);
-    }
-    const reads = new Map<string, LoginHolding[]>();
-    for (const h of (holdings.data ?? []) as (LoginHolding & { provider_login_id: string })[]) {
-      reads.set(h.provider_login_id, [
-        ...(reads.get(h.provider_login_id) ?? []),
-        { id: h.id, category: h.category, kind: h.kind, label: h.label, ref: h.ref },
-      ]);
     }
     return ok(
       rows.map((r) => ({
@@ -81,7 +61,6 @@ export async function listProviderLogins(db: Db, userId: string): Promise<DbResu
         memberId: r.member_id,
         loginMode: loginModeOf(r.login_mode),
         savedFields: fields.get(r.id) ?? [],
-        holdings: reads.get(r.id) ?? [],
       })),
     );
   } catch (e) {
