@@ -1,72 +1,67 @@
-# Findings: login modes for every provider with a reader
+# Findings: login cards in Settings, Accounts
 
 ## Outcome
+kupraki asked for the extra text under each login in Settings, Accounts to go. It is gone for every provider.
 
-Eight more providers now offer "Fill my login, I tap Login" in the Add dialog and under "Logs in:" with Change. The screens are unchanged. New logins start at filling, and existing logins keep their mode. **Status: on GitHub main.** kupraki said "Push to main now"; pf-login-modes-all was merged with origin/main (bf9d9d2, no conflicts) and pushed as f37e8f4, a fast-forward with no force and no PR. Any failed login is also skipped until kupraki clears it.
+Before this change, a card listed every account its login reads, with the internal id of each in brackets. For example: "Reads HDFC Bank savings (hdfc.sb-preview-0001), ...". A login with no reader yet showed "Reads nothing yet." instead. Now a card shows only what a person reads or acts on:
 
-| Provider | Highest mode | Why not higher |
-|---|---|---|
-| HDFC, PNB | Fully automatic | Unchanged |
-| EPFO | Fill | OTP is six separate boxes; refusal page not captured |
-| SBI | Fill | Same as EPFO |
-| ICICI | Fill | Invisible reCAPTCHA can raise a picture puzzle |
-| MF Central | Fill | reCAPTCHA, then a security question |
-| Protean CRA | Fill | A terms checkbox the engine cannot tick |
-| Canara, Zerodha | Fill | No captured wrong-password page |
-| Tata AIA | Fill, username only | Date of birth is not in the vault |
-| Groww | Typing | The vault's password field holds the PIN; the login password is not saved |
+- the provider and the login's name;
+- "All details saved." or "Not saved: ...";
+- "Logs in:" with Change, and the pause line after a security prompt;
+- for Groww, what to add by hand;
+- for a login the app cannot read yet, how to count it;
+- Edit and Delete.
 
-## Cause
+The worker also removed what the Reads line used and nothing else does:
 
-Before this change only HDFC and PNB offered a mode above typing. For the other providers, the engine's filling mode drove every page after the fill itself. That ends the login as layout_changed on a six-box OTP (EPFO, SBI) or a reCAPTCHA (ICICI, MF Central). The new adapter flag `handsOverAfterFill` makes the engine fill once, tap nothing, and wait for the person to finish on the page. The Groww adapter mapped the saved PIN onto Groww's login password; that mapping is removed.
+- the holdings query in lib/db/provider-logins.ts;
+- the `yields` data in lib/providers/registry.ts;
+- 9 locale keys.
 
-## Confidence and falsifier
+docs/release-notes/next.md gets a Settings entry.
 
-HIGH for the fill on all eight.
+The work is in four local commits, none of them pushed:
 
-- LIVE: on HEAD, each adapter's `loginForm`, run on kupraki's real sign-in page, names exactly the saved fields. Each selector matches one element, and each password box is `type=password`. The pages were read locally, one provider per call. Nothing from them is in git, fixtures, logs or evidence.
-- LIVE: dev-preview runs on made-up vault entries and stand-in pages filled EPFO and Zerodha, tapped nothing, and finished once the person did the rest. HDFC still finishes in Fully automatic.
-- LIVE: every ci.yml step that runs locally exits 0 on the pushed merge f37e8f4, with 2654 tests passing; `out/index.html` and check-export pass. Each fix was red on the code before it. The secrets check and the push-only APK job run on GitHub.
-- INFERRED: the Android WebView does the same. It was not driven, and the fake host stands in for it.
+- 28718b6 adds a dev-only preview seed;
+- b8719ba is the fix;
+- e8dde06 and 1e9108a are the review fixes.
 
-The falsifier: a real sign-in page where a selector matches no element or two, or where the password box is not `type=password`. In that case the engine types nothing and the person types the login.
+## Confidence
+High.
 
-## Recommendation
+- The new test (`__tests__/settings/login-card-text.test.tsx`) renders the real Accounts screen with made-up logins. It fails on the old code and passes on the new.
+- All CI lanes pass on the committed tree.
+- The screenshots at phone and desktop width, in light and dark, show the cards without the Reads line.
 
-Watch the GitHub CI run on f37e8f4. Revisit Fully automatic per provider only once that provider's wrong-password and wrong-CAPTCHA pages are captured.
+## Falsifier status
+The change would be wrong if:
 
-## Decisions to evaluate
+1. a card still showed a Reads line or an internal id;
+2. a line a person needs had gone;
+3. something else had depended on what was removed.
 
-- The hand-over flag. Fully automatic on these providers runs as filling and never taps Login.
-- Tata AIA fills the username only. Groww stays at typing.
-- No migration. The fill-by-default test now pins the shipped list (HDFC, PNB).
-- The engine types a field only into exactly one match, and the password only into a password box, while the address is the sign-in page. It checks this on the page it reads and again on the page it types on. MF Central fills only on /investor/signin.
-- A page with no form yet is waited for, as on MF Central's intro. A form that fails the checks above is given up after three tries.
-- A quick login within one poll of the fill still fails as a session left open (fails closed).
+What the worker checked:
 
-Details: DECISIONS.md, "Decisions: login modes for every provider with a reader".
+- Point 1: the new test checks the text of every card for "Reads", "Will read" and the preview's ids. It found none.
+- Point 2: the test checks for the name, the saved line, "Logs in", the pause line, Edit and Delete. All are there.
+  - Two other tests wait for "All details saved.", so that line stays.
+  - "I checked. Try this login again" was never on this card. It belongs to the refresh panel and dialog, which this change does not touch.
+- Point 3: the full test suite, typecheck and build all pass, and grep finds no reference left.
+
+None of the three held. The falsifier was not met.
 
 ## Open questions
+- A login for a provider that is no longer in the app shows the raw provider key as its name ("old_bank"). Screen readers also announce that key on its buttons. This was already so before the change. Default taken: leave it as it is.
+- The line for a login the app cannot read yet was part of the old Reads slot. It stays, in a shorter form, because it is the only line that says how to count that login's balance. Default taken: keep it.
 
-- Answered by kupraki on 21 Dec 2026: existing logins of the eight keep their mode ("Keep existing logins as they are"). No migration.
-- Fully automatic for any of the eight, once its refusal pages are captured?
-- Answered by kupraki on 21 Dec 2026: any failed login, of any provider, is now skipped until kupraki taps "I checked. Try this login again" (6b22ee8, 877bd21). A cancelled run, a locked vault and a provider with no reader do not count. Superseded on 26 Dec 2026: only a login the site may have counted is skipped (DECISIONS.md, `login_unconfirmed`).
+## Decisions to evaluate
+- The Reads line, its 9 strings, the holdings query and the registry `yields` are removed. If overruled, they come back from 4302a53.
+- The Groww line now starts "This login does not read ..." instead of "It does not read ...". The old "It" pointed back to the removed sentence.
+- The "cannot read yet" line now shows for every such login. Before, it showed only when the login read nothing.
+- A login whose provider is gone no longer says "Reads nothing yet." It keeps "This provider is not in the app any more. You can delete the login."
+- A dev-only seed of made-up logins was added for /dev/preview and for the test. It is excluded from the build, and check-export confirms that.
 
-## Evidence
-
-- Provider table and inventory: local notes only. The real-page runs are in local logs.
-- `zerodha-after-fill.png`, `zerodha-after-finished.png`, `epfo-after-fill.png`, `epfo-after-finished.png`, `login-handover-zerodha-epfo.mp4` (39 s, H.264).
-- `settings-accounts-after.png`, `settings-change-epfo-after.png`, `settings-change-sheet-epfo-after.png`, `settings-change-sheet-hdfc-after.png`.
-- `hdfc-fill-default.png`, `hdfc-auto-finished.png`, `hdfc-auto-unchanged.png`.
-- `login-modes-before-after.txt`: offered and default modes per provider, before and after.
-- `ci-results.txt`. `code-review.md`: Series L, 3 rounds, clean on L3; Series F, 2 rounds, clean on F2.
-
-## Residuals
-
-- The Android WebView was not driven. The native fill takes the first match of a selector, so the one-match check runs one read earlier than the typing.
-- The EPFO stand-in page has no OTP step, so its video ends at the home page.
-- No "before" screenshot of the Add dialog was captured. The before state is the registry diff in `login-modes-before-after.txt`.
-- The local EPFO and ICICI capture tests fail with ENOENT here (a capture file is missing). CI skips them.
-- `verify_20261224_logins_fill_by_default.sql` holds only right after that migration. Once an EPFO or other login is saved at filling, its "no other provider" row reads false. The migration files were not edited.
-- The failed-login block lives in the run history (the last 7 days). A login with no refresh at all for 7 days is tried again. A clear made on one device holds there; another device still skips the login until it is cleared there too or a login is done.
-- Dev-preview page nits: contrast, landmarks and no status role. These match the sibling dev pages. Pre-existing: no warning near the end of the 5 minutes.
+## Review and checks
+- The adversarial review ran 3 rounds and passed at round 2 (code-review.md). Its only blocking finding, the unused `yields`, is fixed.
+- The worker ran all CI lanes on the committed tree, and each lane's log is captured. vault-ui.test.tsx failed once on timing, in a file this change does not touch. It passed alone three times and passed on the rerun (DECISIONS.md, Gate facts).
+- The screenshots and the test use made-up data only. Nobody read .env.local. The live Supabase project and the main checkout were not touched.
