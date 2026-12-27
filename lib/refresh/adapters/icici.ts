@@ -329,7 +329,11 @@ function classifyView(doc: Document): View {
   return doc.querySelector(SEL.overview) ? 'home' : 'unknown';
 }
 
-/** Undrawn by its markup: the hidden attribute, or an inline display none, visibility hidden or collapse, or opacity 0. */
+/**
+ * Undrawn by its markup: the hidden attribute, or an inline display none, visibility hidden or
+ * collapse, or opacity 0. Kept here rather than in dom.ts: dom.ts's rules also count aria-hidden and
+ * inert, and every adapter uses them, so the puzzle's own rule does not change theirs.
+ */
 function undrawn(el: Element): boolean {
   if (el.hasAttribute('hidden')) return true;
   const s = (el.getAttribute('style') ?? '').replace(/\s+/g, '').toLowerCase();
@@ -421,9 +425,9 @@ export function makeIciciAdapter(site: IciciSite): ProviderAdapter {
         // During a read this is ICICI's login page again: the engine fails the step as session_lost.
         case 'login':
           // Auto only: the puzzle is the person's (the engine hands the page over). While ICICI checks
-          // the login the app sent (both fields disabled) the page is not one to act on: the engine's
-          // bounded waits for a page after a submit apply, and a check that never ends stops the
-          // login. In user_types and autofill the person signs in and the engine waits on the URL, as
+          // a login (both fields disabled, seen only after Login) the page is not one to act on: the
+          // engine's bounded waits for a page after a submit apply, a check that never ends stops the
+          // login, and one before anything was sent stops it with nothing typed (layout_changed). In user_types and autofill the person signs in and the engine waits on the URL, as
           // before; during a read the login page is session_lost, as before.
           if (goal.kind === 'login' && goal.mode === 'auto' && !puzzleShows(doc) && isBusy(doc)) return { type: 'blocked', reason: 'unknown_page' };
           return { type: 'needs_user', kind: 'login' };

@@ -1446,12 +1446,14 @@ export class RefreshEngine {
     if (afterSubmit) ctx.puzzleSeen = true;
     this.act(ctx, 'Wait for the picture puzzle');
     await this.waitOnPage(ctx, 'login', r.state, this.loginDeadline(ctx), (x) => !this.puzzleShows(ctx, x), 'solve_puzzle');
-    // Said at once, so the live line never repeats the puzzle once it is gone.
-    this.act(ctx, afterSubmit ? 'Wait for the site to answer' : 'Back to the login form');
+    // Before any submit the next round fills and taps as usual, and says so.
     if (!afterSubmit) return;
     await this.settle(ctx);
     const now = await this.read(ctx);
-    if (SAME(now.state, r.state) && !this.puzzleShows(ctx, now)) await this.awaitResponse(ctx, now.state, (x) => this.puzzleShows(ctx, x));
+    if (SAME(now.state, r.state) && !this.puzzleShows(ctx, now)) {
+      this.act(ctx, 'Wait for the site to answer');
+      await this.awaitResponse(ctx, now.state, (x) => this.puzzleShows(ctx, x));
+    }
   }
 
   /**

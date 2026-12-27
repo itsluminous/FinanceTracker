@@ -159,6 +159,31 @@ describe('ICICI, fully automatic', () => {
     const summary = await r.run();
     expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
     expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
+    // The live line moves on from the puzzle once it is gone: it says the app waits for ICICI.
+    const said = r.events.flatMap((e) => (e.type === 'action' ? [e.description] : []));
+    const puzzleAt = said.indexOf('Wait for the picture puzzle');
+    expect(puzzleAt).toBeGreaterThanOrEqual(0);
+    expect(said.slice(puzzleAt + 1)).toContain('Wait for the site to answer');
+  });
+
+  it('a puzzle already up before anything is typed is handed over, then the app fills and taps Login as usual', async () => {
+    const before = read('desktop/login-puzzle.html').html.replace(/ disabled="true"/g, '').replace(/<ngb-modal-window[\s\S]*?<\/ngb-modal-window>\n?/, '').replace(/<app-new-loader>[\s\S]*?<\/app-new-loader>\n?/, '');
+    const r = adapterRig({
+      adapter: iciciAdapter,
+      host: (c) => {
+        const h = autoHost(c, 'icici:busy');
+        (h as unknown as Internals).cfg.pages[ICICI.login] = { html: before, title: 'ICICI Bank- Net Banking' };
+        return h;
+      },
+      logins: [iciciLogin(LOGIN_ID, { loginMode: 'auto' })],
+    });
+    once(r.clock, () => r.host.currentUrl === ICICI.login, () => void r.clock.sleep(10_000).then(() => r.host.pageMorph('icici:login-again')));
+    once(r.clock, () => showing(r.host, 'icici:busy'), () => route(r.clock, r.host, ICICI.overview, 3000));
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(loginPrompts(r.events)).toEqual(['login:solve_puzzle:false']);
+    expect(fills(r.host)).toEqual([SEL.username, SEL.password]);
+    expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
   });
 
   it('ICICI checking for longer than the answer wait is waited on once more, then the overview is read', async () => {
@@ -273,7 +298,7 @@ describe('ICICI puzzle and busy pages (adapter)', () => {
     const one = page('desktop/login-again.html');
     one.doc.querySelector(SEL.username)?.setAttribute('disabled', 'true');
     expect(iciciAdapter.next({ kind: 'login', mode: 'auto' }, one, iciciAdapter.classify(one))).toEqual({ type: 'needs_user', kind: 'login' });
-    // Only in auto, after the app's own submit: in typing and filling the person signs in and the
+    // Only in auto: in typing and filling the person signs in and the
     // engine waits on the URL, and during a read the login page is a lost session, as before.
     for (const mode of ['user_types', 'autofill'] as const) expect(iciciAdapter.next({ kind: 'login', mode }, busy, iciciAdapter.classify(busy))).toEqual({ type: 'needs_user', kind: 'login' });
     expect(iciciAdapter.next({ kind: 'read', target: { kind: 'balances' } as never }, busy, iciciAdapter.classify(busy))).toEqual({ type: 'needs_user', kind: 'login' });

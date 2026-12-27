@@ -14,7 +14,9 @@ describe('dev page /dev/refresh-login-modes stand-in frame', () => {
 
   it('runs no script and drops every frame src and link', () => {
     expect(src).toContain('sandbox="allow-same-origin"');
-    expect(src).not.toContain('allow-scripts"');
+    expect(src).not.toMatch(/sandbox="[^"]*allow-scripts/);
+    // One frame element in the page's JSX (the other match is the src-stripping regex).
+    expect(src.match(/^\s*<iframe\b/gm)).toHaveLength(1);
     expect(src).toContain(".replace(/(<iframe\\b[^>]*?)\\ssrc=/gi, '$1 data-src=')");
     expect(src).toContain(".replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '')");
   });

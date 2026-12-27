@@ -90,7 +90,6 @@ export const ENGINE_PHRASES: readonly string[] = [
   'Wait for the password field',
   'Wait for the picture puzzle',
   'Wait for the site to answer',
-  'Back to the login form',
   'Fill username',
   'Fill password',
   'Fill login password',
