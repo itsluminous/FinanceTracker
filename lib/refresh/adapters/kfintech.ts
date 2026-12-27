@@ -2,9 +2,9 @@
  * KFintech CRA's NPS subscriber site (nps.kfintech.in).
  *
  * Everything KFintech-specific lives in this file: when KFintech changes a page, the fix belongs here
- * and in __fixtures__/kfintech. kupraki asked for NPS only (2026-12-27): KFintech's mutual fund site
- * is another site with another login, and this reader never opens it. The pages were learned in one
- * session kupraki signed in to himself, on a phone (Chrome). The saved pages stay outside the repo and
+ * and in __fixtures__/kfintech. The reader is NPS only: KFintech's mutual fund site is another site
+ * with another login, and this reader never opens it. The pages were learned in one session the
+ * account holder signed in to, on a phone (Chrome). The saved pages stay outside the repo and
  * are checked there by __tests__/kfintech-capture.local.test.ts; __fixtures__/kfintech holds
  * hand-written pages in their shape:
  *
@@ -62,7 +62,7 @@ const POST_LOGIN_PATHS = [DASHBOARD_PATH, STATEMENT_PATH];
 /** Where KFintech sends an expired password (answer code 109). Never the menu's own Change Password. */
 const SECURITY_PATHS = [/^\/security\/changepassword\/?$/i];
 
-/** Selectors, all from the real pages (2026-12-27). One place to change when KFintech changes its markup. */
+/** Selectors, all from the real pages. One place to change when KFintech changes its markup. */
 const SEL = {
   // Sign-in: the form is posted by the Login button's script. PAN mode renames the fields.
   loginForm: 'form.login-form',

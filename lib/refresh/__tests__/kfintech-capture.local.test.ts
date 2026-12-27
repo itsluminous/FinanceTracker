@@ -1,8 +1,8 @@
 /**
- * KFintech's real pages, checked on kupraki's machine only. They stay in his private folder (never
+ * KFintech's real pages, checked on the account holder's machine only. They stay in a private folder (never
  * in git) and this file reads them from KFINTECH_CAPTURE_DIR, for example:
  *
- *   KFINTECH_CAPTURE_DIR=~/repo/PersonalFinance-private/kfintech npx vitest run lib/refresh/__tests__/kfintech-capture.local.test.ts
+ *   KFINTECH_CAPTURE_DIR=~/repo/kfintech-capture npx vitest run lib/refresh/__tests__/kfintech-capture.local.test.ts
  *
  * Unset, everything here is skipped. The pages are not scrubbed, so every check passes or fails on a
  * yes or a count: failures name the file and the check, never page text or a value, and nothing here
@@ -61,7 +61,7 @@ describeLocalCapture('KFINTECH_CAPTURE_DIR', 'KFintech reader on the real pages'
     const c = kfintechAdapter.classify(p);
     expect(kfintechAdapter.otpForm(p, c)).toEqual({ input: SEL.otpInput, submit: SEL.otpVerify });
     expect(kfintechAdapter.next({ kind: 'login', mode: 'auto' }, p, c)).toEqual({ type: 'needs_user', kind: 'otp' });
-    // kupraki pressed OK before the page was saved: draw the same alert open, as sweetalert does.
+    // OK was pressed before the page was saved: draw the same alert open, as sweetalert does.
     const alerts = p.doc.querySelectorAll(SEL.alert);
     expect(alerts.length).toBe(1);
     alerts[0].classList.remove('hideSweetAlert');

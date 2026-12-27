@@ -266,8 +266,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     reader: 'ported',
   },
   {
-    // KFintech CRA's NPS subscriber site (the session kupraki signed in to on 2026-12-27). NPS only
-    // (kupraki, 2026-12-27): KFintech's mutual fund site is another site with another login. PRAN,
+    // KFintech CRA's NPS subscriber site, learned from one signed-in session. NPS only: KFintech's
+    // mutual fund site is another site with another login. PRAN,
     // password and CAPTCHA, then an OTP on a page of its own, which opens with an alert saying the
     // OTP was sent. In autofill the app types the PRAN and password; the person does the rest.
     // Fully automatic asks the CAPTCHA and the OTP in the app, taps OK on that alert only, and taps

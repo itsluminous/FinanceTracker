@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 Writes the KFintech NPS fixture pages: hand-written HTML in the shape of KFintech's subscriber site
-(the tags, ids, classes, table layout and labels the reader's selectors read, from the session
-kupraki signed in to on 2026-12-27), with a made-up name, schemes, units, NAVs and amounts. No real
-page and no value from one is in this folder: real pages never go into git (kupraki, 2026-12-17).
-They are checked only on kupraki's machine by kfintech-capture.local.test.ts.
+(the tags, ids, classes, table layout and labels the reader's selectors read, from one signed-in
+session), with a made-up name, schemes, units, NAVs and amounts. No real page and no value from one
+is in this folder: real pages never go into git. They are checked only on the account holder's
+machine by kfintech-capture.local.test.ts.
 
 The alert wordings for a refused password, a wrong CAPTCHA, a locked login and a wrong OTP were
 never seen: they are made up, and the reader stops on any wording it does not know.
@@ -394,7 +394,7 @@ LOGIN_TITLE = 'NPS KFintech | National Pension System - Subscriber Login'
 OTP_TITLE = 'NPS KFintech | OTP Verification'
 EXPECTED = {
     'provider': 'kfintech',
-    '_synthetic': 'mobile/ holds SYNTHETIC pages written by make-synthetic.py in the shape of KFintech\'s NPS subscriber pages (the session kupraki signed in to on 2026-12-27, Chrome on a phone): the same tags, ids, classes and table layout, with a made-up name, schemes, units, NAVs and amounts. The refusal, wrong-CAPTCHA, locked and wrong-OTP alert wordings were never seen and are made up. No real page is in the repository, not even a scrubbed one (kupraki, 2026-12-17). The real pages are checked on kupraki\'s machine only, by kfintech-capture.local.test.ts.',
+    '_synthetic': 'mobile/ holds SYNTHETIC pages written by make-synthetic.py in the shape of KFintech\'s NPS subscriber pages (one signed-in session, Chrome on a phone): the same tags, ids, classes and table layout, with a made-up name, schemes, units, NAVs and amounts. The refusal, wrong-CAPTCHA, locked and wrong-OTP alert wordings were never seen and are made up. No real page is in the repository, not even a scrubbed one. The real pages are checked on the account holder\'s machine only, by kfintech-capture.local.test.ts.',
     'fixtures': [
         entry('login.html', LOGIN_URL, 'login', LOGIN_TITLE),
         # Where Logout lands: the sign-in page again, at its lower-case address.

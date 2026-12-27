@@ -1,6 +1,6 @@
 {
   "provider": "kfintech",
-  "_synthetic": "mobile/ holds SYNTHETIC pages written by make-synthetic.py in the shape of KFintech's NPS subscriber pages (the session kupraki signed in to on 2026-12-27, Chrome on a phone): the same tags, ids, classes and table layout, with a made-up name, schemes, units, NAVs and amounts. The refusal, wrong-CAPTCHA, locked and wrong-OTP alert wordings were never seen and are made up. No real page is in the repository, not even a scrubbed one (kupraki, 2026-12-17). The real pages are checked on kupraki's machine only, by kfintech-capture.local.test.ts.",
+  "_synthetic": "mobile/ holds SYNTHETIC pages written by make-synthetic.py in the shape of KFintech's NPS subscriber pages (one signed-in session, Chrome on a phone): the same tags, ids, classes and table layout, with a made-up name, schemes, units, NAVs and amounts. The refusal, wrong-CAPTCHA, locked and wrong-OTP alert wordings were never seen and are made up. No real page is in the repository, not even a scrubbed one. The real pages are checked on the account holder's machine only, by kfintech-capture.local.test.ts.",
   "fixtures": [
     {
       "file": "mobile/login.html",
