@@ -26,7 +26,6 @@ export type SecretField = (typeof SECRET_FIELDS)[number];
 export type ProviderMethod = 'webview' | 'statement' | 'manual';
 export type LoginMode = 'user_types' | 'autofill' | 'auto';
 export type ProviderNeed = 'otp' | 'captcha';
-export type ProviderYield = 'bank_balance' | 'fixed_deposit' | 'holding_value' | 'units' | 'nav' | 'maturity';
 
 /** A registry category: one heading in Settings > Accounts, covering one or more value categories. */
 export interface ProviderCategory {
@@ -68,7 +67,6 @@ export interface ProviderEntry {
   loginAttemptLimit: number;
   maxCaptchaAttempts: number;
   needs: readonly ProviderNeed[];
-  yields: readonly ProviderYield[];
   /** For statement: accepted files, a password hint (never the password) and the parser. Unused so far. */
   statement: null;
   reader: ReaderStatus;
@@ -111,19 +109,6 @@ const DATE_OF_BIRTH: SecretFieldSpec = { field: 'date_of_birth', label: 'provide
 
 const field = (base: SecretFieldSpec, label: MessageKey): SecretFieldSpec => ({ ...base, label });
 
-const YIELDS: Record<string, readonly ProviderYield[]> = {
-  banks: ['bank_balance', 'fixed_deposit'],
-  ppf: ['holding_value'],
-  nps: ['holding_value', 'units'],
-  epf: ['holding_value'],
-  mutual_funds: ['holding_value', 'units'],
-  stocks: ['holding_value', 'units'],
-  gold: ['holding_value', 'units'],
-  bonds: ['holding_value', 'maturity'],
-  us_stocks: ['holding_value', 'units'],
-  endowment: ['holding_value'],
-};
-
 /**
  * A provider with no reader yet. No origins and no login page, so nothing can load for it, and
  * the limits are zero. Its reader fills these in from the provider's real pages.
@@ -142,7 +127,6 @@ function planned(id: string, categories: readonly string[], displayName: string,
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: [],
-    yields: [...new Set(categories.flatMap((c) => YIELDS[c] ?? []))],
     statement: null,
     reader: 'planned',
   };
@@ -165,7 +149,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 3,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
-    yields: ['bank_balance', 'fixed_deposit'],
     statement: null,
     reader: 'ported',
   },
@@ -192,7 +175,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
-    yields: ['bank_balance', 'fixed_deposit'],
     statement: null,
     reader: 'ported',
   },
@@ -213,7 +195,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
-    yields: ['bank_balance', 'fixed_deposit'],
     statement: null,
     reader: 'ported',
   },
@@ -232,7 +213,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 3,
     maxCaptchaAttempts: 2,
     needs: ['otp', 'captcha'],
-    yields: ['bank_balance', 'fixed_deposit'],
     statement: null,
     reader: 'ported',
   },
@@ -252,7 +232,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
-    yields: ['bank_balance', 'fixed_deposit'],
     statement: null,
     reader: 'ported',
   },
@@ -283,7 +262,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['captcha'],
-    yields: ['holding_value', 'units'],
     statement: null,
     reader: 'ported',
   },
@@ -307,7 +285,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
-    yields: ['holding_value'],
     statement: null,
     reader: 'ported',
   },
@@ -331,7 +308,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
-    yields: ['holding_value', 'units'],
     statement: null,
     reader: 'ported',
     typedCategories: ['bonds', 'us_stocks'],
@@ -353,7 +329,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
-    yields: ['holding_value', 'units'],
     statement: null,
     reader: 'ported',
   },
@@ -375,7 +350,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp', 'captcha'],
-    yields: ['holding_value', 'units'],
     statement: null,
     reader: 'ported',
   },
@@ -406,7 +380,6 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     loginAttemptLimit: 0,
     maxCaptchaAttempts: 0,
     needs: ['otp'],
-    yields: ['holding_value', 'units'],
     statement: null,
     reader: 'ported',
   },

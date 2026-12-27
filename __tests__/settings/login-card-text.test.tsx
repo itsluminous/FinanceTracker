@@ -16,7 +16,7 @@ import { SettingsShell } from '@/components/settings/settings-shell';
 import { AccountsSettings } from '@/components/settings/accounts-settings';
 import { VaultProvider } from '@/components/vault/vault-provider';
 import { FakeSupabase, memoryStorage } from '@/lib/dev-preview/fake-supabase';
-import { PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
+import { PREVIEW_LOGIN_IDS, PREVIEW_PASSWORD, previewSeed } from '@/lib/dev-preview/preview-data';
 import { listProviderLogins } from '@/lib/db/provider-logins';
 import type { Db } from '@/lib/db/types';
 import { blockNetwork } from '@/lib/refresh/testing/network-guard';
@@ -24,6 +24,7 @@ import { blockNetwork } from '@/lib/refresh/testing/network-guard';
 blockNetwork();
 
 let fake: FakeSupabase;
+const OLD_LOGIN = '00000000-0000-4000-8000-000000499999';
 
 beforeEach(async () => {
   vi.stubGlobal(
@@ -36,7 +37,13 @@ beforeEach(async () => {
   );
   localStorage.clear();
   sessionStorage.clear();
-  fake = new FakeSupabase(memoryStorage(), () => previewSeed({ history: true, typed: true, logins: true }));
+  fake = new FakeSupabase(memoryStorage(), () => {
+    const seed = previewSeed({ history: true, typed: true, logins: true });
+    // A login saved for a provider the app no longer has, which once read "Reads nothing yet."
+    const hdfc = seed.provider_logins!.find((l) => l.id === PREVIEW_LOGIN_IDS.hdfc)!;
+    seed.provider_logins!.push({ ...hdfc, id: OLD_LOGIN, provider: 'old_bank', label: 'Old' });
+    return seed;
+  });
   const { data } = await fake.auth.signInWithPassword({ email: 'asha@example.com', password: PREVIEW_PASSWORD });
   session.db = fake as unknown as Db;
   session.user = { id: (data as { user: { id: string } }).user.id, email: 'asha@example.com' };
@@ -61,7 +68,7 @@ function renderAccounts() {
 
 /** The card (list item) that holds a login's Edit button. */
 async function card(login: string): Promise<HTMLElement> {
-  const edit = await screen.findByRole('button', { name: `Edit ${login}` }, { timeout: 10_000 });
+  const edit = await screen.findByRole('button', { name: `Edit ${login}` }, { timeout: 4_000 });
   return edit.closest('li') as HTMLElement;
 }
 
@@ -72,7 +79,6 @@ describe('Settings > Accounts login card', () => {
     const lists = screen.getAllByRole('list').map((l) => l.textContent ?? '').join('\n');
     expect(lists).not.toMatch(/\bReads\b/);
     expect(lists).not.toMatch(/Will read/);
-    expect(lists).not.toMatch(/Reads nothing/);
     // The made-up refs of Asha's HDFC accounts, and the account names the Reads line listed.
     expect(lists).not.toMatch(/hdfc\.(sb|fd)-preview/);
     expect(within(hdfc).queryByText(/HDFC Bank fixed deposit/)).toBeNull();
@@ -93,13 +99,21 @@ describe('Settings > Accounts login card', () => {
     expect(within(tata).getByText('Not saved: Date of birth (DD/MM/YYYY).')).toBeInTheDocument();
 
     const groww = await card('Groww, Investments');
-    expect(within(groww).getByText('It does not read bonds and US stocks. Add those under Accounts you type in.')).toBeInTheDocument();
+    expect(within(groww).getByText('This login does not read bonds and US stocks. Add those under Accounts you type in.')).toBeInTheDocument();
 
     const kotak = await card('Kotak Mahindra Bank, Salary');
-    expect(within(kotak).getByText(/Reading this provider is not built yet/)).toBeInTheDocument();
+    expect(within(kotak).getByText('The app cannot read this login yet. To count its balance now, add it under Accounts you type in.')).toBeInTheDocument();
 
     const pnb = await card('Punjab National Bank, Joint account');
-    expect(within(pnb).getByText(/after a security prompt on/)).toBeInTheDocument();
+    expect(await within(pnb).findByText(/after a security prompt on/)).toBeInTheDocument();
+  });
+
+  it('shows a login for a provider no longer in the app with only what to do about it', async () => {
+    renderAccounts();
+    await card('HDFC Bank, Savings');
+    const old = screen.getByText('This provider is not in the app any more. You can delete the login.').closest('li') as HTMLElement;
+    expect(old.textContent).not.toMatch(/Reads|Will read|nothing yet/);
+    expect(within(old).getByRole('button', { name: /^Delete / })).toBeInTheDocument();
   });
 
   it('no longer loads the holdings a login reads', async () => {

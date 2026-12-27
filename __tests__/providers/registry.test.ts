@@ -84,7 +84,6 @@ describe('provider registry', () => {
       expect(p.loginUrl).toBeNull();
       expect(p.maintenancePages).toEqual([]);
       expect(p.loginAttemptLimit).toBe(0);
-      expect(p.yields.length).toBeGreaterThan(0);
     }
   });
 
