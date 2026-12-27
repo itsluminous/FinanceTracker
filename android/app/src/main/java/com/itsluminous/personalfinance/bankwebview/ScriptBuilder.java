@@ -141,6 +141,27 @@ public final class ScriptBuilder {
             + "if(!formOk(el))return {e:'OUT_OF_SCOPE'};";
 
     /**
+     * Before a click: the field that holds focus loses it, as a person's tap on a button takes focus
+     * off the field typed last. A script click moves no focus, and pages built on Oracle JET (Canara)
+     * keep a field's value only once the field loses focus: the CAPTCHA or OTP typed last was never
+     * kept and the bank refused it (emulator runs of 2026-12-26). Only another element than the
+     * target, nor one inside it, nor one holding it (a focused dialog or menu around the button
+     * keeps focus on a tap, and a blur could close it), never the page body. In a page without focus (the watch-only bank
+     * view) the browser would fire no event, so the script sends a tap's blur and focusout; in a page
+     * with focus, a real blur. Then the click's checks again, since a blur listener can change the
+     * page: same document, no blocker showing, the target still connected and actionable.
+     */
+    static final String LEAVE =
+        "var pa=document.activeElement;"
+            + "if(pa&&pa!==el&&pa!==document.body&&pa.nodeType===1&&!el.contains(pa)&&!pa.contains(el)){"
+            + "if(document.hasFocus()){if(typeof pa.blur==='function')pa.blur();}"
+            + "else{pa.dispatchEvent(new FocusEvent('blur',{relatedTarget:el}));pa.dispatchEvent(new FocusEvent('focusout',{bubbles:true,relatedTarget:el}));}"
+            + "if(location.origin!==A.o||String(performance.timeOrigin)!==A.d)return {e:'PAGE_CHANGED'};"
+            + "for(var li=0;li<A.b.length;li++){var lm=document.querySelectorAll(A.b[li]);for(var lj=0;lj<lm.length;lj++){if(shows(lm[lj]))return {e:'PAGE_CHANGED'};}}"
+            + "if(!el.isConnected||!act(el))return {e:'NOT_ACTIONABLE'};"
+            + "if(!formOk(el))return {e:'OUT_OF_SCOPE'};}";
+
+    /**
      * Sets the value of one text field through the native setter and fires input, change and a
      * keyup with no key (pages that enable their submit button on a key release, as PNB's User ID
      * page does, see it as typed; no Enter or other key is sent, so nothing is submitted). The
@@ -175,6 +196,7 @@ public final class ScriptBuilder {
                 + "var el=document.querySelector(A.s);if(!el)return {e:'NOT_FOUND'};"
                 + "if(!act(el))return {e:'NOT_ACTIONABLE'};"
                 + "if(!formOk(el))return {e:'OUT_OF_SCOPE'};"
+                + LEAVE
                 + "el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});el.click();return {ok:true};";
         return wrap(args, true, body);
     }

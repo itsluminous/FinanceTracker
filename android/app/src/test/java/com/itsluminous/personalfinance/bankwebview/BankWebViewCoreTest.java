@@ -254,8 +254,42 @@ public class BankWebViewCoreTest {
         for (String banned : new String[] {"click(", "submit", "KeyboardEvent", "addEventListener", "A.v"}) {
             assertFalse(banned, focus.contains(banned));
         }
-        // Click is unchanged: it does not focus.
-        assertFalse(ScriptBuilder.click("https://bank.example", "1", "#a", b, ORIGINS).contains("FocusEvent"));
+        // Click does not focus its target (see clickLeavesTheFocusedFieldAsATapWould for the blur it sends).
+        assertFalse(ScriptBuilder.click("https://bank.example", "1", "#a", b, ORIGINS).contains("new FocusEvent('focus',"));
+    }
+
+    /**
+     * A tap on a button moves focus off the field typed last, and pages built on Oracle JET (Canara)
+     * keep a field's value only once the field loses focus. A script click moves no focus, so the
+     * CAPTCHA or OTP typed last was never kept and the bank refused it (emulator runs, 2026-12-26:
+     * after the app's fill and LOGIN the OTP component still held no value; typed and tapped by the
+     * person on the page, it was accepted).
+     */
+    @Test
+    public void clickLeavesTheFocusedFieldAsATapWould() {
+        List<String> b = Collections.singletonList(".modal");
+        String click = ScriptBuilder.click("https://bank.example", "1", "#a", b, ORIGINS);
+        String leave = ScriptBuilder.LEAVE;
+        assertTrue(click.contains(leave));
+        // After every check on the target, and before the click.
+        assertTrue(click.indexOf("if(!formOk(el))return {e:'OUT_OF_SCOPE'}") < click.indexOf(leave));
+        assertTrue(click.indexOf(leave) < click.indexOf("el.click()"));
+        // Only a field other than the target (nor inside it, nor around it) that holds focus; never the page body.
+        assertTrue(leave.contains("pa&&pa!==el&&pa!==document.body&&pa.nodeType===1&&!el.contains(pa)&&!pa.contains(el)"));
+        // A page without focus gets a tap's events (blur, then focusout); a page with focus a real blur.
+        int blur = leave.indexOf("new FocusEvent('blur',{relatedTarget:el})");
+        int focusout = leave.indexOf("new FocusEvent('focusout',{bubbles:true,relatedTarget:el})");
+        assertTrue(blur > 0 && focusout > blur);
+        assertTrue(leave.contains("pa.blur()"));
+        // Then the same checks as before the click: same document, no blocker showing, target still actionable.
+        int recheck = leave.indexOf("String(performance.timeOrigin)!==A.d");
+        assertTrue(recheck > focusout);
+        assertTrue(leave.indexOf("if(shows(lm[lj]))return {e:'PAGE_CHANGED'}") > recheck);
+        assertTrue(leave.contains("if(!el.isConnected||!act(el))return {e:'NOT_ACTIONABLE'};if(!formOk(el))return {e:'OUT_OF_SCOPE'};"));
+        // Nothing is typed or submitted by it, and no key is sent.
+        for (String banned : new String[] {"click(", "submit", "KeyboardEvent", "A.v", "focus()"}) {
+            assertFalse(banned, leave.contains(banned));
+        }
     }
 
     @Test
