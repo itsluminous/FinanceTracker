@@ -264,7 +264,7 @@
   "refresh.screen.needs_captcha": "Needs you: CAPTCHA",
   "refresh.screen.needs_otp": "Needs you: OTP",
   "refresh.screen.needs_login": "Needs you: log in on the page",
-  "refresh.screen.needs_puzzle": "Needs you: solve the puzzle on the page",
+  "refresh.screen.needs_puzzle": "Needs you: picture puzzle on the page",
   "refresh.screen.starting": "Starting",
   "refresh.screen.drawerNote": "The page below gets smaller while this is open.",
   "refresh.screen.showPage": "Show the page",

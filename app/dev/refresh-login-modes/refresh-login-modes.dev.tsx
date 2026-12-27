@@ -206,7 +206,7 @@ const SHAPES: Record<ShapeId, Shape> = {
         content: 'icici:puzzle',
         label: 'Solve the puzzle (as you)',
         act: (host) => {
-          host.pageMorph('icici:busy');
+          host.pageMorph('icici:busy-after-puzzle');
           host.pageNavigates(SHAPE_URLS.icici.overview, 2500);
         },
       },
@@ -226,7 +226,8 @@ const MADE_UP = {
 
 const PageCtx = createContext<{ host: FakeHost | null; pages: Record<string, FakePage>; shape: Shape | null; mode: LoginMode }>({ host: null, pages: {}, shape: null, mode: 'autofill' });
 
-// Nothing in the stand-in loads: no script, image, frame, font or request reaches any site.
+// With the frame's sandbox (no allow-scripts), nothing in the stand-in loads: no script, image,
+// frame, font or request reaches any site.
 const FRAME_STYLE = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <style>
 body{font:14px/1.5 Arial,Helvetica,sans-serif;margin:0;padding:16px;background:#fff;color:#1f2937}

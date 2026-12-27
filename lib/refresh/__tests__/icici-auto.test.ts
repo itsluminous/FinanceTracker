@@ -161,7 +161,32 @@ describe('ICICI, fully automatic', () => {
     expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
   });
 
-  it('ICICI checking the login without end stops it within one bounded wait: no second tap, login_unconfirmed', async () => {
+  it('ICICI checking for longer than the answer wait is waited on once more, then the overview is read', async () => {
+    const r = rig('icici:busy', (c, h) => once(c, () => showing(h, 'icici:busy'), () => route(c, h, ICICI.overview, 45_000)));
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
+  });
+
+  it('a puzzle drawn while ICICI is still checking, after the answer wait, is handed over and the login finishes', async () => {
+    const r = rig('icici:busy', (c, h) =>
+      once(c, () => showing(h, 'icici:busy'), () => {
+        void c.sleep(35_000).then(() => {
+          h.pageMorph('icici:puzzle');
+          void c.sleep(10_000).then(() => {
+            h.pageMorph('icici:busy-after-puzzle');
+            route(c, h, ICICI.overview, 3000);
+          });
+        });
+      }),
+    );
+    const summary = await r.run();
+    expect(stepCodes(summary)).toEqual(['login=done', 'read:balances=done', 'read:deposits=done']);
+    expect(loginPrompts(r.events)).toEqual(['login:solve_puzzle:false']);
+    expect(loginClicks(r.host)).toEqual([SEL.loginSubmit]);
+  });
+
+  it('ICICI checking the login without end stops it within its bounded waits: no second tap, login_unconfirmed', async () => {
     const r = rig('icici:busy');
     const start = r.clock.now();
     const summary = await r.run();
@@ -215,6 +240,20 @@ describe('ICICI puzzle and busy pages (adapter)', () => {
     expect(iciciAdapter.puzzleShows?.(page('desktop/login-again.html'))).toBe(false);
   });
 
+  it('a puzzle under a modal library\'s aria-hidden (set on the body\'s other children while a modal is open) still shows', () => {
+    const p = page('desktop/login-puzzle.html');
+    const wrapper = p.doc.querySelector('iframe[src*="bframe"]')?.closest('body > div');
+    expect(wrapper).not.toBeNull();
+    wrapper?.setAttribute('aria-hidden', 'true');
+    expect(iciciAdapter.puzzleShows?.(p)).toBe(true);
+    // Google's own hiding still counts, written any way.
+    for (const style of ['opacity: 0%', 'opacity:0 !important', 'display: none']) {
+      const q = page('desktop/login-puzzle.html');
+      q.doc.querySelector('iframe[src*="bframe"]')?.closest('body > div')?.setAttribute('style', style);
+      expect(iciciAdapter.puzzleShows?.(q)).toBe(false);
+    }
+  });
+
   it('the puzzle frame is a blocker of its own while drawn, and not once Google hides it', () => {
     const frameOf = (rel: string) => page(rel).doc.querySelector('iframe[src*="bframe"]') as Element;
     const own = iciciAdapter.blockers.filter((b) => frameOf('desktop/login-puzzle.html').matches(b));
@@ -234,6 +273,10 @@ describe('ICICI puzzle and busy pages (adapter)', () => {
     const one = page('desktop/login-again.html');
     one.doc.querySelector(SEL.username)?.setAttribute('disabled', 'true');
     expect(iciciAdapter.next({ kind: 'login', mode: 'auto' }, one, iciciAdapter.classify(one))).toEqual({ type: 'needs_user', kind: 'login' });
+    // Only in auto, after the app's own submit: in typing and filling the person signs in and the
+    // engine waits on the URL, and during a read the login page is a lost session, as before.
+    for (const mode of ['user_types', 'autofill'] as const) expect(iciciAdapter.next({ kind: 'login', mode }, busy, iciciAdapter.classify(busy))).toEqual({ type: 'needs_user', kind: 'login' });
+    expect(iciciAdapter.next({ kind: 'read', target: { kind: 'balances' } as never }, busy, iciciAdapter.classify(busy))).toEqual({ type: 'needs_user', kind: 'login' });
     const puzzle = page('desktop/login-puzzle.html');
     expect(iciciAdapter.next({ kind: 'login', mode: 'auto' }, puzzle, iciciAdapter.classify(puzzle))).toEqual({ type: 'needs_user', kind: 'login' });
   });

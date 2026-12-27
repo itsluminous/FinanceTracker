@@ -361,7 +361,7 @@ describe('RunScreen: the bar on top, the shared bank page under it', () => {
     expect(hint.closest('[role="status"]')).toBe(screen.getByTestId('run-hint'));
     expect(hint).toHaveTextContent(text);
     // The bar line says what the page needs: a puzzle is solved there, not a login typed.
-    expect(screen.getByTestId('bar-step')).toHaveTextContent(loginHelp === 'solve_puzzle' ? 'Needs you: solve the puzzle on the page' : 'Needs you: log in on the page');
+    expect(screen.getByTestId('bar-step')).toHaveTextContent(loginHelp === 'solve_puzzle' ? 'Needs you: picture puzzle on the page' : 'Needs you: log in on the page');
   });
 
   it('a hand-over login typed under the lock: the step line says the app is typing, not "Needs you"', () => {
