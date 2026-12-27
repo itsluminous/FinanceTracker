@@ -42,7 +42,7 @@ describe('adapters and the registry', () => {
     expect(new URL(entry.loginUrl!).origin).toBe(entry.loginUrl && entry.origins.find((o) => entry.loginUrl!.startsWith(`${o}/`)));
   });
 
-  it.each(ported.map((p) => [p.id]))('%s: its targets are known and save only categories the provider yields', (id) => {
+  it.each(ported.map((p) => [p.id]))('%s: its targets are known and each maps to a holding kind', (id) => {
     const adapter = ADAPTER_CODE[id];
     expect(adapter.targets.length).toBeGreaterThan(0);
     for (const t of adapter.targets) {

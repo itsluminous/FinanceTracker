@@ -603,7 +603,7 @@
   "accounts.allSaved": "All details saved.",
   "accounts.missingFields": "Not saved: {fields}.",
   "accounts.typedToo": "This login does not read {categories}. Add those under Accounts you type in.",
-  "accounts.readerPlanned": "The app cannot read this login yet. To count its balance now, add it under Accounts you type in.",
+  "accounts.readerPlanned": "The app cannot read this login yet. To count what it holds now, add an account under Accounts you type in.",
   "accounts.loginMode.title": "How the app logs in",
   "accounts.loginMode.groupName": "How the app logs in to {login}",
   "accounts.loginMode.user_types": "I type the login",

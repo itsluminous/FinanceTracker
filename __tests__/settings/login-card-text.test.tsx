@@ -68,7 +68,7 @@ function renderAccounts() {
 
 /** The card (list item) that holds a login's Edit button. */
 async function card(login: string): Promise<HTMLElement> {
-  const edit = await screen.findByRole('button', { name: `Edit ${login}` }, { timeout: 4_000 });
+  const edit = await screen.findByRole('button', { name: `Edit ${login}` }, { timeout: 3_000 });
   return edit.closest('li') as HTMLElement;
 }
 
@@ -102,7 +102,7 @@ describe('Settings > Accounts login card', () => {
     expect(within(groww).getByText('This login does not read bonds and US stocks. Add those under Accounts you type in.')).toBeInTheDocument();
 
     const kotak = await card('Kotak Mahindra Bank, Salary');
-    expect(within(kotak).getByText('The app cannot read this login yet. To count its balance now, add it under Accounts you type in.')).toBeInTheDocument();
+    expect(within(kotak).getByText('The app cannot read this login yet. To count what it holds now, add an account under Accounts you type in.')).toBeInTheDocument();
 
     const pnb = await card('Punjab National Bank, Joint account');
     expect(await within(pnb).findByText(/after a security prompt on/)).toBeInTheDocument();
