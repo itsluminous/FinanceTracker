@@ -35,7 +35,7 @@ export default function DevPreviewPage() {
  * values fail to load, and failsave=1 makes saving values fail, for the
  * Day-wise page's error states. oldrate=1 seeds Asha's US stocks with a rate
  * from August, so Home finds it old, and failrate=1 makes the made-up USD to
- * INR rate fail.
+ * INR rate fail. logins=1 seeds Asha's provider logins for Settings > Accounts.
  */
 function useShortcuts(signInAs: (email: string, next?: string) => Promise<void>) {
   const params = useSearchParams();
@@ -45,7 +45,7 @@ function useShortcuts(signInAs: (email: string, next?: string) => Promise<void>)
     const as = params.get('as');
     if (!as && !params.get('reset')) return;
     done.current = true;
-    if (params.get('reset')) previewFake().reset(previewSeed({ history: true, typed: true, oldRate: !!params.get('oldrate') }));
+    if (params.get('reset')) previewFake().reset(previewSeed({ history: true, typed: true, oldRate: !!params.get('oldrate'), logins: !!params.get('logins') }));
     const failDay = params.get('failday');
     previewFake().configure({
       latencyMs: params.get('slow') ? 1500 : 0,

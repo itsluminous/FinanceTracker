@@ -138,7 +138,7 @@ function previewHistory(): ValueRowSeed[] {
  * dev preview can show every screen. With typed as well, Asha has accounts
  * she types in by hand. Tests use the plain seed.
  */
-export function previewSeed(options: { history?: boolean; typed?: boolean; oldRate?: boolean } = {}): FakeState {
+export function previewSeed(options: { history?: boolean; typed?: boolean; oldRate?: boolean; logins?: boolean } = {}): FakeState {
   const base = plainSeed();
   if (!options.history) return base;
   const P = PREVIEW_IDS;
@@ -186,7 +186,98 @@ export function previewSeed(options: { history?: boolean; typed?: boolean; oldRa
   const typed = options.typed ? previewTyped(options.oldRate === true) : { holdings: [], holding_values: [] };
   base.holdings = [...(refreshed.holdings ?? []), ...(typed.holdings ?? [])];
   base.holding_values = [...(refreshed.holding_values ?? []), ...(typed.holding_values ?? [])];
+  if (options.logins) {
+    const logins = previewLogins();
+    base.provider_logins = logins.provider_logins;
+    base.provider_login_secrets = logins.provider_login_secrets;
+    base.holdings.push(...(logins.holdings ?? []));
+  }
   return base;
+}
+
+/** Ids of the provider logins previewLogins seeds for Asha. */
+export const PREVIEW_LOGIN_IDS = {
+  hdfc: id(0x400001),
+  pnb: id(0x400002),
+  tataAia: id(0x400003),
+  groww: id(0x400004),
+  kotak: id(0x400005),
+} as const;
+
+/**
+ * Provider logins for Asha, for Settings > Accounts: an HDFC login that reads many accounts, a
+ * PNB login paused after a made-up security prompt, a Tata AIA login with its date of birth not
+ * saved, a Groww login that has read nothing yet and a Kotak login whose reader is not built.
+ * The saved fields hold no real ciphertext: Settings only asks which fields are saved. Every
+ * label and ref is made up.
+ */
+export function previewLogins(): Pick<FakeState, 'provider_logins' | 'provider_login_secrets' | 'holdings'> {
+  const P = PREVIEW_IDS;
+  const L = PREVIEW_LOGIN_IDS;
+  const login = (loginId: string, provider: string, label: string, mode: string, extra: Record<string, unknown> = {}) => ({
+    id: loginId,
+    user_id: P.asha,
+    member_id: P.ashaMember,
+    provider,
+    label,
+    login_mode: mode,
+    login_mode_cap: null,
+    login_cap_reason: null,
+    login_cap_set_at: null,
+    login_cap_blocked_until: null,
+    sort_order: 0,
+    created_at: NOW,
+    ...extra,
+  });
+  let n = 0x410000;
+  const secret = (loginId: string, field: string) => {
+    n += 1;
+    return { id: id(n), user_id: P.asha, login_id: loginId, field, ct: `\\x${'ab'.repeat(32)}`, iv: `\\x${n.toString(16).padStart(24, '0')}`, created_at: NOW, updated_at: NOW };
+  };
+  const hdfcReads = [
+    ['bank_balance', 'savings', 'HDFC Bank savings', 'hdfc.sb-preview-0001'],
+    ['bank_balance', 'savings', 'HDFC Bank salary', 'hdfc.sb-preview-0002'],
+    ['fixed_deposits', 'fixed_deposit', 'HDFC Bank fixed deposit', 'hdfc.fd-preview-0003'],
+    ['fixed_deposits', 'fixed_deposit', 'HDFC Bank fixed deposit', 'hdfc.fd-preview-0004'],
+    ['fixed_deposits', 'fixed_deposit', 'HDFC Bank fixed deposit', 'hdfc.fd-preview-0005'],
+    ['fixed_deposits', 'fixed_deposit', 'HDFC Bank fixed deposit', 'hdfc.fd-preview-0006'],
+  ] as const;
+  return {
+    provider_logins: [
+      login(L.hdfc, 'hdfc', 'Savings', 'autofill'),
+      login(L.pnb, 'pnb', 'Joint account', 'autofill', {
+        login_mode_cap: 'user_types',
+        login_cap_reason: 'security_prompt',
+        login_cap_set_at: '2026-12-20T09:00:00.000Z',
+        login_cap_blocked_until: '2026-12-27T09:00:00.000Z',
+      }),
+      login(L.tataAia, 'tata_aia', 'Policy', 'user_types'),
+      login(L.groww, 'groww', 'Investments', 'autofill'),
+      login(L.kotak, 'kotak', 'Salary', 'user_types'),
+    ],
+    provider_login_secrets: [
+      secret(L.hdfc, 'username'),
+      secret(L.hdfc, 'password'),
+      secret(L.pnb, 'username'),
+      secret(L.pnb, 'password'),
+      secret(L.tataAia, 'username'),
+      secret(L.groww, 'username'),
+      secret(L.groww, 'login_password'),
+      secret(L.groww, 'password'),
+      secret(L.kotak, 'username'),
+      secret(L.kotak, 'password'),
+    ],
+    holdings: hdfcReads.map(([category, kind, label, ref], i) => ({
+      id: id(0x420001 + i),
+      member_id: P.ashaMember,
+      category,
+      kind,
+      label,
+      ref,
+      provider_login_id: L.hdfc,
+      created_at: NOW,
+    })),
+  };
 }
 
 /** The RPCs the preview's fail switches break: the home totals, and saving values. */
